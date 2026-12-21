@@ -2,7 +2,7 @@
 
 ## Status
 
-**Transaction-level CPMM pool identity evidence collected; on-chain account-state/PDA validation external rebuild/hash-match evidence exists for commit 3d691227, but project-side reproduction and audit-to-live matching remain BLOCKED.** This record is evidence collection only. It does not add a CPMM runtime adapter, does not claim deployed-binary/source equivalence, and does not authorize any execution path.
+**V29 project-side reproducible build verified:** workflow run `50852790538` rebuilt source commit `3d69122790e97cd6aff24e8ba95940793773f58c` and matched the recorded Mainnet executable hash. Audit-to-live matching, raw RPC account/TLV validation, transaction-time state, and execution authorization remain BLOCKED. This record is evidence collection only and does not authorize any execution path.
 
 Reviewed project branch: `v29-completion-isolated`  
 Project commit inspected: `29ab643f30dcbe4229024e5b714ea7094b532e97`  
@@ -200,7 +200,7 @@ A current public Proof of Audits record was inspected for the canonical CPMM pro
 
 A source-file comparison at both commits found `programs/cp-swap/src/states/pool.rs`, `states/config.rs`, `states/oracle.rs`, `instructions/swap_base_input.rs`, and `instructions/swap_base_output.rs` byte-for-byte identical; `instructions/initialize.rs` and `lib.rs` differ. This includes the exact `swap_base_output` handler used by the supplied transaction. Thus the PoolState/AmmConfig/oracle schema and both swap handlers used by the inspected transaction are unchanged across those two commits, but the complete program source is not identical.
 
-**Evidence boundary:** this is an external independent rebuild/hash-match report, not a build performed by this repository's CI. The same Proof of Audits page reports 14 published instructions, 0 matched, and 14 changed against the audit/review versions it tracks; it explicitly says it cannot tie the audited version to the running code. The build/hash match therefore supports source-to-binary equivalence for commit `3d691227...` as externally reported, but does not establish that the live binary is audit-reviewed, that the older pinned commit `b3187ae...` is the deployed source, or that CPMM is safe to execute. A V29 isolated GitHub Actions workflow now exists to reproduce the build for commit `3d691227...` and compare the executable hash against the recorded Mainnet hash; its result must be awaited before marking project reproduction PASS. Independent audit-to-live code review remains BLOCKED.
+**Evidence boundary:** this is an external independent rebuild/hash-match report, not a build performed by this repository's CI. The same Proof of Audits page reports 14 published instructions, 0 matched, and 14 changed against the audit/review versions it tracks; it explicitly says it cannot tie the audited version to the running code. The build/hash match therefore supports source-to-binary equivalence for commit `3d691227...` as externally reported, but does not establish that the live binary is audit-reviewed, that the older pinned commit `b3187ae...` is the deployed source, or that CPMM is safe to execute. The V29 isolated GitHub Actions workflow reproduced the build for commit `3d691227...` and matched the recorded Mainnet executable hash in run `50852790538` (branch checkout commit `0ea34eea9a4b45e1107ea7b18b0bae3d4e4ee76d`). The artifact is `raydium-cpmm-source-equivalence` (ID `17460057622`; ZIP SHA-256 `fa2f956775c208158d06c490cc14a81a113805140b6cedcfb79c545349209cac`). Project-side reproduction is PASS; independent audit-to-live code review remains BLOCKED. Independent audit-to-live code review remains BLOCKED.
 
 Sources:
 - https://proofofaudits.com/explorer/solana/programs/CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C
@@ -214,7 +214,7 @@ Sources:
 4. PoolState, AmmConfig, vault, LP mint, observation and authority PDA derivations: PASS for the exact observed seeds and addresses. Token-account raw extension-policy validation remains BLOCKED.
 5. Vault mint and displayed authority/state: PASS at explorer account-page level for both vaults. Full token-account owner/program, authority, extension-policy and withheld-fee reconciliation from raw account data — BLOCKED.
 6. Historical transaction-time account bytes/snapshot provenance — BLOCKED. A later confirmed RPC account read is current-state evidence, not proof of historical transaction-time bytes.
-7. External deployed-binary rebuild/hash-match report: PASS as third-party evidence for commit 3d691227 and hash 7e691824...f83e. Project-side reproducible-build rerun and audit-to-live code matching remain BLOCKED (the external review reports 0/14 instructions matched).
+7. External deployed-binary rebuild/hash-match report: PASS as third-party evidence for commit 3d691227 and hash 7e691824...f83e. Project-side reproducible-build rerun is PASS (workflow run `50852790538`); audit-to-live code matching remains BLOCKED (the external review reports 0/14 instructions matched).
 
 No candidate values, fixtures, pool identities, or proof flags may be synthesized to make these gates pass.
 
