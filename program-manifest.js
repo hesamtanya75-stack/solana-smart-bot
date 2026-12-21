@@ -121,8 +121,20 @@ const entries = [
       buildLogSha256: "34cc3f7f57b69ae409c71990c59c46510da3df578ea473ab761330a9055f0a66",
       result: "EXTERNAL_REBUILD_HASH_MATCH"
     }),
-    projectReproductionVerified: false,
+    projectReproductionVerified: true,
     projectReproductionWorkflow: ".github/workflows/raydium-cpmm-source-equivalence.yml",
+    projectReproductionEvidence: Object.freeze({
+      runId: 50852790538,
+      runCommit: "0ea34eea9a4b45e1107ea7b18b0bae3d4e4ee76d",
+      branch: "v29-completion-isolated",
+      sourceCommit: "3d69122790e97cd6aff24e8ba95940793773f58c",
+      expectedExecutableHash: "7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e",
+      rebuiltExecutableHash: "7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e",
+      rebuiltRawElfSha256: "2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de",
+      artifactId: 17460057622,
+      artifactSha256: "fa2f956775c208158d06c490cc14a81a113805140b6cedcfb79c545349209cac",
+      result: "PASS"
+    }),
     swapHandlerSourceComparison: Object.freeze({
       fromCommit: "b3187ae53a1b95a201f855a59024a12ca8f5b51a",
       toCommit: "3d69122790e97cd6aff24e8ba95940793773f58c",
@@ -135,7 +147,7 @@ const entries = [
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "The supplied swap transaction role and event identify the same CPMM PoolState, and explorer-decoded account/PDA observations are documented. An external Proof of Audits rebuild reports a match between source commit 3d691227 and the observed Mainnet executable hash, but this repository has not reproduced that build in its own CI and the published audit-to-live comparison reports 0/14 instructions matched. The older pinned schema commit differs from the deployment source commit (PoolState/AmmConfig/oracle files were compared identical; initialize.rs differs). No CPMM runtime verifier or raw RPC account/TLV validation is implemented; historical transaction-time state and Jupiter Transaction Guard integration remain absent. This ZOGE mint's MetadataPointer and TokenMetadata extensions are unsupported, and fee-aware output validation is not bound to distinct authenticated gross/minimum amounts. Remain fail-closed."
+    blocker: "The supplied swap transaction role and event identify the same CPMM PoolState, and explorer-decoded account/PDA observations are documented. An isolated V29 GitHub Actions rebuild of source commit 3d691227 reproduced the recorded Mainnet executable hash (run 50852790538); however, the published audit-to-live comparison reports 0/14 instructions matched. The older pinned schema commit differs from the deployment source commit (PoolState/AmmConfig/oracle files were compared identical; initialize.rs differs). No CPMM runtime verifier or raw RPC account/TLV validation is implemented; historical transaction-time state and Jupiter Transaction Guard integration remain absent. This ZOGE mint's MetadataPointer and TokenMetadata extensions are unsupported, and fee-aware output validation is not bound to distinct authenticated gross/minimum amounts. Remain fail-closed."
   },
   {
     name: "Meteora DLMM",
