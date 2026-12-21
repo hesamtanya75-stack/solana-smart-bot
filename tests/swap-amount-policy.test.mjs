@@ -35,7 +35,7 @@ function token2022FeeConfig() {
 }
 
 
-async function token2022EvidenceFixture() {
+async function token2022EvidenceFixture({ requireEpochEvidence = false, accountSlot = 555, epochInfo = { epoch: 10, absoluteSlot: 550, slotIndex: 100, slotsInEpoch: 432000 } } = {}) {
   const tokenProgramId = accountEvidence.TOKEN_2022_PROGRAM_ID;
   const decode58 = value => {
     const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -46,8 +46,14 @@ async function token2022EvidenceFixture() {
     for (const ch of value) { if (ch !== "1") break; out.unshift(0); }
     return Uint8Array.from(out);
   };
-  const mintBytes = new Uint8Array(166);
+  const feeConfig = new Uint8Array(108);
+  const feeView = new DataView(feeConfig.buffer);
+  feeView.setBigUint64(72, 0n, true); feeView.setBigUint64(80, 1000n, true); feeView.setUint16(88, 100, true);
+  feeView.setBigUint64(90, 10n, true); feeView.setBigUint64(98, 1000n, true); feeView.setUint16(106, 300, true);
+  const mintBytes = new Uint8Array(170 + feeConfig.length);
   mintBytes[45] = 1; mintBytes[165] = 1;
+  mintBytes[166] = 1; mintBytes[168] = feeConfig.length & 255; mintBytes[169] = feeConfig.length >>> 8;
+  mintBytes.set(feeConfig, 170);
   const tokenBytes = new Uint8Array(166);
   tokenBytes.set(decode58(mint), 0);
   tokenBytes.set(decode58(wallet), 32);
@@ -56,10 +62,12 @@ async function token2022EvidenceFixture() {
   const info = bytes => ({ owner: tokenProgramId, executable: false, lamports: 1000000,
     data: [Buffer.from(bytes).toString("base64"), "base64"] });
   return accountEvidence.fetchAndVerifyToken2022AtaEvidence({
-    wallet, mint, expectedAmount: "42",
-    rpcRequest: async method => method === "getMultipleAccounts"
-      ? { result: { context: { slot: 555 }, value: [info(tokenBytes), info(mintBytes)] } }
-      : (() => { throw new Error("unexpected RPC method"); })()
+    wallet, mint, expectedAmount: "42", requireEpochEvidence,
+    rpcRequest: async method => method === "getEpochInfo"
+      ? { result: epochInfo }
+      : method === "getMultipleAccounts"
+        ? { result: { context: { slot: accountSlot }, value: [info(tokenBytes), info(mintBytes)] } }
+        : (() => { throw new Error("unexpected RPC method"); })()
   });
 }
 
@@ -171,4 +179,38 @@ test("pre-sign rejects copied or caller-forged Token-2022 evidence", async () =>
     evidence: { ...evidence("42"), tokenProgramId: accountEvidence.TOKEN_2022_PROGRAM_ID },
     wallet, mint, inAmount: "1"
   }).ok, false);
+});
+
+test("Token-2022 output fee gate requires opaque RPC evidence and confirmed epoch provenance", async () => {
+  const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true });
+  assert.equal(outputEvidence.ok, true, outputEvidence.reason);
+  assert.equal(accountEvidence.isVerifiedToken2022EpochEvidence(outputEvidence), true);
+  const result = policy.validateToken2022NetOutputFromEvidence({
+    grossAmount: "10000", outputEvidence, minOutAmount: "9700"
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.feeAmount, "300");
+  assert.equal(result.netAmount, "9700");
+  assert.equal(result.appliedEpoch, "10");
+});
+
+test("Token-2022 output fee gate rejects cloned evidence and fee shortfall", async () => {
+  const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true });
+  assert.equal(policy.validateToken2022NetOutputFromEvidence({
+    grossAmount: "10000", outputEvidence: { ...outputEvidence }, minOutAmount: "9700"
+  }).ok, false);
+  const result = policy.validateToken2022NetOutputFromEvidence({
+    grossAmount: "10000", outputEvidence, minOutAmount: "9701"
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /net output after transfer fee/);
+});
+
+test("Token-2022 output fee gate rejects epoch snapshots crossing an epoch boundary", async () => {
+  const outputEvidence = await token2022EvidenceFixture({
+    requireEpochEvidence: true, accountSlot: 1000,
+    epochInfo: { epoch: 10, absoluteSlot: 550, slotIndex: 431999, slotsInEpoch: 432000 }
+  });
+  assert.equal(outputEvidence.ok, false);
+  assert.match(outputEvidence.reason, /crossing an epoch boundary/);
 });
