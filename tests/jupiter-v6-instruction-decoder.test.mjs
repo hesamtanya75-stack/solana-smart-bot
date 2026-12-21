@@ -131,11 +131,11 @@ test("binds Jupiter route accounts to exact compiled keys and derived signer pri
   const expected = {
     tokenProgramId: keys[5],
     walletPublicKey: keys[0],
-    sourceTokenAccount: keys[1],
-    userDestinationTokenAccount: keys[2],
-    destinationTokenAccount: keys[3],
+    sourceTokenAccount: keys[2],
+    userDestinationTokenAccount: keys[3],
+    destinationTokenAccount: keys[4],
     destinationMint: keys[6],
-    platformFeeAccount: keys[4],
+    platformFeeAccount: keys[1],
     eventAuthority: keys[7],
     jupiterProgramId: PROGRAM
   };
