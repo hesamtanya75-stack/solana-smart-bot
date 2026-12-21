@@ -69,6 +69,9 @@ function verifyCpiTrace({ transaction, allowedProgramIds, expectedProgramIds = [
       if (seenOuterIndexes.has(group.index)) throw new Error("CPI trace contains duplicate outer instruction groups");
       seenOuterIndexes.add(group.index);
       for (const ix of group.instructions) {
+        if (!ix || typeof ix !== "object" || !Array.isArray(ix.accounts)) {
+          throw new Error("CPI instruction account list is missing or malformed");
+        }
         const programId = instructionProgramId(ix, accountKeys);
         if (!allowedProgramIds.includes(programId)) throw new Error("CPI trace contains a program outside the reviewed allowlist");
         if (ix.stackHeight !== undefined &&
@@ -114,6 +117,13 @@ async function fetchAndVerifyCpiTrace({ rpcRequest, signature, allowedProgramIds
     }]);
     const transaction = response?.result;
     if (!transaction) throw new Error("confirmed transaction was not found");
+    if (!Number.isSafeInteger(transaction.slot) || transaction.slot <= 0) {
+      throw new Error("confirmed transaction slot is missing or invalid");
+    }
+    const signatures = transaction.transaction?.signatures;
+    if (!Array.isArray(signatures) || !signatures.includes(signature)) {
+      throw new Error("RPC transaction signature does not match the requested signature");
+    }
     const result = verifyCpiTrace({ transaction, allowedProgramIds, expectedProgramIds, requireCpi });
     if (!result.ok) return result;
     return { ...result, signature, slot: transaction.slot, commitment: "confirmed", source: "solana-json-rpc" };
