@@ -353,6 +353,15 @@ function evaluateRouteTokenAccountBinding({
       sourceBalanceCoversInput: result.sourceBalanceCoversInput,
       sharedRpcContextSlot: result.sharedRpcContextSlot,
       inputAmount: result.inputAmount,
+      walletPublicKey,
+      inputMint: expectedInputMint,
+      outputMint: expectedOutputMint,
+      sourceTokenAccount: routeAccountBinding.resolvedAccounts[2],
+      userDestinationTokenAccount: routeAccountBinding.resolvedAccounts[3],
+      resolvedRouteAccounts: Object.freeze([...routeAccountBinding.resolvedAccounts]),
+      routePlan: Object.freeze((routeAccountBinding.decodedInstruction.routePlan || []).map(step => Object.freeze({ ...step, swap: Object.freeze({ ...step.swap }) }))),
+      quotedOutAmount: routeAccountBinding.decodedInstruction.quotedOutAmount,
+      instruction: routeAccountBinding.decodedInstruction.instruction,
       walletTokenEvidence: result,
       executionApproval: "BLOCKED"
     });
