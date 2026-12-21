@@ -117,7 +117,7 @@ jobs:
               while n:
                   n, rem = divmod(n, 58)
                   out = alphabet[rem] + out
-              zeros = len(raw) - len(raw.lstrip(b"\\0"))
+              zeros = len(raw) - len(raw.lstrip(bytes([0])))
               return "1" * zeros + (out or ("" if zeros else "1"))
 
           accounts = json.loads(Path("raydium-cpmm-accounts-response.json").read_text())
@@ -158,7 +158,7 @@ jobs:
               "accounts_response_sha256": hashlib.sha256(Path("raydium-cpmm-accounts-response.json").read_bytes()).hexdigest(),
               "programdata_response_sha256": hashlib.sha256(Path("raydium-cpmm-programdata-response.json").read_bytes()).hexdigest()
           }
-          Path("raydium-cpmm-raw-rpc-summary.json").write_text(json.dumps(summary, indent=2) + "\\n")
+          Path("raydium-cpmm-raw-rpc-summary.json").write_text(json.dumps(summary, indent=2) + chr(10))
           print("RAW_RPC_PROGRAMDATA_METADATA=PASS")
           PY
           sha256sum raydium-cpmm-accounts-response.json raydium-cpmm-programdata-response.json > raydium-cpmm-raw-rpc.sha256
