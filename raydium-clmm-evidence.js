@@ -47,6 +47,9 @@ async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest,minimumCont
   if(!eq(p2,p))throw Error("Raydium pool state changed between account reads; snapshot rejected");
   const cb=accountBytes(cfg,RAYDIUM_CLMM_PROGRAM_ID,CONFIG_LEN,"Raydium AMM config");
   if(!eq(cb.subarray(0,8),CONFIG_DISC))throw Error("Raydium AmmConfig discriminator mismatch");
+  const configBump=cb[8],configIndex=new DataView(cb.buffer,cb.byteOffset,cb.byteLength).getUint16(9,true);
+  const configPda=await findPda([new TextEncoder().encode("amm_config"),Uint8Array.of(configIndex>>>8,configIndex&255)],RAYDIUM_CLMM_PROGRAM_ID);
+  if(configPda.address!==config||configPda.bump!==configBump)throw Error("Raydium AmmConfig PDA or stored bump/index mismatch");
   const m0=mint(m0i,"Raydium token0"),m1=mint(m1i,"Raydium token1");
   if(m0.decimals!==p[233]||m1.decimals!==p[234])throw Error("Raydium pool mint decimals mismatch");
   const [v0,v1]=await Promise.all([
@@ -55,7 +58,7 @@ async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest,minimumCont
   ]);
   if(v0.address!==vault0||v1.address!==vault1)throw Error("Raydium vault PDA mismatch");
   const amount0=vault(v0i,mint0,poolAddress,m0.tokenProgramId,"Raydium token0 vault"),amount1=vault(v1i,mint1,poolAddress,m1.tokenProgramId,"Raydium token1 vault");
-  return Object.freeze({ok:true,reason:"Raydium CLMM PoolState, pool PDA, config owner, mint pair, vault PDAs and classic SPL or base-layout Token-2022 vault authorities validated; Token-2022 extensions remain unsupported",protocol:"raydium-clmm",sourceCommit:SOURCE_COMMIT,poolAddress,ammProgramId:RAYDIUM_CLMM_PROGRAM_ID,poolStateDecoded:true,poolPdaVerified:true,configAccountOwnerVerified:true,configPdaVerified:false,mintPairVerified:true,vaultRelationshipVerified:true,vaultAuthorityDerived:true,mint0,mint1,vault0,vault1,vaultAmount0:amount0,vaultAmount1:amount1,poolRpcContextSlot:first.context.slot,accountRpcContextSlot:slot,accountCommitment:"confirmed",poolAndVaultSameSnapshotVerified:true,transactionTimeStateVerified:false,deployedProgramSourceEquivalenceVerified:true,sourceEquivalenceEvidence:SOURCE_EQUIVALENCE_EVIDENCE,poolIdentityVerified:false,executionApproval:"BLOCKED"});
+  return Object.freeze({ok:true,reason:"Raydium CLMM PoolState, pool/config PDAs and stored config bump/index, mint pair, vault PDAs and classic SPL or base-layout Token-2022 vault authorities validated; Token-2022 extensions remain unsupported",protocol:"raydium-clmm",sourceCommit:SOURCE_COMMIT,poolAddress,ammProgramId:RAYDIUM_CLMM_PROGRAM_ID,poolStateDecoded:true,poolPdaVerified:true,configAccountOwnerVerified:true,configPdaVerified:true,configIndex,configBump,mintPairVerified:true,vaultRelationshipVerified:true,vaultAuthorityDerived:true,mint0,mint1,vault0,vault1,vaultAmount0:amount0,vaultAmount1:amount1,poolRpcContextSlot:first.context.slot,accountRpcContextSlot:slot,accountCommitment:"confirmed",poolAndVaultSameSnapshotVerified:true,transactionTimeStateVerified:false,deployedProgramSourceEquivalenceVerified:true,sourceEquivalenceEvidence:SOURCE_EQUIVALENCE_EVIDENCE,poolIdentityVerified:false,executionApproval:"BLOCKED"});
  }catch(e){return Object.freeze({ok:false,reason:e?.message||"Raydium CLMM pool evidence rejected",poolIdentityVerified:false,executionApproval:"BLOCKED"});}
 }
 async function verifyRaydiumClmmRouteHopEvidence({routeBinding,hopIndex,rpcRequest}={}) {
