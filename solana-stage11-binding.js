@@ -4,6 +4,29 @@ const cpiEvidence = require("./solana-cpi-evidence.js");
 const altEvidence = require("./solana-alt-evidence.js");
 const MAX_U64 = "18446744073709551615";
 const verifiedAltEvidence = new WeakSet();
+const verifiedStage11Evidence = new WeakSet();
+
+function freezeStage11Evidence(result) {
+  Object.freeze(result.cpi.observedProgramIds);
+  Object.freeze(result.cpi.outerInstructionIndexes);
+  Object.freeze(result.cpi);
+  Object.freeze(result.alt.loadedWritableAddresses);
+  Object.freeze(result.alt.loadedReadonlyAddresses);
+  for (const binding of result.alt.tableBindings) {
+    Object.freeze(binding.writableIndexes);
+    Object.freeze(binding.readonlyIndexes);
+    Object.freeze(binding);
+  }
+  Object.freeze(result.alt.tableBindings);
+  Object.freeze(result.alt);
+  Object.freeze(result);
+  verifiedStage11Evidence.add(result);
+  return result;
+}
+
+function isVerifiedStage11Evidence(value) {
+  return !!value && typeof value === "object" && verifiedStage11Evidence.has(value);
+}
 
 function fail(reason) {
   return { ok: false, reason: String(reason || "Stage 11 evidence rejected") };
@@ -188,10 +211,10 @@ async function fetchAndVerifyStage11Evidence({ rpcRequest, signature, allowedCpi
       altEvidenceByTable: Object.fromEntries(evidenceEntries)
     });
     if (!result.ok) return result;
-    return { ...result, source: "solana-json-rpc" };
+    return freezeStage11Evidence({ ...result, source: "solana-json-rpc" });
   } catch (error) {
     return fail(error?.message || "Stage 11 RPC evidence rejected");
   }
 }
 
-module.exports = { bindAddressLookupTables, verifyStage11Evidence, fetchAndVerifyStage11Evidence };
+module.exports = { bindAddressLookupTables, verifyStage11Evidence, fetchAndVerifyStage11Evidence, isVerifiedStage11Evidence };
