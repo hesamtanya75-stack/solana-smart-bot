@@ -15,7 +15,9 @@ on:
       - "solana-alt-evidence.js"
       - "tests/solana-alt-evidence.test.mjs"
       - "solana-cpi-evidence.js"
-      - "tests/solana-cpi-evidence.test.mjs"
+      - "tests/solana-cpi-evidence.test.mjs tests/jupiter-v6-instruction-decoder.test.mjs"
+      - "jupiter-v6-instruction-decoder.js"
+      - "tests/jupiter-v6-instruction-decoder.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
   pull_request:
     paths:
