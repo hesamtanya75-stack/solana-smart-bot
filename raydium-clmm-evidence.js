@@ -21,11 +21,13 @@ function readKey(b,o){return keyString(b.subarray(o,o+32));}
 function mint(a,label){const b=accountBytes(a,TOKEN_PROGRAM_ID,82,label);if(b[45]!==1)throw Error(label+" mint not initialized");return{key:null,decimals:b[44]};}
 function vault(a,mintKey,pool,label){const b=accountBytes(a,TOKEN_PROGRAM_ID,165,label);if(readKey(b,0)!==mintKey)throw Error(label+" mint mismatch");if(readKey(b,32)!==pool)throw Error(label+" authority mismatch");if(b[108]!==1)throw Error(label+" token account not initialized and unfrozen");if(new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(72,true)!==0)throw Error(label+" delegated token account unsupported");return new DataView(b.buffer,b.byteOffset,b.byteLength).getBigUint64(64,true).toString();}
 function compareKeys(a,b){const x=keyBytes(a),y=keyBytes(b);for(let i=0;i<32;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;}
-async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest}={}){
+async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest,minimumContextSlot}={}){
  try{
   if(typeof rpcRequest!=="function")throw Error("read-only Solana RPC request function required");
   keyBytes(poolAddress);
-  const one=await rpcRequest("getAccountInfo",[poolAddress,{encoding:"base64",commitment:"confirmed"}]),first=one?.result;
+  if(minimumContextSlot!==undefined&&(!Number.isSafeInteger(minimumContextSlot)||minimumContextSlot<=0))throw Error("minimum RPC context slot invalid");
+  const rpcConfig={encoding:"base64",commitment:"confirmed",...(minimumContextSlot?{minContextSlot:minimumContextSlot}:{})};
+  const one=await rpcRequest("getAccountInfo",[poolAddress,rpcConfig]),first=one?.result;
   if(!Number.isSafeInteger(first?.context?.slot)||first.context.slot<=0||!first.value)throw Error("Raydium pool RPC account or slot unavailable");
   const p=accountBytes(first.value,RAYDIUM_CLMM_PROGRAM_ID,POOL_LEN,"Raydium CLMM pool");
   if(!eq(p.subarray(0,8),POOL_DISC))throw Error("Raydium PoolState discriminator mismatch");
@@ -34,7 +36,7 @@ async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest}={}){
   const seedIndex=p.slice(391,393),seeds=[new TextEncoder().encode("pool"),keyBytes(config),keyBytes(mint0),keyBytes(mint1)];
   if(seedIndex[0]||seedIndex[1])seeds.push(seedIndex);
   if(await createPda([...seeds,Uint8Array.of(bump)],RAYDIUM_CLMM_PROGRAM_ID)!==poolAddress)throw Error("Raydium pool PDA mismatch");
-  const multi=await rpcRequest("getMultipleAccounts",[[config,mint0,mint1,vault0,vault1],{encoding:"base64",commitment:"confirmed"}]);
+  const multi=await rpcRequest("getMultipleAccounts",[[config,mint0,mint1,vault0,vault1],rpcConfig]);
   const result=multi?.result,slot=result?.context?.slot;
   if(!Number.isSafeInteger(slot)||slot<=0||!Array.isArray(result.value)||result.value.length!==5||result.value.some(x=>!x))throw Error("Raydium config, mint, or vault evidence incomplete");
   const [cfg,m0i,m1i,v0i,v1i]=result.value,cb=accountBytes(cfg,RAYDIUM_CLMM_PROGRAM_ID,CONFIG_LEN,"Raydium AMM config");
@@ -50,4 +52,18 @@ async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest}={}){
   return Object.freeze({ok:true,reason:"Raydium CLMM PoolState, pool PDA, config owner, mint pair, vault PDAs and classic SPL vault authorities validated",protocol:"raydium-clmm",sourceCommit:SOURCE_COMMIT,poolAddress,ammProgramId:RAYDIUM_CLMM_PROGRAM_ID,poolStateDecoded:true,poolPdaVerified:true,configAccountOwnerVerified:true,mintPairVerified:true,vaultRelationshipVerified:true,vaultAuthorityDerived:true,mint0,mint1,vault0,vault1,vaultAmount0:amount0,vaultAmount1:amount1,poolRpcContextSlot:first.context.slot,accountRpcContextSlot:slot,accountCommitment:"confirmed",transactionTimeStateVerified:false,deployedProgramSourceEquivalenceVerified:false,poolIdentityVerified:false,executionApproval:"BLOCKED"});
  }catch(e){return Object.freeze({ok:false,reason:e?.message||"Raydium CLMM pool evidence rejected",poolIdentityVerified:false,executionApproval:"BLOCKED"});}
 }
-module.exports={RAYDIUM_CLMM_PROGRAM_ID,TOKEN_PROGRAM_ID,SOURCE_COMMIT,POOL_LEN,CONFIG_LEN,verifyRaydiumClmmPoolEvidence};
+async function verifyRaydiumClmmRouteHopEvidence({routeBinding,hopIndex,rpcRequest}={}) {
+ try {
+  const route=require("./solana-stage16-route-binding.js");
+  if(!route.isVerifiedRouteBinding(routeBinding))throw Error("opaque verified Stage 16 route binding required");
+  if(!Number.isInteger(hopIndex)||hopIndex<0||!Array.isArray(routeBinding.boundHops)||hopIndex>=routeBinding.boundHops.length)throw Error("Raydium route hop index invalid");
+  const hop=routeBinding.boundHops[hopIndex];
+  if(String(hop.protocolVariant).toLowerCase().replace(/[^a-z0-9]/g,"")!=="raydiumclmm"||hop.poolCpiProgramId!==RAYDIUM_CLMM_PROGRAM_ID||hop.poolCpiAssociationVerified!==true||hop.poolCpiInvocationCount!==1||typeof hop.poolAddress!=="string")throw Error("route hop is not uniquely bound to the Raydium CLMM program and pool");
+  const proof=await verifyRaydiumClmmPoolEvidence({poolAddress:hop.poolAddress,rpcRequest,minimumContextSlot:routeBinding.transactionSlot});
+  if(!proof.ok)return proof;
+  return Object.freeze({...proof,routeHopBound:true,routeSignature:routeBinding.signature,routeTransactionSlot:routeBinding.transactionSlot,routeHopIndex:hopIndex,transactionTimeStateVerified:false,poolIdentityVerified:false,executionApproval:"BLOCKED"});
+ } catch(e) {
+  return Object.freeze({ok:false,reason:e?.message||"Raydium CLMM route-hop evidence rejected",routeHopBound:false,poolIdentityVerified:false,executionApproval:"BLOCKED"});
+ }
+}
+module.exports={RAYDIUM_CLMM_PROGRAM_ID,TOKEN_PROGRAM_ID,SOURCE_COMMIT,POOL_LEN,CONFIG_LEN,verifyRaydiumClmmPoolEvidence,verifyRaydiumClmmRouteHopEvidence};
