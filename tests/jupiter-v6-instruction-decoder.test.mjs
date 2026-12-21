@@ -109,22 +109,24 @@ test("derives signer and writable privileges from the compiled message header an
 
 test("binds Jupiter route accounts to exact compiled keys and derived signer privileges", () => {
   const built = routeData();
+  // The pinned legacy route IDL marks only the optional platform fee
+  // account writable; the user transfer authority is a readonly signer.
   const keys = [
     "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy",
+    "Ce6TQqeHC9p8KetsN3w6u1hYjV7n2P3vXq4w5z6a7b8c",
     "EZjHMWmqMwdNkqzdE5x9RSRSDsmn3YtbvNbfXQoUMPVg",
     "8opHzTAnfzRpPEx21XtnrVTX28YQu54M4g2t9QFQx4m",
     "9xQeWvG816bUx9EPjHmaT23yvVMqQhG5Y4M9nqR7V4m",
-    "Ce6TQqeHC9p8KetsN3w6u1hYjV7n2P3vXq4w5z6a7b8c",
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     "So11111111111111111111111111111111111111112",
     "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf",
     PROGRAM
   ];
-  const indexes = [5,0,1,2,3,6,4,7,8];
+  const indexes = [5,0,2,3,4,6,1,7,8];
   const header = {
     numRequiredSignatures: 1,
-    numReadonlySignedAccounts: 0,
-    numReadonlyUnsignedAccounts: 4
+    numReadonlySignedAccounts: 1,
+    numReadonlyUnsignedAccounts: 7
   };
   const expected = {
     tokenProgramId: keys[5],
@@ -150,11 +152,11 @@ test("binds Jupiter route accounts to exact compiled keys and derived signer pri
   assert.equal(result.accountBindingsVerified, true);
   assert.equal(result.signerPrivilegesVerified, true);
   assert.equal(result.messagePrivilegesDerived, true);
-  assert.equal(result.writablePrivilegesVerified, false);
+  assert.equal(result.writablePrivilegesVerified, true);
   assert.equal(result.executionApproved, false);
 
   const wrongKeys = [...keys];
-  wrongKeys[1] = "DifferentSourceAccount1111111111111111111111111";
+  wrongKeys[2] = "DifferentSourceAccount1111111111111111111111111";
   const mismatch = decoder.validateJupiterV6RouteAccountBindings({
     ...args, staticAccountKeys: wrongKeys
   });
@@ -183,6 +185,20 @@ test("binds Jupiter route accounts to exact compiled keys and derived signer pri
   });
   assert.equal(missing.ok, false);
   assert.match(missing.reason, /sourceTokenAccount/);
+
+  const escalatedReadonly = decoder.validateJupiterV6RouteAccountBindings({
+    ...args,
+    header: { ...header, numReadonlyUnsignedAccounts: 6 }
+  });
+  assert.equal(escalatedReadonly.ok, false);
+  assert.match(escalatedReadonly.reason, /writable privilege mismatch/);
+
+  const missingWritableFee = decoder.validateJupiterV6RouteAccountBindings({
+    ...args,
+    header: { ...header, numReadonlyUnsignedAccounts: 8 }
+  });
+  assert.equal(missingWritableFee.ok, false);
+  assert.match(missingWritableFee.reason, /writable privilege mismatch/);
 });
 
 test("route account binding rejects nonzero platform fees and unsupported Jupiter instruction variants", () => {
