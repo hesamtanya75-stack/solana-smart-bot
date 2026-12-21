@@ -29,7 +29,7 @@ on:
       - "tests/solana-alt-evidence.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
 
-# Read-only ATA evidence validation is covered in the isolated guard suite.
+# Read-only ATA, ALT, and CPI evidence validation is covered in the isolated guard suite.
 permissions:
   contents: read
 
