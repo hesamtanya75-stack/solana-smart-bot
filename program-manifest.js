@@ -35,6 +35,7 @@ const entries = [
     accountBindingInstructions: ["route"],
     messagePrivilegeDerivation: "compiled-header-and-v0-alt-ordering",
     walletAtaEvidenceBinding: "legacy-route-source-and-user-destination-only",
+    legacyRouteEventAuthority: "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf",
     writablePrivilegesVerified: false,
     schemaSource: {
       repository: "jup-ag/jupiter-cpi",
