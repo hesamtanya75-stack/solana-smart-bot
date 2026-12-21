@@ -37,7 +37,7 @@ const entries = [
     walletAtaEvidenceBinding: "legacy-route-source-and-user-destination-only",
     destinationVaultEvidenceBinding: "legacy-route-destination-token-account-authority-mint-and-slot",
     legacyRouteEventAuthority: "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf",
-    writablePrivilegesVerified: false,
+    writablePrivilegesVerified: true,
     schemaSource: {
       repository: "jup-ag/jupiter-cpi",
       path: "idl.json",
@@ -51,7 +51,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "Router family and newer shared-account authority layout remain unverified; vault authority independent provenance, full route-hop mint/amount flow, role-specific writable policy, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
+    blocker: "Only the pinned legacy route privilege profile is checked against the pinned IDL; router family and newer shared-account authority layout remain unverified. Vault authority independent provenance, full route-hop mint/amount flow, CPI/ALT proof binding, and signing-boundary integration remain incomplete."
   },
   {
     name: "Classic SPL Token Program",
