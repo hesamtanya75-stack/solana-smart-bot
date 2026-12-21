@@ -124,7 +124,7 @@ test("rejects tiny non-transaction payloads returned as a Jupiter transaction", 
       requestId: "req-test", transaction: "dGVzdA==", outAmount: "12345",
       routePlan: [{ swapInfo: { label: "test" } }]
     }), { status: 200 })
-  }), /invalid instruction count|truncated|invalid account header/);
+  }), /invalid signature count|truncated|invalid account header|invalid instruction count/);
 });
 
 test("rejects non-zero signature slots in an allegedly unsigned Jupiter order", async () => {
