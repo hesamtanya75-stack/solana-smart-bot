@@ -29,7 +29,7 @@ This is a pinned historical V6 schema snapshot, not a guarantee of compatibility
 
 ### Account-binding evidence added in the isolated branch
 
-The decoder now has a separate, fail-closed account-binding validator for the legacy `route` instruction only. It checks all nine account positions against explicitly supplied expected keys:
+The decoder now has a separate, fail-closed account-binding validator for the legacy `route` instruction only. It checks the event-authority position against the pinned PDA `D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf`, derived from the pinned Jupiter program ID and the `__event_authority` seed in the pinned Jupiter CPI source. It checks the other account positions against explicitly supplied expected keys:
 
 1. Classic SPL Token Program
 2. User transfer authority (must equal the expected wallet and be the sole signer among the instruction accounts)
@@ -49,7 +49,7 @@ A separate wallet-token evidence binder now joins the legacy route's user wallet
 
 
 
-**Important remaining limitations:** role-specific writable privileges are explicitly not verified by this helper; the pinned CPI IDL's `isMut` flags are not being treated as a complete transaction-level writable policy. The message header and loaded-address arrays are still supplied as parsed evidence; this helper does not parse raw serialized transaction bytes or independently verify signatures. Destination vault token-account ownership/mint and complete route-hop mint/amount evidence are not yet joined to the compiled instruction in one immutable proof. The event-authority PDA is not derived inside this helper, and current Jupiter documentation/announcements describe a newer program-authority layout for shared-account routes; that newer layout is not approved here. Optional-account semantics and the four other route layouts have no account-binding approval. This helper is evidence-only and never authorizes execution.
+**Important remaining limitations:** role-specific writable privileges are explicitly not verified by this helper; the pinned CPI IDL's `isMut` flags are not being treated as a complete transaction-level writable policy. The message header and loaded-address arrays are still supplied as parsed evidence; this helper does not parse raw serialized transaction bytes or independently verify signatures. Destination vault token-account ownership/mint and complete route-hop mint/amount evidence are not yet joined to the compiled instruction in one immutable proof. The event-authority PDA is pinned for the legacy `route` layout but is not dynamically derived inside this helper. Jupiter's December 2026 developer announcement says the shared-accounts route event authority is being replaced by the program authority; that newer shared-account layout is not approved here. Optional-account semantics and the four other route layouts have no account-binding approval. This helper is evidence-only and never authorizes execution.
 
 
 ## Required gates before any entry can be approved
