@@ -94,6 +94,49 @@ function validateCOption(bytes, offset, label) {
   if (option !== 0 && option !== 1) throw new Error(label + " option tag is invalid");
   return option;
 }
+
+/**
+ * Creates a read-only JSON-RPC transport for a caller-supplied HTTPS endpoint.
+ * The endpoint is never inferred, logged, or persisted by this module.
+ */
+function createSolanaRpcRequest({ endpoint, fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  let url;
+  try { url = new URL(endpoint); } catch { throw new Error("Solana RPC endpoint must be a valid HTTPS URL"); }
+  if (url.protocol !== "https:" || url.username || url.password || url.hash) {
+    throw new Error("Solana RPC endpoint must use HTTPS without embedded credentials or fragments");
+  }
+  if (typeof fetchImpl !== "function") throw new Error("Solana RPC fetch implementation is required");
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 30000) {
+    throw new Error("Solana RPC timeout must be between 1000 and 30000 milliseconds");
+  }
+  let requestId = 0;
+  return async function rpcRequest(method, params) {
+    if (typeof method !== "string" || !/^[A-Za-z][A-Za-z0-9]+$/.test(method) || !Array.isArray(params)) {
+      throw new Error("invalid Solana JSON-RPC request");
+    }
+    const id = ++requestId;
+    const response = await fetchImpl(url.toString(), {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!response || response.ok !== true) {
+      throw new Error("Solana RPC HTTP request failed" + (Number.isInteger(response?.status) ? " with status " + response.status : ""));
+    }
+    let payload;
+    try { payload = await response.json(); } catch { throw new Error("Solana RPC returned invalid JSON"); }
+    if (!payload || typeof payload !== "object" || payload.jsonrpc !== "2.0" || payload.id !== id) {
+      throw new Error("Solana RPC response envelope or request ID is invalid");
+    }
+    if (payload.error) throw new Error("Solana RPC returned a JSON-RPC error");
+    if (!Object.prototype.hasOwnProperty.call(payload, "result")) {
+      throw new Error("Solana RPC response is missing result");
+    }
+    return payload;
+  };
+}
+
 async function verifyClassicSplAtaEvidence(input) {
   try {
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("evidence input must be an object");
@@ -127,10 +170,13 @@ async function verifyClassicSplAtaEvidence(input) {
 
 async function fetchAndVerifyClassicSplAtaEvidence(input) {
   try {
-    if (!input || typeof input !== "object" || typeof input.rpcRequest !== "function") {
-      throw new Error("an injected read-only RPC request function is required");
+    if (!input || typeof input !== "object") throw new Error("evidence input must be an object");
+    let rpcRequest = input.rpcRequest;
+    if (rpcRequest === undefined && typeof input.rpcUrl === "string") {
+      rpcRequest = createSolanaRpcRequest({ endpoint: input.rpcUrl, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
     }
-    const { wallet, mint, expectedAmount, rpcRequest } = input;
+    if (typeof rpcRequest !== "function") throw new Error("a read-only Solana RPC request function or HTTPS rpcUrl is required");
+    const { wallet, mint, expectedAmount } = input;
     const ata = await deriveAssociatedTokenAddress(wallet, mint, input.tokenProgramId || TOKEN_PROGRAM_ID);
     const response = await rpcRequest("getMultipleAccounts", [[ata, mint], { encoding: "base64", commitment: "confirmed" }]);
     const result = response?.result;
@@ -145,10 +191,10 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
       expectedAmount, tokenProgramId: input.tokenProgramId || TOKEN_PROGRAM_ID
     });
     if (!verified.ok) return verified;
-    return { ...verified, slot, commitment: "confirmed" };
+    return { ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" };
   } catch (error) {
     return { ok: false, reason: typeof error?.message === "string" && error.message ? error.message : "RPC account evidence rejected" };
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence };
+module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence };
