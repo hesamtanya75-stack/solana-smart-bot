@@ -55,6 +55,9 @@ test("binds verified source and destination ATA evidence to the Jupiter route an
     userDestinationEvidence: await rpcEvidence(outputMint, destinationAta, "0")
   });
   assert.equal(result.ok, true, result.reason);
+  assert.equal(Object.isFrozen(base.sourceEvidence), true);
+  assert.equal(Object.isFrozen(base.userDestinationEvidence), true);
+  assert.throws(() => { base.sourceEvidence.amount = "999999"; }, TypeError);
   assert.equal(result.walletTokenEvidenceBound, true);
   assert.equal(result.sourceBalanceCoversInput, true);
   assert.equal(result.sharedRpcContextSlot, 123456);
@@ -96,11 +99,15 @@ test("rejects route token evidence with insufficient source balance, wrong mint,
   assert.equal(result.ok, false);
   assert.match(result.reason, /share the same RPC context slot/);
 
-  const wrongAtaEvidence = await rpcEvidence(MINT, sourceAta, "100");
-  wrongAtaEvidence.derivedAta = "WrongSourceAta1111111111111111111111111111";
+  const wrongRouteBinding = {
+    ...routeBinding,
+    resolvedAccounts: [...routeBinding.resolvedAccounts]
+  };
+  wrongRouteBinding.resolvedAccounts[2] = "WrongSourceAta1111111111111111111111111111";
   result = evidence.bindJupiterRouteWalletTokenEvidence({
     ...base,
-    sourceEvidence: wrongAtaEvidence
+    routeBinding: wrongRouteBinding,
+    sourceEvidence: await rpcEvidence(MINT, sourceAta, "100")
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /source token account is not verified/);
@@ -177,6 +184,8 @@ test("binds destination vault evidence to the exact Jupiter route destination ac
     vaultEvidence, walletTokenEvidence
   });
   assert.equal(result.ok, true, result.reason);
+  assert.equal(Object.isFrozen(vaultEvidence), true);
+  assert.throws(() => { vaultEvidence.amount = "1"; }, TypeError);
   assert.equal(result.destinationVaultEvidenceBound, true);
   assert.equal(result.destinationVaultBalance, "987654");
   assert.equal(result.sharedRpcContextSlot, 456789);
