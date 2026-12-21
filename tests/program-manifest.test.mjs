@@ -42,7 +42,7 @@ test("no program is approved for transaction execution before independent review
 
 
 test("Raydium CLMM evidence is registered but remains fail-closed", () => {
-  const entry = manifest.getProgramEntry("CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK");
+  const entry = manifest.getProgramEntry(manifest.PROGRAM_IDS.raydiumClmm);
   assert.ok(entry);
   assert.equal(entry.schemaSource.repository, "raydium-io/raydium-clmm");
   assert.equal(entry.schemaSource.commit, "6d7a0f82d2f293c553c69aaf943377367c6c4cc6");
