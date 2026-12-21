@@ -77,3 +77,11 @@ A destination-vault account parser validates classic SPL Token account layout, o
 Unknown programs, unknown instruction discriminators, unsupported router families, missing evidence, mismatched account bindings, and incomplete provenance remain rejected. The transaction guard must continue to reject Jupiter swaps until the complete approval gates above are implemented and tested.
 
 No Worker, KV, Secret, Namespace, Durable Object, or Live State changes are permitted by this review. No signing, submission, deployment, or PR merge is authorized.
+
+
+## Latest isolated verification
+
+- Node tests: **180 PASS / 0 FAIL** (run `50834550902`, tested code commit `ed5e28b7d0065a3d1ea5ac6b0e988fdcc5f52aca`).
+- Transaction Guard tests: **162 PASS / 0 FAIL** (run `50834478415`, code commit `c09650cbe75d5a25944a78222038781f275eb3c0`).
+- Isolated snapshot artifact: `solana-smart-bot-v29-stage16-route-cpi-guard-isolated`, SHA-256 `8f79dae295ee50721978daaf4f2de6a89964cc9ff477c29ebe6c342d0e3616bd`.
+- Both workflows ran on `v29-completion-isolated`; no execution approval was granted.
