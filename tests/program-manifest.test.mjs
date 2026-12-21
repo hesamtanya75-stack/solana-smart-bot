@@ -40,13 +40,16 @@ test("Meteora DLMM identity is pinned but remains unsupported and fail-closed", 
   assert.equal(entry.pdaSource.path, "ts-client/src/dlmm/helpers/derive.ts");
   assert.equal(entry.pdaSource.commit, "d495a3238c740ad40cee668d126efde19a769b8c");
   assert.deepEqual(entry.pdaSource.reserveSeeds, ["lb_pair", "mint"]);
+  assert.deepEqual(entry.pdaSource.customizablePermissionlessPoolSeeds, ["ILM_BASE", "min(token_x_mint, token_y_mint)", "max(token_x_mint, token_y_mint)"]);
+  assert.equal(entry.pdaSource.ilmBase, "MFGQxwAmB91SwuYX36okv2Qmdc9aMuHTwWGUrp4AtB1");
   assert.equal(entry.schemaVersion, "0.13.1");
   assert.equal(entry.schemaInstructionCount, 75);
   assert.equal(entry.schemaAccountTypeCount, 12);
   assert.equal(entry.schemaTypeDefinitionCount, 88);
   assert.equal(entry.sourceCodeOpenSourced, false);
   assert.equal(entry.poolStateDecoded, true);
-  assert.equal(entry.poolPdaVerificationImplemented, false);
+  assert.equal(entry.poolPdaVerificationImplemented, true);
+  assert.deepEqual(entry.poolPdaSupportedPairTypes, [2]);
   assert.equal(entry.reservePdaVerificationImplemented, true);
   assert.equal(entry.mintPairVerificationImplemented, false);
   assert.equal(entry.vaultPdaAndAuthorityVerificationImplemented, false);
