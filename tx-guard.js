@@ -74,6 +74,11 @@ function cloneAndFreezeConfig(input) {
     decodeBase58(key);
     return key;
   }))];
+  // This module currently implements only the System Program decoder.
+  // Do not let configuration imply that unsupported programs are trusted.
+  if (allowedProgramIds.length !== 1 || allowedProgramIds[0] !== systemProgramId) {
+    throw new Error("configured program allowlist must contain only the decoded System Program");
+  }
   const expectedSwapAccounts = [...new Set(input.expectedSwapAccounts.map(value => {
     const key = String(value);
     decodeBase58(key);
@@ -310,8 +315,20 @@ function inspectSystemInstruction(instruction, keys, privileges, config) {
 
   const source = keys[sourceIndex];
   const destination = keys[destinationIndex];
-  if (source === config.walletPublicKey && !config.expectedSwapAccounts.includes(destination)) {
-    throw new Error("wallet SOL transfer destination is not an expected swap account");
+  if (discriminator === 2) {
+    if (source !== config.walletPublicKey) {
+      throw new Error("System transfer source must be the configured wallet");
+    }
+    if (!config.expectedSwapAccounts.includes(destination)) {
+      throw new Error("wallet SOL transfer destination is not an expected swap account");
+    }
+  } else {
+    const base = keys[instruction.accountIndexes[1]];
+    if (base !== config.walletPublicKey ||
+        !config.expectedSwapAccounts.includes(source) ||
+        !config.expectedSwapAccounts.includes(destination)) {
+      throw new Error("transfer-with-seed accounts are not bound to configured wallet and swap accounts");
+    }
   }
   return null;
 }
@@ -330,6 +347,12 @@ function guardJupiterTransaction(input) {
     const parsed = parseTransaction(bytes, safeConfig);
 
     if (parsed.feePayer !== safeConfig.walletPublicKey) throw new Error("fee payer does not match configured wallet");
+    // A fee payer match alone is insufficient: reject every additional signer.
+    for (let i = 0; i < parsed.accountPrivileges.length; i++) {
+      if (parsed.accountPrivileges[i]?.signer && parsed.accountKeys[i] !== safeConfig.walletPublicKey) {
+        throw new Error("transaction contains an unauthorized signer");
+      }
+    }
 
     for (const instruction of parsed.instructions) {
       const programId = parsed.accountKeys[instruction.programIdIndex];
