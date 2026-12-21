@@ -89,9 +89,12 @@ function decodeAccountData(accountInfo, expectedLength, label) {
 function readU32(bytes, offset) { return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true); }
 function readU64(bytes, offset) { return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(offset, true); }
 function sameKey(bytes, key) { const expected = decodeBase58(key); return bytes.every((b, i) => b === expected[i]); }
-function validateCOption(bytes, offset, label) {
+function validateCOption(bytes, offset, label, payloadLength = 32) {
   const option = readU32(bytes, offset);
   if (option !== 0 && option !== 1) throw new Error(label + " option tag is invalid");
+  if (option === 0 && bytes.subarray(offset + 4, offset + 4 + payloadLength).some(value => value !== 0)) {
+    throw new Error(label + " absent option contains nonzero bytes");
+  }
   return option;
 }
 
@@ -184,11 +187,19 @@ async function verifyClassicSplAtaEvidence(input) {
     const amount = readU64(token, 64);
     if (amount !== BigInt(expectedAmount)) throw new Error("token account amount does not match expected amount");
     if (token[108] !== 1) throw new Error("token account is not initialized and unfrozen");
-    validateCOption(token, 72, "delegate");
-    validateCOption(token, 109, "native token");
-    validateCOption(token, 129, "close authority");
-    validateCOption(mintBytes, 0, "mint authority");
-    validateCOption(mintBytes, 46, "freeze authority");
+    if (validateCOption(token, 72, "delegate") !== 0) {
+      throw new Error("delegated token accounts are not supported");
+    }
+    validateCOption(token, 109, "native token", 8);
+    if (validateCOption(token, 129, "close authority") !== 0) {
+      throw new Error("token account close authority is not supported");
+    }
+    if (validateCOption(mintBytes, 0, "mint authority") !== 0) {
+      throw new Error("mint authority must be disabled");
+    }
+    if (validateCOption(mintBytes, 46, "freeze authority") !== 0) {
+      throw new Error("freeze authority must be disabled");
+    }
     if (mintBytes[45] !== 1) throw new Error("mint is not initialized");
     return { ok: true, reason: "classic SPL ATA, wallet, mint, owner, and amount evidence validated", derivedAta, amount: amount.toString(), tokenProgramId: TOKEN_PROGRAM_ID };
   } catch (error) {
