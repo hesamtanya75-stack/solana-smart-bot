@@ -119,10 +119,84 @@ test("fails closed when RPC omits either account or its context slot", async () 
 });
 test("fails closed when RPC transport is absent or rejects", async () => {
   const absent = await evidence.fetchAndVerifyClassicSplAtaEvidence({ wallet: WALLET, mint: MINT, expectedAmount: "42" });
-  assert.equal(absent.ok, false); assert.match(absent.reason, /RPC request function/);
+  assert.equal(absent.ok, false); assert.match(absent.reason, /request function or HTTPS rpcUrl/);
   const failed = await evidence.fetchAndVerifyClassicSplAtaEvidence({
     wallet: WALLET, mint: MINT, expectedAmount: "42",
     rpcRequest: async () => { throw new Error("provider unavailable"); }
   });
   assert.equal(failed.ok, false); assert.equal(failed.reason, "provider unavailable");
+});
+
+test("creates a read-only HTTPS JSON-RPC transport and validates the response envelope", async () => {
+  const input = await fixture();
+  let request;
+  const rpcRequest = evidence.createSolanaRpcRequest({
+    endpoint: "https://rpc.example.invalid/?api-key=test",
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0", id: 1,
+        result: { context: { slot: 123456 }, value: [input.tokenAccountInfo, input.mintAccountInfo] }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  const result = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42", rpcRequest
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.source, "solana-json-rpc");
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.url, "https://rpc.example.invalid/?api-key=test");
+  assert.equal(request.options.headers["content-type"], "application/json");
+  const body = JSON.parse(request.options.body);
+  assert.equal(body.jsonrpc, "2.0");
+  assert.equal(body.method, "getMultipleAccounts");
+  assert.deepEqual(body.params, [[input.tokenAccountAddress, MINT], { encoding: "base64", commitment: "confirmed" }]);
+});
+
+test("accepts a caller-supplied HTTPS RPC URL without requiring a custom transport", async () => {
+  const input = await fixture();
+  const result = await evidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42", rpcUrl: "https://rpc.example.invalid",
+    fetchImpl: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0", id: body.id,
+        result: { context: { slot: 123457 }, value: [input.tokenAccountInfo, input.mintAccountInfo] }
+      }), { status: 200 });
+    }
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.slot, 123457);
+});
+
+test("rejects insecure RPC endpoints and invalid timeout configuration", () => {
+  assert.throws(() => evidence.createSolanaRpcRequest({ endpoint: "http://rpc.example.invalid" }), /HTTPS/);
+  assert.throws(() => evidence.createSolanaRpcRequest({ endpoint: "https://user:pass@rpc.example.invalid" }), /credentials/);
+  assert.throws(() => evidence.createSolanaRpcRequest({ endpoint: "https://rpc.example.invalid", timeoutMs: 50 }), /timeout/);
+});
+
+test("fails closed on HTTP errors, malformed JSON, mismatched IDs and JSON-RPC errors", async () => {
+  const cases = [
+    [async () => new Response("{}", { status: 503 }), /HTTP request failed/],
+    [async () => new Response("not-json", { status: 200 }), /invalid JSON/],
+    [async () => new Response(JSON.stringify({ jsonrpc: "2.0", id: 999, result: {} }), { status: 200 }), /request ID/],
+    [async () => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -1 } }), { status: 200 }), /JSON-RPC error/],
+    [async () => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1 }), { status: 200 }), /missing result/]
+  ];
+  for (const [fetchImpl, expected] of cases) {
+    const rpcRequest = evidence.createSolanaRpcRequest({ endpoint: "https://rpc.example.invalid", fetchImpl });
+    await assert.rejects(() => rpcRequest("getSlot", []), expected);
+  }
+});
+
+test("rejects non-HTTPS endpoints and non-array RPC params without making a request", async () => {
+  let called = false;
+  assert.throws(() => evidence.createSolanaRpcRequest({ endpoint: "file:///tmp/rpc" }), /HTTPS/);
+  const rpcRequest = evidence.createSolanaRpcRequest({
+    endpoint: "https://rpc.example.invalid",
+    fetchImpl: async () => { called = true; return new Response("{}"); }
+  });
+  await assert.rejects(() => rpcRequest("getSlot", {}), /invalid Solana JSON-RPC request/);
+  assert.equal(called, false);
 });
