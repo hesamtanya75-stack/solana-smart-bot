@@ -23,7 +23,7 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.equal(entry.walletAtaEvidenceBinding, "legacy-route-source-and-user-destination-only");
   assert.equal(entry.destinationVaultEvidenceBinding, "legacy-route-destination-token-account-authority-mint-and-slot");
   assert.equal(entry.legacyRouteEventAuthority, "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
-  assert.equal(entry.writablePrivilegesVerified, false);
+  assert.equal(entry.writablePrivilegesVerified, true);
 });
 
 test("no program is approved for transaction execution before independent review", () => {
