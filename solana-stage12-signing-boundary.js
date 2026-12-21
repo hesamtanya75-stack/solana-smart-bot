@@ -10,8 +10,10 @@ const manifest = require("./program-manifest.js");
  * which that execution would originate. This module deliberately never grants
  * signing approval; it records the phase mismatch and current manifest gate.
  */
-function evaluatePreSignBoundary({ transactionGuardResult, preSignEvidence, manifestSnapshot } = {}) {
+function evaluatePreSignBoundary(input = {}) {
   try {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("invalid boundary input");
+    const { transactionGuardResult, preSignEvidence, manifestSnapshot } = input;
     const snapshot = manifestSnapshot || manifest.getProgramManifest();
     if (!snapshot || snapshot.status !== "APPROVED" ||
         snapshot.executionApprovalGranted !== true || !Array.isArray(snapshot.entries) ||
