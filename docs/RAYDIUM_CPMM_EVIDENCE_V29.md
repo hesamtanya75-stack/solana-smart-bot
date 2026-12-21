@@ -181,6 +181,23 @@ Inspected `solana-account-evidence.js`, `tests/solana-account-evidence.test.mjs`
 - `swap-amount-policy.js` accepts only evidence whose `tokenProgramId` is the classic SPL Token Program. It does not parse TransferFeeConfig or calculate net/gross amounts after Token-2022 fees.
 - Therefore the observed ZOGE mint's 3% TransferFeeConfig, TokenMetadata and MetadataPointer are not yet bound into the transaction guard or amount policy. No Token-2022 route should be approved by the current evidence path. Preserve the existing rejection behavior; do not relax it based only on explorer-decoded metadata.
 
+### Isolated Token-2022 TLV decoder and fee calculator added (not runtime-bound)
+
+Added `token-2022-extension-policy.js` and `tests/token-2022-extension-policy.test.mjs` on the isolated V29 branch.
+
+The new read-only module:
+- Requires the canonical Token-2022 program owner and the expected mint/account AccountType byte.
+- Parses TLV headers with bounds checks, rejects duplicate extension IDs, truncated headers/values, malformed mint padding, and wrong account type.
+- Decodes mint `TransferFeeConfig` (108-byte payload; older/newer epoch schedules, maximum fee, basis points, withheld amount) and token-account `TransferFeeAmount` (8-byte payload).
+- Calculates a fee using the epoch-selected schedule, ceiling rounding, and the configured maximum fee.
+- Returns unknown extension IDs as unsupported. A parsed account with unsupported extension IDs is never marked supported.
+
+Test cases were added for schedule switching, rounding/cap, account withheld amount, unknown-extension fail-closed behavior, malformed TLV, duplicate extension, wrong owner/type, and invalid fee inputs.
+
+**Integration boundary:** This module is not imported by `solana-account-evidence.js`, `swap-amount-policy.js`, the Transaction Guard, or any signing/submission path. No Token-2022 swap is thereby enabled. The observed ZOGE mint's MetadataPointer/TokenMetadata extensions remain unsupported by this first narrow parser and must continue to fail closed. No worker, secret, KV, namespace, Durable Object, live state, mainnet control, or approval setting was changed.
+
+**Execution status:** The test file exists, but automated execution was not available from the branch push (no push-triggered workflow run was returned). Do not report these tests as passing until run in the isolated repository environment.
+
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
@@ -202,4 +219,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, Token-2022 raw TLV parsing, supported-extension policy, fee-aware amount calculation, and guard binding, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, Token-2022 runtime integration, MetadataPointer/TokenMetadata handling, independent raw account capture, fee-aware route amount binding, and guard binding, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
