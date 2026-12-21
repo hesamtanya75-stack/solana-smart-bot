@@ -490,6 +490,8 @@ function guardJupiterTransaction(input) {
         resolvedInstructionAccounts: decoded.resolvedInstructionAccounts,
         inAmount: decoded.inAmount ?? null,
         quotedOutAmount: decoded.quotedOutAmount ?? null,
+        slippageBps: decoded.slippageBps ?? null,
+        platformFeeBps: decoded.platformFeeBps ?? null,
         executionApproval: "BLOCKED",
         signingAllowed: false,
         submissionAllowed: false
