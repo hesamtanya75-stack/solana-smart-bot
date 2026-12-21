@@ -520,6 +520,10 @@ function guardJupiterTransactionWithRouteEvidence(input) {
       return { ...fail("opaque verified Route Account and CPI evidence is required"), executionApproval: "BLOCKED" };
     }
     const evidence = input.routeEvidence;
+    const jupiterInspection = inspectJupiterV6Transaction({
+      transactionBase64: input.transactionBase64,
+      config: input.config
+    });
     const transactionCheck = guardJupiterTransaction({
       transactionBase64: input.transactionBase64,
       config: input.config
@@ -529,9 +533,14 @@ function guardJupiterTransactionWithRouteEvidence(input) {
       reason: transactionCheck.reason || "execution approval remains blocked",
       routeEvidenceBound: true,
       cpiEvidenceBound: evidence.cpiEvidenceVerified === true,
+      jupiterInstructionDecoded: jupiterInspection.ok === true,
+      jupiterInstruction: jupiterInspection.ok ? jupiterInspection.instruction : null,
+      jupiterInspectionReason: jupiterInspection.reason,
       signature: evidence.signature,
       transactionSlot: evidence.transactionSlot,
-      executionApproval: "BLOCKED"
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
     };
   } catch (error) {
     return { ...fail(error?.message || "route evidence transaction guard rejected"), executionApproval: "BLOCKED" };
