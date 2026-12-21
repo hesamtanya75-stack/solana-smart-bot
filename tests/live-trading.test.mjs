@@ -26,9 +26,9 @@ function shortVec(value) {
   return out;
 }
 
-function unsignedTransactionEnvelope() {
+function unsignedTransactionEnvelope(payer = EXPECTED_BOT_WALLET) {
   const keys = [
-    decodeBase58(EXPECTED_BOT_WALLET),
+    decodeBase58(payer),
     new Array(32).fill(2),
     new Array(32).fill(0)
   ];
@@ -113,6 +113,18 @@ test("valid Jupiter order is parsed but never executed", async () => {
   assert.match(request.url, /taker=BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy/);
   assert.equal(request.options.headers["x-api-key"], "test-only");
   await assert.rejects(() => executeLiveOrder(), /not implemented/);
+});
+
+test("rejects a structurally valid Jupiter transaction with a different fee payer", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: unsignedTransactionEnvelope("11111111111111111111111111111111"),
+      outAmount: "12345", routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /fee payer does not match the pinned bot wallet/);
 });
 
 test("rejects tiny non-transaction payloads returned as a Jupiter transaction", async () => {
