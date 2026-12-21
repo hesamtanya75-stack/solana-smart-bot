@@ -158,7 +158,118 @@ function decodeMeteoraLbPairAccount({ accountAddress, accountInfo } = {}) {
   }
 }
 
-module.exports = Object.freeze({
+
+function publicKeyBytes(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) throw Error("Meteora public key string invalid");
+  let number = 0n;
+  for (const character of value) {
+    const digit = BASE58.indexOf(character);
+    if (digit < 0) throw Error("Meteora public key string invalid");
+    number = number * 58n + BigInt(digit);
+  }
+  let hex = number.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? [] : hex.match(/.{2}/g).map(pair => parseInt(pair, 16));
+  let zeroes = 0;
+  while (zeroes < value.length && value[zeroes] === "1") zeroes++;
+  const result = new Uint8Array(zeroes + body.length);
+  result.set(body, zeroes);
+  if (result.length !== 32) throw Error("Meteora public key must decode to 32 bytes");
+  return result;
+}
+
+const FIELD_P = (1n << 255n) - 19n;
+const modP = value => (value % FIELD_P + FIELD_P) % FIELD_P;
+function powP(base, exponent) {
+  let result = 1n;
+  let value = modP(base);
+  while (exponent > 0n) {
+    if (exponent & 1n) result = modP(result * value);
+    value = modP(value * value);
+    exponent >>= 1n;
+  }
+  return result;
+}
+const EDWARDS_D = modP(-121665n * powP(121666n, FIELD_P - 2n));
+const SQRT_MINUS_ONE = powP(2n, (FIELD_P - 1n) / 4n);
+
+function isEd25519Point(bytes) {
+  const encoded = Uint8Array.from(bytes);
+  const sign = encoded[31] >>> 7;
+  encoded[31] &= 127;
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(encoded[i]);
+  if (y >= FIELD_P) return false;
+  const ySquared = modP(y * y);
+  const xSquared = modP((ySquared - 1n) * powP(EDWARDS_D * ySquared + 1n, FIELD_P - 2n));
+  let x = powP(xSquared, (FIELD_P + 3n) / 8n);
+  if (modP(x * x - xSquared) !== 0n) x = modP(x * SQRT_MINUS_ONE);
+  return modP(x * x - xSquared) === 0n && !(x === 0n && sign === 1);
+}
+
+async function createProgramAddress(seeds) {
+  const programBytes = publicKeyBytes(METEORA_DLMM_PROGRAM_ID);
+  const marker = new TextEncoder().encode("ProgramDerivedAddress");
+  const total = seeds.reduce((length, seed) => length + seed.length, 0) + programBytes.length + marker.length;
+  const input = new Uint8Array(total);
+  let offset = 0;
+  for (const seed of seeds) {
+    if (!(seed instanceof Uint8Array) || seed.length > 32) throw Error("Meteora PDA seed invalid");
+    input.set(seed, offset);
+    offset += seed.length;
+  }
+  input.set(programBytes, offset);
+  offset += programBytes.length;
+  input.set(marker, offset);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  if (isEd25519Point(digest)) throw Error("Meteora PDA candidate is on curve");
+  return publicKeyString(digest);
+}
+
+async function findProgramAddress(seeds) {
+  for (let bump = 255; bump >= 0; bump--) {
+    try {
+      return Object.freeze({ address: await createProgramAddress([...seeds, Uint8Array.of(bump)]), bump });
+    } catch (error) {
+      if (error?.message !== "Meteora PDA candidate is on curve") throw error;
+    }
+  }
+  throw Error("Meteora PDA derivation failed");
+}
+
+async function verifyMeteoraReservePdas({ accountAddress, accountInfo } = {}) {
+  try {
+    const decoded = decodeMeteoraLbPairAccount({ accountAddress, accountInfo });
+    if (!decoded.ok) throw Error(decoded.reason);
+    const poolBytes = publicKeyBytes(accountAddress);
+    const reserveX = await findProgramAddress([poolBytes, publicKeyBytes(decoded.tokenXMint)]);
+    const reserveY = await findProgramAddress([poolBytes, publicKeyBytes(decoded.tokenYMint)]);
+    if (reserveX.address !== decoded.reserveX || reserveY.address !== decoded.reserveY) {
+      throw Error("Meteora reserve PDA does not match the LbPair stored reserve address");
+    }
+    return Object.freeze({
+      ...decoded,
+      reason: "Pinned Meteora LbPair decoded and both reserve PDA addresses independently re-derived from [lb_pair, mint] seeds",
+      reservePdasVerified: true,
+      reserveXBump: reserveX.bump,
+      reserveYBump: reserveY.bump,
+      poolPdaVerified: false,
+      mintAccountsVerified: false,
+      reserveAccountsVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return Object.freeze({
+      ok: false,
+      reason: error?.message || "Meteora reserve PDA evidence rejected",
+      reservePdasVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  }
+}
+\nmodule.exports = Object.freeze({
   METEORA_DLMM_PROGRAM_ID,
   SOURCE_REPOSITORY,
   SOURCE_COMMIT,
