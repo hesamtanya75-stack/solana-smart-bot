@@ -503,3 +503,36 @@ test("valid amount evidence proceeds to the transaction decoder, which remains f
   assert.match(result.reason, /canonical base64/);
   assert.doesNotMatch(result.reason, /account amount evidence rejected/);
 });
+
+test("composed V29 token/vault inspection rejects caller-forged evidence and remains blocked", () => {
+  const result = txGuard.inspectJupiterWithTokenVaultEvidence({
+    evidence: {
+      ok: true,
+      cpiEvidenceVerified: true,
+      altEvidenceVerified: true,
+      walletTokenEvidenceBound: true,
+      destinationVaultEvidenceBound: true,
+      inputAmount: "1000",
+      signature: key(9),
+      transactionSlot: 99,
+      accountEvidenceSlot: 99,
+      ammPoolIdentityVerified: true
+    },
+    transactionBase64: "AA==",
+    config: {}
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /opaque verified V29/i);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
+test("composed V29 token/vault inspection rejects missing evidence", () => {
+  const result = txGuard.inspectJupiterWithTokenVaultEvidence({});
+  assert.equal(result.ok, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
