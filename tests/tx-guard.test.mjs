@@ -193,6 +193,17 @@ test("rejects malformed transaction bytes without throwing", () => {
   assert.equal(typeof result.reason, "string");
 });
 
+test("rejects Base64 encodings with non-zero unused padding bits", () => {
+  // "AB==" decodes to the same byte as "AA==" in permissive decoders,
+  // but is not the canonical Base64 representation of that byte.
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: "AB==",
+    config: config(key(1), key(2))
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /canonical base64 padding bits/);
+});
+
 test("rejects instruction count above configured maximum", () => {
   const wallet = key(1), recipient = key(2);
   const result = txGuard.guardJupiterTransaction({
