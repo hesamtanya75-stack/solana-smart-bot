@@ -3,6 +3,7 @@
 const amountPolicy = require("./swap-amount-policy.js");
 const programManifest = require("./program-manifest.js");
 const stage16 = require("./solana-stage16-route-binding.js");
+const jupiterDecoder = require("./jupiter-v6-instruction-decoder.js");
 
 /*
  * tx-guard.js
@@ -375,6 +376,67 @@ function inspectSystemInstruction(instruction, keys, privileges, config) {
 
 function createTxGuardConfig(input) {
   return cloneAndFreezeConfig(input);
+}
+
+/*
+ * Inspection-only Jupiter V6 transaction decoder binding.
+ * This proves only that the unsigned message contains one supported,
+ * correctly indexed Jupiter V6 instruction. It does NOT verify pool/mint/
+ * token/CPI/ALT evidence and can never authorize signing or submission.
+ */
+function inspectJupiterV6Transaction(input) {
+  try {
+    const safeConfig = cloneAndFreezeConfig(input?.config);
+    const bytes = decodeBase64(input?.transactionBase64);
+    if (bytes.length > safeConfig.maxTransactionBytes) throw new Error("transaction exceeds configured byte limit");
+    const parsed = parseTransaction(bytes, safeConfig);
+    if (parsed.feePayer !== safeConfig.walletPublicKey) throw new Error("fee payer does not match configured wallet");
+    for (let i = 0; i < parsed.accountPrivileges.length; i++) {
+      if (parsed.accountPrivileges[i]?.signer && parsed.accountKeys[i] !== safeConfig.walletPublicKey) {
+        throw new Error("transaction contains an unauthorized signer");
+      }
+    }
+    const jupiterInstructions = parsed.instructions.filter(ix =>
+      parsed.accountKeys[ix.programIdIndex] === jupiterDecoder.JUPITER_V6_PROGRAM_ID
+    );
+    if (jupiterInstructions.length !== 1) {
+      throw new Error("exactly one pinned Jupiter V6 instruction is required");
+    }
+    if (parsed.instructions.length !== 1) {
+      throw new Error("unsupported additional top-level instructions prevent Jupiter-only inspection");
+    }
+    const ix = jupiterInstructions[0];
+    const decoded = jupiterDecoder.decodeJupiterV6CompiledInstruction({
+      accountKeys: parsed.accountKeys,
+      programIdIndex: ix.programIdIndex,
+      accountIndexes: ix.accountIndexes,
+      data: ix.data
+    });
+    if (!decoded.ok) throw new Error("Jupiter V6 instruction decode rejected: " + decoded.reason);
+    return {
+      ok: true,
+      reason: "Jupiter V6 instruction decoded for inspection only; execution remains blocked",
+      instructionDecoded: true,
+      programIdentityVerified: decoded.programIdentityVerified === true,
+      instruction: decoded.instruction,
+      discriminator: decoded.discriminator,
+      routePlan: decoded.routePlan,
+      inAmount: decoded.inAmount ?? null,
+      quotedOutAmount: decoded.quotedOutAmount ?? null,
+      feePayer: parsed.feePayer,
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    };
+  } catch (error) {
+    return {
+      ...fail(error?.message || "Jupiter V6 transaction inspection rejected"),
+      instructionDecoded: false,
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    };
+  }
 }
 
 function guardJupiterTransaction(input) {
