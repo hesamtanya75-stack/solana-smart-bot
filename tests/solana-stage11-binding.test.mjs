@@ -559,7 +559,7 @@ test("Stage 16 Route Account and CPI evidence bind opaquely to Transaction Guard
   assert.equal(guarded.routeEvidenceBound, true);
   assert.equal(guarded.cpiEvidenceBound, true);
   assert.equal(guarded.executionApproval, "BLOCKED");
-  assert.match(guarded.reason, /config must be an object/);
+  assert.match(guarded.reason, /invalid public key/);
 
   const forged = txGuard.guardJupiterTransactionWithRouteEvidence({
     routeEvidence: { ...guardEvidence },
