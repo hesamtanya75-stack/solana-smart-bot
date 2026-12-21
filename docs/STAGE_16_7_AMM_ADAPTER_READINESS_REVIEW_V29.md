@@ -111,3 +111,13 @@ The repository's combined commit status may include unrelated external status co
 - No unverified protocol IDs, schemas, seeds, account layouts, or authority claims are introduced.
 
 **Stage 16.7 result: REVIEW COMPLETE — IMPLEMENTATION NOT AUTHORIZED.** The next permitted step is evidence collection for one explicitly selected AMM protocol, followed by independent review; it is not an adapter implementation or a PASS promotion.
+
+## Follow-up evidence collection — Raydium CLMM (no adapter promotion)
+
+This follow-up records evidence collection only; the Stage 16.7 decision above remains NOT READY for adapter promotion and no pool-identity flag is promoted.
+
+- Exact upstream source at `raydium-io/raydium-clmm@6d7a0f82d2f293c553c69aaf943377367c6c4cc6` was inspected. `PoolState::seeds()` confirms the `pool` seed, AmmConfig, ordered mint pair, optional nonzero `seed_index`, and stored bump. The client derives token vaults from `[pool_vault, pool, mint]`.
+- `CreateAmmConfig` confirms config PDA seeds `[amm_config, index.to_be_bytes()]`, with the account storing `bump` and `index`.
+- The current V29 verifier validates AmmConfig owner, exact length, and discriminator but does not derive that config PDA or validate its stored bump/index. This is now explicitly exposed as `configPdaVerified:false` and `configPdaVerificationImplemented:false`. Do not treat the current config check as complete config identity proof.
+- Source equivalence for the pinned Raydium source is independently recorded as PASS by workflow run `50757285880`; this does not establish historical transaction-time pool/vault state or complete ProgramData/upgrade-authority provenance.
+- Pool identity remains false, transaction-time state remains false, and execution approval remains blocked. No AMM adapter promotion or runtime signing integration is authorized by this follow-up.
