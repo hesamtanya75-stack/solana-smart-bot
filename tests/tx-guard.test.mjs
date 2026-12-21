@@ -19,6 +19,15 @@ function encode58(bytes) {
   return "1".repeat(zeros) + out;
 }
 function key(fill) { return encode58(new Uint8Array(32).fill(fill)); }
+function decode58(s) {
+  let n = 0n;
+  for (const ch of s) n = n * 58n + BigInt(ALPHABET.indexOf(ch));
+  let h = n.toString(16); if (h.length % 2) h = "0" + h;
+  const body = h === "00" ? [] : h.match(/.{2}/g).map(v => parseInt(v, 16));
+  let z = 0; while (z < s.length && s[z] === "1") z++;
+  const out = new Uint8Array(z + body.length); out.set(body, z);
+  return Array.from(out);
+}
 function shortVec(n) {
   const out = [];
   do {
@@ -65,6 +74,23 @@ function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, 
   message.splice(keyStart, keys.length * 32, ...encodedKeys);
   const tx = [1, ...new Array(64).fill(0), ...message];
   return Buffer.from(tx).toString("base64");
+}
+function buildV0AltTransfer({ payer, destination, tableKey }) {
+  const keys = [payer, SYSTEM_PROGRAM];
+  const data = [2, 0, 0, 0, ...u64le(1000)];
+  const message = [
+    0x80, 1, 0, 0,
+    ...shortVec(keys.length),
+    ...keys.flatMap(decode58),
+    ...new Array(32).fill(7),
+    ...shortVec(1),
+    1, ...shortVec(2), 0, 2, ...shortVec(data.length), ...data,
+    ...shortVec(1),
+    ...decode58(tableKey),
+    ...shortVec(1), 0,
+    ...shortVec(0)
+  ];
+  return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
 }
 function config(wallet, recipient) {
   return {
@@ -162,6 +188,60 @@ test("deep-freezes the normalized configuration and nested allowlists", () => {
   assert.equal(Object.isFrozen(cfg.expectedSwapAccounts), true);
 });
 
+
+test("rejects non-canonical compact-u16 lengths", () => {
+  const wallet = key(1), recipient = key(2);
+  const bytes = Buffer.from(buildLegacy({ payer: wallet, destination: recipient }), "base64");
+  const malformed = Buffer.concat([Buffer.from([0x81, 0x00]), bytes.subarray(1)]);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: malformed.toString("base64"),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /non-canonical/);
+});
+
+test("rejects a non-zero signature slot at the unsigned guard boundary", () => {
+  const wallet = key(1), recipient = key(2);
+  const bytes = Buffer.from(buildLegacy({ payer: wallet, destination: recipient }), "base64");
+  bytes[1] = 1;
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: bytes.toString("base64"),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /non-zero signature/);
+});
+
+test("rejects unknown System Program instruction discriminators even without wallet references", () => {
+  const wallet = key(1), recipient = key(2);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildLegacy({ payer: wallet, destination: recipient, transfer: false }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /unrecognized System Program instruction/);
+});
+
+test("resolves writable ALT indexes against the single ordered address list", () => {
+  const wallet = key(1), recipient = key(2), tableKey = key(6);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildV0AltTransfer({ payer: wallet, destination: recipient, tableKey }),
+    config: {
+      ...config(wallet, recipient),
+      addressLookupTables: { [tableKey]: { addresses: [recipient, key(7)] } }
+    }
+  });
+  assert.deepEqual(result, { ok: true, reason: "ok" });
+});
+
+test("rejects legacy split writable/readonly ALT address configuration", () => {
+  const wallet = key(1), recipient = key(2), tableKey = key(6);
+  assert.throws(() => txGuard.createTxGuardConfig({
+    ...config(wallet, recipient),
+    addressLookupTables: { [tableKey]: { writableAddresses: [recipient], readonlyAddresses: [] } }
+  }), /single ordered addresses array/);
+});
 
 test("guard never throws for null or hostile input objects", () => {
   assert.equal(txGuard.guardJupiterTransaction(null).ok, false);
