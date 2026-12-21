@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import evidence from "../meteora-dlmm-evidence.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const fixtureBase64 = fs.readFileSync(path.join(here, "fixtures/meteora-lb-pair-sdk-fixture.b64"), "utf8").trim();
+const account = (owner = evidence.METEORA_DLMM_PROGRAM_ID, data = fixtureBase64) => ({
+  owner,
+  executable: false,
+  lamports: 1_000_000,
+  data: [data, "base64"]
+});
+
+test("decodes the pinned official Meteora SDK LbPair binary fixture without granting pool identity", () => {
+  const result = evidence.decodeMeteoraLbPairAccount({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: account()
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.accountLength, 904);
+  assert.equal(result.accountOwnerVerified, true);
+  assert.equal(result.discriminatorVerified, true);
+  assert.equal(result.supportedLayoutVersion, 1);
+  assert.equal(result.pairType, 2);
+  assert.equal(result.activeId, 0);
+  assert.equal(result.binStep, 10);
+  assert.equal(result.status, 0);
+  assert.equal(result.tokenXMint, "BBZU4HYvY4qMGE5MbWsVxGweGBZJqGRsgH8tAEAKusNk");
+  assert.equal(result.tokenYMint, "31iVdsS8fkURXg737XQwYhXVAuGv2vNYHjyDiURStkaU");
+  assert.equal(result.reserveX, "DDVpGjEz7Ay6QSyCJX5FpJhnYYYFUJ5kNdwy3ZrQP9u6");
+  assert.equal(result.reserveY, "9LqVUn45rtZqMmNSr7wSpJUy2Qqd6VE5q3QN7t7oJL8v");
+  assert.equal(result.oracle, "FviPunh9kSt1XRBdHiWd5FNdTe5MJmqGfSEQdNfHTQV4");
+  assert.equal(result.tokenMintXProgramFlag, 0);
+  assert.equal(result.tokenMintYProgramFlag, 0);
+  assert.equal(result.poolPdaVerified, false);
+  assert.equal(result.reservePdasVerified, false);
+  assert.equal(result.mintAccountsVerified, false);
+  assert.equal(result.reserveAccountsVerified, false);
+  assert.equal(result.poolIdentityVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("rejects wrong Meteora program owner and executable account metadata", () => {
+  let result = evidence.decodeMeteoraLbPairAccount({ accountInfo: account("11111111111111111111111111111111") });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /owner or metadata invalid/);
+  result = evidence.decodeMeteoraLbPairAccount({ accountInfo: { ...account(), executable: true } });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /owner or metadata invalid/);
+});
+
+test("rejects unknown discriminator and unsupported account lengths", () => {
+  const bytes = Buffer.from(fixtureBase64, "base64");
+  bytes[0] ^= 1;
+  let result = evidence.decodeMeteoraLbPairAccount({ accountInfo: account(evidence.METEORA_DLMM_PROGRAM_ID, bytes.toString("base64")) });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /discriminator mismatch/);
+  result = evidence.decodeMeteoraLbPairAccount({ accountInfo: account(evidence.METEORA_DLMM_PROGRAM_ID, Buffer.from([1, 2, 3]).toString("base64")) });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /length unsupported/);
+});
+
+test("rejects unsupported pair type, status, token flags, layout version, and zero bin step", () => {
+  const mutate = (offset, value) => {
+    const bytes = Buffer.from(fixtureBase64, "base64");
+    bytes[offset] = value;
+    return bytes.toString("base64");
+  };
+  const cases = [
+    [evidence.OFFSETS.pairType, 4, /pair type unsupported/],
+    [evidence.OFFSETS.status, 2, /status unsupported/],
+    [evidence.OFFSETS.tokenMintXProgramFlag, 2, /token program flag unsupported/],
+    [evidence.OFFSETS.version, 2, /layout version unsupported/],
+    [evidence.OFFSETS.binStep, 0, /bin step invalid/]
+  ];
+  for (const [offset, value, pattern] of cases) {
+    const result = evidence.decodeMeteoraLbPairAccount({ accountInfo: account(evidence.METEORA_DLMM_PROGRAM_ID, mutate(offset, value)) });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, pattern);
+  }
+});
+
+test("rejects malformed base64 and duplicate or default mint/reserve keys", () => {
+  let result = evidence.decodeMeteoraLbPairAccount({ accountInfo: account(evidence.METEORA_DLMM_PROGRAM_ID, "not base64!") });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /base64 data invalid/);
+  const bytes = Buffer.from(fixtureBase64, "base64");
+  bytes.fill(0, evidence.OFFSETS.tokenYMint, evidence.OFFSETS.tokenYMint + 32);
+  result = evidence.decodeMeteoraLbPairAccount({ accountInfo: account(evidence.METEORA_DLMM_PROGRAM_ID, bytes.toString("base64")) });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /mint pair invalid/);
+});
+
+test("decoder is fail-closed and never throws for missing or malformed input", () => {
+  for (const input of [undefined, null, {}, { accountInfo: null }, { accountInfo: { ...account(), data: null } }]) {
+    assert.doesNotThrow(() => {
+      const result = evidence.decodeMeteoraLbPairAccount(input);
+      assert.equal(result.ok, false);
+      assert.equal(result.executionApproval, "BLOCKED");
+    });
+  }
+});
