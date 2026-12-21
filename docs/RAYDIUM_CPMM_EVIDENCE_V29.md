@@ -96,15 +96,26 @@ Solscan transaction details and expanded Raydium CPMM instruction #3 (`swap_base
 - Instruction data decodes as `max_amount_in=5792`, `amount_out=42277527`. These are instruction parameters; they are not interchangeable with event transfer amounts.
 - The input token program is SPL Token; the output token program is Token-2022.
 
+### Direct account-page observations (Solscan, current account views)
+
+Read-only account pages were opened for the pool, AmmConfig, and both vaults:
+
+- Pool State `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`: owner displayed as canonical Raydium CPMM program ID; allocated data size `637 bytes`.
+- AmmConfig `CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ`: owner displayed as canonical Raydium CPMM program ID; allocated data size `236 bytes`.
+- ZEC vault `7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ`: token mint matches ZEC mint `A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS`; owner/authority displayed as `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL`; state initialized; allocated size 165 bytes.
+- ZOGE vault `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1`: token mint matches ZOGE mint `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4`; owner/authority displayed as `GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL`; state initialized; allocated size 178 bytes; withheld Token-2022 amount shown as 47.71.
+
+These account-page observations are current-state explorer data. The pool and AmmConfig owner/size observations match the pinned source's expected owner and account lengths, but do not substitute for raw discriminator/field decoding or historical transaction-time account bytes.
+
 Evidence boundary: Solscan's transaction account roles and swap event establish which pool/config/vault addresses this transaction referenced. They do **not** by themselves prove the current fetched account owner, discriminator, exact account layout, stored config index/bump, PDA derivations, or historical transaction-time account bytes.
 
 ## 5. Remaining validation gates
 
 1. **Pool identity from this transaction: PASS (transaction-role/event evidence only).** Pool State is `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
-2. Pool account owner equals canonical CPMM program ID; exact discriminator, 637-byte layout, and supported state decode — BLOCKED pending direct account-data verification.
-3. Decoded PoolState AmmConfig, mint pair, vault pair, LP mint, token-program IDs, observation account, and authority bump reconciled against fetched accounts — BLOCKED.
-4. AmmConfig owner, 236-byte layout, discriminator, stored index/bump, and PDA derivation — BLOCKED.
-5. Mint and vault token-account owner/program, mint, authority, initialized/frozen state, and extension policy — BLOCKED.
+2. Pool account owner and allocated size: PASS (Solscan current account page reports canonical CPMM owner and 637 bytes). Exact discriminator and full state-field decode — BLOCKED pending raw account-data verification.
+3. AmmConfig owner and allocated size: PASS (Solscan current account page reports canonical CPMM owner and 236 bytes). Exact discriminator, stored index/bump, and PDA derivation — BLOCKED pending raw account-data verification.
+4. PoolState decoded AmmConfig, mint pair, vault pair, LP mint, token-program IDs, observation account, and authority bump reconciled against fetched account bytes — BLOCKED.
+5. Vault mint and displayed authority/state: PASS at explorer account-page level for both vaults. Full token-account owner/program, authority, extension-policy and withheld-fee reconciliation from raw account data — BLOCKED.
 6. Historical transaction-time account bytes/snapshot provenance — BLOCKED. A later confirmed RPC account read is current-state evidence, not proof of historical transaction-time bytes.
 7. Independent deployed-program provenance/source-equivalence review for the exact deployed binary — BLOCKED.
 
@@ -119,4 +130,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Pool account validation, AmmConfig PDA verification, full state reconciliation, historical transaction-time state, and deployed-binary equivalence remain BLOCKED.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Pool/AmmConfig discriminator and field decoding, AmmConfig PDA derivation, full state reconciliation, historical transaction-time state, and deployed-binary equivalence remain BLOCKED. Pool/AmmConfig owner and allocated-size checks, and vault mint/authority explorer checks, are PASS at the stated evidence level.**
