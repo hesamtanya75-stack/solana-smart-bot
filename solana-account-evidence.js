@@ -2,6 +2,9 @@
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const token2022Policy = require("./token-2022-extension-policy.js");
+const TOKEN_2022_PROGRAM_ID = token2022Policy.TOKEN_2022_PROGRAM_ID;
+const verifiedToken2022AtaEvidence = new WeakSet();
 const verifiedWalletAtaEvidence = new WeakSet();
 const verifiedDestinationVaultEvidence = new WeakSet();
 const verifiedWalletRouteTokenEvidence = new WeakSet();
@@ -71,7 +74,9 @@ async function findProgramAddress(seeds, programId) {
 }
 async function deriveAssociatedTokenAddress(wallet, mint, tokenProgramId = TOKEN_PROGRAM_ID) {
   const walletBytes = decodeBase58(wallet), mintBytes = decodeBase58(mint);
-  if (tokenProgramId !== TOKEN_PROGRAM_ID) throw new Error("only the classic SPL Token Program is supported");
+  if (tokenProgramId !== TOKEN_PROGRAM_ID && tokenProgramId !== TOKEN_2022_PROGRAM_ID) {
+    throw new Error("only canonical SPL Token or Token-2022 programs are supported");
+  }
   const result = await findProgramAddress([walletBytes, decodeBase58(tokenProgramId), mintBytes], ASSOCIATED_TOKEN_PROGRAM_ID);
   return result.address;
 }
@@ -308,6 +313,97 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
   }
 }
 
+
+function decodeRpcBase64Account(accountInfo, label) {
+  if (!accountInfo || typeof accountInfo !== "object" || Array.isArray(accountInfo)) throw new Error(label + " RPC account is missing");
+  if (accountInfo.executable !== false) throw new Error(label + " account executable flag is invalid");
+  if (!Number.isSafeInteger(accountInfo.lamports) || accountInfo.lamports <= 0) throw new Error(label + " account lamports are invalid");
+  const data = accountInfo.data;
+  if (!Array.isArray(data) || data.length !== 2 || data[1] !== "base64" ||
+      typeof data[0] !== "string" || data[0].length === 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data[0])) {
+    throw new Error(label + " account must contain canonical base64 data");
+  }
+  const binary = atob(data[0]);
+  if (btoa(binary) !== data[0]) throw new Error(label + " account base64 is non-canonical");
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+
+function verifyToken2022AtaEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Token-2022 evidence input must be an object");
+    const { wallet, mint, tokenAccountAddress, tokenAccountInfo, mintAccountInfo, expectedAmount } = input;
+    decodeBase58(wallet); decodeBase58(mint); decodeBase58(tokenAccountAddress);
+    if (typeof expectedAmount !== "string" || !/^(0|[1-9][0-9]*)$/.test(expectedAmount) ||
+        BigInt(expectedAmount) > 0xffffffffffffffffn) throw new Error("expectedAmount must be a canonical u64 decimal string");
+    if (tokenAccountAddress !== input.derivedAta) throw new Error("Token-2022 ATA address does not match the derived wallet/mint address");
+    if (tokenAccountInfo?.owner !== TOKEN_2022_PROGRAM_ID || mintAccountInfo?.owner !== TOKEN_2022_PROGRAM_ID) {
+      throw new Error("Token-2022 ATA and mint must both be owned by the canonical Token-2022 program");
+    }
+    const token = decodeRpcBase64Account(tokenAccountInfo, "Token-2022 token");
+    const mintBytes = decodeRpcBase64Account(mintAccountInfo, "Token-2022 mint");
+    if (!sameKey(token.subarray(0, 32), mint)) throw new Error("Token-2022 account mint does not match requested mint");
+    if (!sameKey(token.subarray(32, 64), wallet)) throw new Error("Token-2022 account authority does not match wallet");
+    const amount = readU64(token, 64);
+    if (amount !== BigInt(expectedAmount)) throw new Error("Token-2022 account amount does not match expected amount");
+    if (token[108] !== 1) throw new Error("Token-2022 account is not initialized and unfrozen");
+    if (validateCOption(token, 72, "Token-2022 delegate") !== 0) throw new Error("delegated Token-2022 accounts are not supported");
+    validateCOption(token, 109, "Token-2022 native token", 8);
+    if (validateCOption(token, 129, "Token-2022 close authority") !== 0) throw new Error("Token-2022 close authority is not supported");
+    if (validateCOption(mintBytes, 0, "Token-2022 mint authority") !== 0) throw new Error("Token-2022 mint authority must be disabled");
+    if (validateCOption(mintBytes, 46, "Token-2022 freeze authority") !== 0) throw new Error("Token-2022 freeze authority must be disabled");
+    if (mintBytes[45] !== 1) throw new Error("Token-2022 mint is not initialized");
+    const decodedMint = token2022Policy.decodeToken2022Account({ owner: mintAccountInfo.owner, data: mintBytes, kind: "mint" });
+    if (decodedMint.ok !== true || decodedMint.supported !== true) throw new Error(decodedMint.reason || "Token-2022 mint extensions are unsupported");
+    const decodedAccount = token2022Policy.decodeToken2022Account({ owner: tokenAccountInfo.owner, data: token, kind: "account" });
+    if (decodedAccount.ok !== true || decodedAccount.supported !== true) throw new Error(decodedAccount.reason || "Token-2022 account extensions are unsupported");
+    return {
+      ok: true, reason: "raw Token-2022 RPC ATA, wallet, mint, owner, amount, and supported TLV evidence validated",
+      derivedAta: tokenAccountAddress, wallet, mint, amount: amount.toString(), tokenProgramId: TOKEN_2022_PROGRAM_ID,
+      transferFeeConfig: decodedMint.transferFeeConfig, transferFeeAmount: decodedAccount.transferFeeAmount,
+      mintExtensions: decodedMint.extensions, accountExtensions: decodedAccount.extensions
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Token-2022 ATA evidence rejected" };
+  }
+}
+
+async function fetchAndVerifyToken2022AtaEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Token-2022 RPC evidence input is required");
+    let rpcRequest = input.rpcRequest;
+    if (rpcRequest === undefined && typeof input.rpcUrl === "string") {
+      rpcRequest = createSolanaRpcRequest({ endpoint: input.rpcUrl, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+    }
+    if (rpcRequest === undefined && input.env && typeof input.env === "object") {
+      rpcRequest = createSolanaRpcRequestFromEnv({ env: input.env, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+    }
+    if (typeof rpcRequest !== "function") throw new Error("a read-only Solana RPC request function, HTTPS rpcUrl, or Worker env is required");
+    const { wallet, mint, expectedAmount } = input;
+    const ata = await deriveAssociatedTokenAddress(wallet, mint, TOKEN_2022_PROGRAM_ID);
+    const response = await rpcRequest("getMultipleAccounts", [[ata, mint], { encoding: "base64", commitment: "confirmed" }]);
+    const result = response?.result, slot = result?.context?.slot;
+    if (!Number.isSafeInteger(slot) || slot <= 0) throw new Error("Token-2022 RPC context slot is missing or invalid");
+    if (!Array.isArray(result?.value) || result.value.length !== 2 || !result.value[0] || !result.value[1]) {
+      throw new Error("RPC did not return both Token-2022 ATA and mint accounts");
+    }
+    const verified = verifyToken2022AtaEvidence({
+      wallet, mint, tokenAccountAddress: ata, derivedAta: ata,
+      tokenAccountInfo: result.value[0], mintAccountInfo: result.value[1], expectedAmount
+    });
+    if (!verified.ok) return verified;
+    const rpcEvidence = Object.freeze({ ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" });
+    verifiedToken2022AtaEvidence.add(rpcEvidence);
+    return rpcEvidence;
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Token-2022 RPC account evidence rejected" };
+  }
+}
+
+function isVerifiedToken2022AtaEvidence(evidence) {
+  return Boolean(evidence && verifiedToken2022AtaEvidence.has(evidence));
+}
+
 function bindJupiterRouteDestinationVaultEvidence({ routeBinding, expectedOutputMint, expectedVaultAuthority, vaultEvidence, walletTokenEvidence } = {}) {
   try {
     // The expected authority is currently caller-supplied. No independent
@@ -414,4 +510,4 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
+module.exports = { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyToken2022AtaEvidence, fetchAndVerifyToken2022AtaEvidence, isVerifiedToken2022AtaEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };

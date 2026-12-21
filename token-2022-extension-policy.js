@@ -40,8 +40,9 @@ function parseTlv(bytes, kind) {
   const minimum = kind === "mint" ? BASE_MINT_LEN : BASE_ACCOUNT_LEN;
   const expectedType = kind === "mint" ? ACCOUNT_TYPE_MINT : ACCOUNT_TYPE_TOKEN;
   if (kind !== "mint" && kind !== "account") throw new Error("kind must be mint or account");
-  if (bytes.length < TLV_OFFSET) throw new Error("extended Token-2022 account data is shorter than the base/type header");
   if (bytes.length < minimum) throw new Error("account data is shorter than its base layout");
+  if (bytes.length === minimum) return [];
+  if (bytes.length < TLV_OFFSET) throw new Error("extended Token-2022 account data is shorter than the base/type header");
   if (kind === "mint") {
     for (let i = BASE_MINT_LEN; i < ACCOUNT_TYPE_OFFSET; i++) {
       if (bytes[i] !== 0) throw new Error("mint padding before AccountType is nonzero");

@@ -471,3 +471,61 @@ test("prefers an explicit Worker SOLANA_RPC_URL and rejects malformed Alchemy UR
     env: { ALCHEMY_API_KEY: "https://evil.example/v2/key" }
   }), /Alchemy Solana Mainnet/);
 });
+
+const TOKEN_2022 = evidence.TOKEN_2022_PROGRAM_ID;
+function tlv(type, value) {
+  const out = new Uint8Array(4 + value.length), view = new DataView(out.buffer);
+  view.setUint16(0, type, true); view.setUint16(2, value.length, true); out.set(value, 4); return out;
+}
+function token2022MintData({ unsupported = false } = {}) {
+  const base = new Uint8Array(166); base[45] = 1; base[165] = 1;
+  const value = new Uint8Array(108), view = new DataView(value.buffer);
+  view.setBigUint64(72, 1n, true); view.setBigUint64(80, 100000n, true); view.setUint16(88, 100, true);
+  view.setBigUint64(90, 10n, true); view.setBigUint64(98, 100000n, true); view.setUint16(106, 300, true);
+  const ext = tlv(unsupported ? 99 : 1, unsupported ? Uint8Array.of(1) : value);
+  return Uint8Array.from([...base, ...ext]);
+}
+function token2022AccountData(mint, wallet, amount = 42n) {
+  const base = new Uint8Array(166); base.set(keyBytes(mint), 0); base.set(keyBytes(wallet), 32);
+  new DataView(base.buffer).setBigUint64(64, amount, true); base[108] = 1; base[165] = 2; return base;
+}
+test("fetches and verifies raw Token-2022 ATA and mint RPC evidence with TransferFeeConfig", async () => {
+  const ata = await evidence.deriveAssociatedTokenAddress(WALLET, MINT, TOKEN_2022);
+  let requested;
+  const result = await evidence.fetchAndVerifyToken2022AtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    rpcRequest: async (method, params) => {
+      requested = { method, params };
+      return { jsonrpc: "2.0", id: 1, result: { context: { slot: 456789 }, value: [
+        accountInfo(TOKEN_2022, token2022AccountData(MINT, WALLET)), accountInfo(TOKEN_2022, token2022MintData())
+      ] } };
+    }
+  });
+  assert.equal(result.ok, true, result.reason); assert.equal(result.source, "solana-json-rpc");
+  assert.equal(result.slot, 456789); assert.equal(result.tokenProgramId, TOKEN_2022); assert.equal(result.amount, "42");
+  assert.equal(result.transferFeeConfig.newer.basisPoints, 300); assert.equal(evidence.isVerifiedToken2022AtaEvidence(result), true);
+  assert.equal(requested.method, "getMultipleAccounts"); assert.deepEqual(requested.params[0], [ata, MINT]);
+  assert.throws(() => { result.amount = "999"; }, TypeError);
+  assert.equal(evidence.isVerifiedToken2022AtaEvidence({ ...result }), false);
+});
+test("rejects unsupported Token-2022 mint extensions from raw RPC evidence", async () => {
+  const result = await evidence.fetchAndVerifyToken2022AtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    rpcRequest: async () => ({ result: { context: { slot: 456790 }, value: [
+      accountInfo(TOKEN_2022, token2022AccountData(MINT, WALLET)), accountInfo(TOKEN_2022, token2022MintData({ unsupported: true }))
+    ] } })
+  });
+  assert.equal(result.ok, false); assert.match(result.reason, /unsupported extension/i);
+});
+test("rejects Token-2022 RPC evidence with a wrong program owner or mismatched amount", async () => {
+  const response = async (owner, amount) => evidence.fetchAndVerifyToken2022AtaEvidence({
+    wallet: WALLET, mint: MINT, expectedAmount: "42",
+    rpcRequest: async () => ({ result: { context: { slot: 456791 }, value: [
+      accountInfo(owner, token2022AccountData(MINT, WALLET, amount)), accountInfo(TOKEN_2022, token2022MintData())
+    ] } })
+  });
+  const wrongOwner = await response(TOKEN, 42n);
+  assert.equal(wrongOwner.ok, false); assert.match(wrongOwner.reason, /canonical Token-2022 program/);
+  const wrongAmount = await response(TOKEN_2022, 41n);
+  assert.equal(wrongAmount.ok, false); assert.match(wrongAmount.reason, /amount does not match/);
+});
