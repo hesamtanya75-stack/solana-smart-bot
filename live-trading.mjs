@@ -8,7 +8,24 @@
  */
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+function isSolanaPublicKey(value) {
+  if (typeof value !== "string" || !BASE58.test(value)) return false;
+  let number = 0n;
+  for (const char of value) {
+    const digit = BASE58_ALPHABET.indexOf(char);
+    if (digit < 0) return false;
+    number = number * 58n + BigInt(digit);
+  }
+  let hex = number.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const byteLength = hex === "00" ? 0 : hex.length / 2;
+  let leadingZeroes = 0;
+  while (leadingZeroes < value.length && value[leadingZeroes] === "1") leadingZeroes++;
+  return leadingZeroes + byteLength === 32;
+}
 
 function validateUnsignedTransactionEnvelope(value) {
   if (typeof value !== "string" || value.length === 0 || value.length % 4 !== 0 ||
@@ -172,7 +189,7 @@ function readLivePolicy(env = {}) {
 async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLamports, fetchImpl = fetch }) {
   const policy = readLivePolicy(env);
   if (!policy.enabled) throw new Error(policy.reason || "Live trading is disabled");
-  if (!BASE58.test(String(inputMint)) || !BASE58.test(String(outputMint))) throw new Error("Invalid token mint");
+  if (!isSolanaPublicKey(inputMint) || !isSolanaPublicKey(outputMint)) throw new Error("Invalid token mint public key");
   if (inputMint === outputMint) throw new Error("Input and output mints must differ");
   if (!Number.isSafeInteger(amountLamports) || amountLamports <= 0 || amountLamports > policy.maxTradeLamports) {
     throw new Error("Trade amount exceeds the configured per-trade limit");
