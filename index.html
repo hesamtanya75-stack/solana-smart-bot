@@ -1539,7 +1539,8 @@ if (!serverLogin.isConnected) document.body.appendChild(serverLogin);
 
 async function serverRequest(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  if (serverToken) headers.Authorization = "Bearer " + serverToken;
+  const isPublicLogin = path === "/api/login" || path === "/api/login/totp";
+  if (serverToken && !isPublicLogin) headers.Authorization = "Bearer " + serverToken;
   const response = await fetch(path, { ...options, headers, cache: "no-store" });
   const data = await response.json().catch(() => ({}));
   if (response.status === 401 && serverToken && !path.startsWith("/api/login")) {
