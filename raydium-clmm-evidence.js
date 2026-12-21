@@ -1,6 +1,7 @@
 "use strict";
 const RAYDIUM_CLMM_PROGRAM_ID="CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
 const TOKEN_PROGRAM_ID="TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM_ID="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SOURCE_COMMIT="6d7a0f82d2f293c553c69aaf943377367c6c4cc6";
 const POOL_LEN=1544, CONFIG_LEN=117;
 const POOL_DISC=Uint8Array.from([247,237,227,245,215,195,222,70]);
@@ -18,8 +19,8 @@ async function findPda(seeds,program){for(let bump=255;bump>=0;bump--){try{retur
 function accountBytes(a,owner,len,label){if(!a||a.owner!==owner||a.executable!==false||!Number.isSafeInteger(a.lamports)||a.lamports<=0)throw Error(label+" account owner or metadata invalid");if(!Array.isArray(a.data)||a.data.length!==2||a.data[1]!=="base64"||typeof a.data[0]!=="string"||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.data[0]))throw Error(label+" account data invalid");const raw=atob(a.data[0]);if(btoa(raw)!==a.data[0])throw Error(label+" account base64 non-canonical");const b=Uint8Array.from(raw,c=>c.charCodeAt(0));if(len!==undefined&&b.length!==len)throw Error(label+" account length unsupported");return b;}
 function eq(a,b){return a.length===b.length&&a.every((v,i)=>v===b[i]);}
 function readKey(b,o){return keyString(b.subarray(o,o+32));}
-function mint(a,label){const b=accountBytes(a,TOKEN_PROGRAM_ID,82,label);if(b[45]!==1)throw Error(label+" mint not initialized");return{key:null,decimals:b[44]};}
-function vault(a,mintKey,pool,label){const b=accountBytes(a,TOKEN_PROGRAM_ID,165,label);if(readKey(b,0)!==mintKey)throw Error(label+" mint mismatch");if(readKey(b,32)!==pool)throw Error(label+" authority mismatch");if(b[108]!==1)throw Error(label+" token account not initialized and unfrozen");if(new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(72,true)!==0)throw Error(label+" delegated token account unsupported");return new DataView(b.buffer,b.byteOffset,b.byteLength).getBigUint64(64,true).toString();}
+function mint(a,label){if(!a||![TOKEN_PROGRAM_ID,TOKEN_2022_PROGRAM_ID].includes(a.owner))throw Error(label+" mint token program unsupported");const b=accountBytes(a,a.owner,82,label);if(b[45]!==1)throw Error(label+" mint not initialized");return{key:null,decimals:b[44],tokenProgramId:a.owner};}
+function vault(a,mintKey,pool,tokenProgramId,label){const b=accountBytes(a,tokenProgramId,165,label);if(readKey(b,0)!==mintKey)throw Error(label+" mint mismatch");if(readKey(b,32)!==pool)throw Error(label+" authority mismatch");if(b[108]!==1)throw Error(label+" token account not initialized and unfrozen");if(new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(72,true)!==0)throw Error(label+" delegated token account unsupported");return new DataView(b.buffer,b.byteOffset,b.byteLength).getBigUint64(64,true).toString();}
 function compareKeys(a,b){const x=keyBytes(a),y=keyBytes(b);for(let i=0;i<32;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;}
 async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest,minimumContextSlot}={}){
  try{
@@ -52,7 +53,7 @@ async function verifyRaydiumClmmPoolEvidence({poolAddress,rpcRequest,minimumCont
    findPda([new TextEncoder().encode("pool_vault"),keyBytes(poolAddress),keyBytes(mint1)],RAYDIUM_CLMM_PROGRAM_ID)
   ]);
   if(v0.address!==vault0||v1.address!==vault1)throw Error("Raydium vault PDA mismatch");
-  const amount0=vault(v0i,mint0,poolAddress,"Raydium token0 vault"),amount1=vault(v1i,mint1,poolAddress,"Raydium token1 vault");
+  const amount0=vault(v0i,mint0,poolAddress,m0.tokenProgramId,"Raydium token0 vault"),amount1=vault(v1i,mint1,poolAddress,m1.tokenProgramId,"Raydium token1 vault");
   return Object.freeze({ok:true,reason:"Raydium CLMM PoolState, pool PDA, config owner, mint pair, vault PDAs and classic SPL vault authorities validated",protocol:"raydium-clmm",sourceCommit:SOURCE_COMMIT,poolAddress,ammProgramId:RAYDIUM_CLMM_PROGRAM_ID,poolStateDecoded:true,poolPdaVerified:true,configAccountOwnerVerified:true,mintPairVerified:true,vaultRelationshipVerified:true,vaultAuthorityDerived:true,mint0,mint1,vault0,vault1,vaultAmount0:amount0,vaultAmount1:amount1,poolRpcContextSlot:first.context.slot,accountRpcContextSlot:slot,accountCommitment:"confirmed",poolAndVaultSameSnapshotVerified:true,transactionTimeStateVerified:false,deployedProgramSourceEquivalenceVerified:false,poolIdentityVerified:false,executionApproval:"BLOCKED"});
  }catch(e){return Object.freeze({ok:false,reason:e?.message||"Raydium CLMM pool evidence rejected",poolIdentityVerified:false,executionApproval:"BLOCKED"});}
 }
@@ -72,4 +73,4 @@ async function verifyRaydiumClmmRouteHopEvidence({routeBinding,hopIndex,rpcReque
   return Object.freeze({ok:false,reason:e?.message||"Raydium CLMM route-hop evidence rejected",routeHopBound:false,poolIdentityVerified:false,executionApproval:"BLOCKED"});
  }
 }
-module.exports={RAYDIUM_CLMM_PROGRAM_ID,TOKEN_PROGRAM_ID,SOURCE_COMMIT,POOL_LEN,CONFIG_LEN,verifyRaydiumClmmPoolEvidence,verifyRaydiumClmmRouteHopEvidence};
+module.exports={RAYDIUM_CLMM_PROGRAM_ID,TOKEN_PROGRAM_ID,TOKEN_2022_PROGRAM_ID,SOURCE_COMMIT,POOL_LEN,CONFIG_LEN,verifyRaydiumClmmPoolEvidence,verifyRaydiumClmmRouteHopEvidence};
