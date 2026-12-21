@@ -11,6 +11,35 @@ const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
+function decodeBase58PublicKey(value) {
+  if (!isSolanaPublicKey(value)) throw new Error("Invalid Solana public key");
+  let number = 0n;
+  for (const char of value) number = number * 58n + BigInt(BASE58_ALPHABET.indexOf(char));
+  let hex = number.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? [] : hex.match(/.{2}/g).map(part => parseInt(part, 16));
+  let leadingZeroes = 0;
+  while (leadingZeroes < value.length && value[leadingZeroes] === "1") leadingZeroes++;
+  const bytes = new Uint8Array(leadingZeroes + body.length);
+  bytes.set(body, leadingZeroes);
+  if (bytes.length !== 32) throw new Error("Invalid Solana public key length");
+  return bytes;
+}
+
+function encodeBase58PublicKey(bytes) {
+  let leadingZeroes = 0;
+  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) leadingZeroes++;
+  let number = 0n;
+  for (const byte of bytes) number = (number << 8n) + BigInt(byte);
+  let encoded = "";
+  while (number > 0n) {
+    const remainder = Number(number % 58n);
+    encoded = BASE58_ALPHABET[remainder] + encoded;
+    number /= 58n;
+  }
+  return "1".repeat(leadingZeroes) + encoded;
+}
+
 function isSolanaPublicKey(value) {
   if (typeof value !== "string" || !BASE58.test(value)) return false;
   let number = 0n;
@@ -63,7 +92,7 @@ function validateUnsignedTransactionEnvelope(value) {
   };
 
   const signatureCount = shortVec();
-  if (signatureCount < 1 || signatureCount > 64) throw new Error("Jupiter transaction has an invalid signature count");
+  if (signatureCount !== 1) throw new Error("Jupiter transaction must contain exactly one required signer");
   const signatures = read(signatureCount * 64);
   if (signatures.some(byte => byte !== 0)) {
     throw new Error("Jupiter transaction must be unsigned before guard validation");
@@ -91,7 +120,11 @@ function validateUnsignedTransactionEnvelope(value) {
       readonlyUnsigned > keyCount - requiredSignatures) {
     throw new Error("Jupiter transaction has an invalid account header");
   }
-  read(keyCount * 32);
+  const staticKeys = [];
+  for (let i = 0; i < keyCount; i++) staticKeys.push(encodeBase58PublicKey(read(32)));
+  if (staticKeys[0] !== EXPECTED_BOT_WALLET) {
+    throw new Error("Jupiter transaction fee payer does not match the pinned bot wallet");
+  }
   read(32); // recent blockhash
 
   const instructionCount = shortVec();
