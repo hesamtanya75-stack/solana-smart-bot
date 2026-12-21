@@ -93,19 +93,6 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
     ];
     const innerGroups = transaction.meta?.innerInstructions;
     if (!Array.isArray(innerGroups)) throw new Error("Stage 11 verified CPI instruction groups are unavailable");
-    const cpiAccountKeys = new Set();
-    for (const group of innerGroups) {
-      if (!group || !Array.isArray(group.instructions)) throw new Error("Stage 11 CPI instruction group is malformed");
-      for (const innerIx of group.instructions) {
-        if (!Array.isArray(innerIx.accounts)) throw new Error("Stage 11 CPI account indexes are unavailable");
-        for (const index of innerIx.accounts) {
-          if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
-            throw new Error("Stage 11 CPI account index is out of range");
-          }
-          cpiAccountKeys.add(accountKeys[index]);
-        }
-      }
-    }
     const jupiterInstructions = message.instructions.filter(ix => {
       if (!Number.isInteger(ix?.programIdIndex) || ix.programIdIndex < 0 || ix.programIdIndex >= accountKeys.length) {
         throw new Error("compiled transaction instruction program index is invalid");
@@ -116,6 +103,24 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       throw new Error("exactly one pinned Jupiter V6 instruction must exist in the Stage 11 transaction");
     }
     const ix = jupiterInstructions[0];
+    const topLevelIndex = message.instructions.indexOf(ix);
+    const matchingCpiGroups = innerGroups.filter(group => group && group.index === topLevelIndex);
+    if (matchingCpiGroups.length !== 1 || !Array.isArray(matchingCpiGroups[0].instructions)) {
+      throw new Error("exactly one verified CPI trace group must bind to the Jupiter top-level instruction index");
+    }
+    const cpiAccountKeys = new Set();
+    for (const innerIx of matchingCpiGroups[0].instructions) {
+      if (!innerIx || !Array.isArray(innerIx.accounts)) throw new Error("Jupiter CPI account indexes are unavailable");
+      if (typeof innerIx.programId !== "string" || !stage11Evidence.cpi?.observedProgramIds?.includes(innerIx.programId)) {
+        throw new Error("Jupiter CPI program identity is not covered by Stage 11 verified CPI evidence");
+      }
+      for (const index of innerIx.accounts) {
+        if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
+          throw new Error("Jupiter CPI account index is out of range");
+        }
+        cpiAccountKeys.add(accountKeys[index]);
+      }
+    }
     const decoded = decoder.decodeJupiterV6CompiledInstruction({
       accountKeys,
       programIdIndex: ix.programIdIndex,
