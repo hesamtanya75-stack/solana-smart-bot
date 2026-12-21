@@ -6,6 +6,22 @@
  * a program manifest and never signs, submits, or mutates transaction state.
  */
 function fail(reason) { return { ok: false, reason: String(reason || "CPI trace rejected") }; }
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function validPublicKey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  let n = 0n;
+  for (const ch of value) {
+    const digit = BASE58.indexOf(ch);
+    if (digit < 0) return false;
+    n = n * 58n + BigInt(digit);
+  }
+  let hex = n.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? [] : hex.match(/.{2}/g).map(v => parseInt(v, 16));
+  let zeroes = 0;
+  while (zeroes < value.length && value[zeroes] === "1") zeroes++;
+  return zeroes + body.length === 32;
+}
 function accountKeyString(value) {
   if (typeof value === "string" && value.length > 0) return value;
   if (value && typeof value === "object" && typeof value.pubkey === "string" && value.pubkey.length > 0) return value.pubkey;
@@ -22,11 +38,11 @@ function verifyCpiTrace({ transaction, allowedProgramIds, expectedProgramIds = [
   try {
     if (!transaction || typeof transaction !== "object") throw new Error("confirmed transaction metadata is required");
     if (!Array.isArray(allowedProgramIds) || allowedProgramIds.length === 0 ||
-        allowedProgramIds.some(id => typeof id !== "string" || !id)) {
+        allowedProgramIds.some(id => !validPublicKey(id))) {
       throw new Error("explicit reviewed CPI program allowlist is required");
     }
     if (!Array.isArray(expectedProgramIds) ||
-        expectedProgramIds.some(id => typeof id !== "string" || !id || !allowedProgramIds.includes(id))) {
+        expectedProgramIds.some(id => !validPublicKey(id) || !allowedProgramIds.includes(id))) {
       throw new Error("expected CPI programs must be included in the explicit allowlist");
     }
     const meta = transaction.meta;
