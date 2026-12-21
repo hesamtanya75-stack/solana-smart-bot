@@ -45,6 +45,32 @@ function unsignedTransactionEnvelope(payer = EXPECTED_BOT_WALLET) {
   return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
 }
 
+function unsignedV0TransactionEnvelope({ duplicateTable = false, duplicateIndex = false } = {}) {
+  const keys = [
+    decodeBase58(EXPECTED_BOT_WALLET),
+    new Array(32).fill(2),
+    new Array(32).fill(3)
+  ];
+  const tableKey = decodeBase58("11111111111111111111111111111111");
+  const lookup = (firstIndex, secondIndex) => [
+    ...tableKey, ...shortVec(2), firstIndex, secondIndex, ...shortVec(0)
+  ];
+  const lookups = duplicateTable
+    ? [...lookup(0, 1), ...lookup(2, 3)]
+    : lookup(0, duplicateIndex ? 0 : 1);
+  const message = [
+    0x80, 1, 0, 1,
+    ...shortVec(keys.length),
+    ...keys.flat(),
+    ...new Array(32).fill(7),
+    ...shortVec(1),
+    2, ...shortVec(2), 0, 1, ...shortVec(1), 0,
+    ...shortVec(duplicateTable ? 2 : 1),
+    ...lookups
+  ];
+  return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
+}
+
 const goodEnv = {
   LIVE_TRADING_ENABLED: "true",
   LIVE_TRADING_KILL_SWITCH: "false",
@@ -140,6 +166,30 @@ test("rejects duplicate static account keys in a Jupiter transaction", async () 
       routePlan: [{ swapInfo: { label: "test" } }]
     }), { status: 200 })
   }), /duplicate static account keys/);
+});
+
+test("rejects duplicate address lookup table references in a Jupiter transaction", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: unsignedV0TransactionEnvelope({ duplicateTable: true }),
+      outAmount: "12345", routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /duplicate address lookup table reference/);
+});
+
+test("rejects duplicate address indexes within a Jupiter ALT lookup", async () => {
+  await assert.rejects(() => getJupiterOrder({
+    env: goodEnv,
+    outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    amountLamports: 1000000,
+    fetchImpl: async () => new Response(JSON.stringify({
+      requestId: "req-test", transaction: unsignedV0TransactionEnvelope({ duplicateIndex: true }),
+      outAmount: "12345", routePlan: [{ swapInfo: { label: "test" } }]
+    }), { status: 200 })
+  }), /duplicate address lookup index/);
 });
 
 test("rejects tiny non-transaction payloads returned as a Jupiter transaction", async () => {
