@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import txGuard from "../tx-guard.js";
+import jupiterDecoder from "../jupiter-v6-instruction-decoder.js";
 
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -381,6 +382,63 @@ test("guard never throws for null or hostile input objects", () => {
   assert.equal(typeof result.reason, "string");
 });
 
+
+
+function buildJupiterV6InspectionTransaction({ payer, program = jupiterDecoder.JUPITER_V6_PROGRAM_ID, data }) {
+  const accounts = Array.from({ length: 9 }, (_, i) => key(i + 20));
+  const keys = [payer, program, ...accounts];
+  const instruction = [
+    1, ...shortVec(9), ...Array.from({ length: 9 }, (_, i) => i + 2),
+    ...shortVec(data.length), ...data
+  ];
+  const message = [
+    1, 0, 10, ...shortVec(keys.length), ...keys.flatMap(decode58),
+    ...new Array(32).fill(7), ...shortVec(1), ...instruction
+  ];
+  return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
+}
+function jupiterRouteInstructionData() {
+  const disc = Buffer.from("e517cb977ae3ad2a", "hex");
+  const step = [0, 100, 0, 1];
+  return Buffer.from([
+    ...disc, ...[1, 0, 0, 0], ...step,
+    ...u64le(1000), ...u64le(900), 50, 0, 0
+  ]);
+}
+
+test("Transaction Guard decodes one pinned Jupiter V6 instruction but never authorizes execution", () => {
+  const wallet = key(1), recipient = key(2);
+  const transactionBase64 = buildJupiterV6InspectionTransaction({
+    payer: wallet, data: jupiterRouteInstructionData()
+  });
+  const result = txGuard.inspectJupiterV6Transaction({
+    transactionBase64, config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.instructionDecoded, true);
+  assert.equal(result.programIdentityVerified, true);
+  assert.equal(result.instruction, "route");
+  assert.equal(result.inAmount, "1000");
+  assert.equal(result.quotedOutAmount, "900");
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
+test("Transaction Guard inspection rejects unsupported Jupiter discriminators and remains blocked", () => {
+  const wallet = key(1), recipient = key(2);
+  const data = jupiterRouteInstructionData();
+  data[0] ^= 0xff;
+  const result = txGuard.inspectJupiterV6Transaction({
+    transactionBase64: buildJupiterV6InspectionTransaction({ payer: wallet, data }),
+    config: config(wallet, recipient)
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.instructionDecoded, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
 
 const CLASSIC_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 function sourceEvidence(balance = "500", slot = 100) {
