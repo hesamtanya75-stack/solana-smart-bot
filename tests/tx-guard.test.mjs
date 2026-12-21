@@ -126,13 +126,14 @@ test("rejects inconsistent readonly account header counts", () => {
   assert.match(result.reason, /readonly header/);
 });
 
-test("accepts a structurally valid transfer to a configured swap account", () => {
+test("does not mistake a valid System Program transfer for a Jupiter swap", () => {
   const wallet = key(1), recipient = key(2);
   const result = txGuard.guardJupiterTransaction({
     transactionBase64: buildLegacy({ payer: wallet, destination: recipient }),
     config: config(wallet, recipient)
   });
-  assert.deepEqual(result, { ok: true, reason: "ok" });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /Jupiter swap instruction decoder is not configured/);
 });
 
 test("rejects a writable System Program account", () => {
@@ -255,7 +256,7 @@ test("rejects unknown System Program instruction discriminators even without wal
   assert.match(result.reason, /unrecognized System Program instruction/);
 });
 
-test("resolves writable ALT indexes against the single ordered address list", () => {
+test("parses configured ALT addresses but never approves an undecoded Jupiter swap", () => {
   const wallet = key(1), recipient = key(2), tableKey = key(6);
   const result = txGuard.guardJupiterTransaction({
     transactionBase64: buildV0AltTransfer({ payer: wallet, destination: recipient, tableKey }),
@@ -264,7 +265,8 @@ test("resolves writable ALT indexes against the single ordered address list", ()
       addressLookupTables: { [tableKey]: { addresses: [recipient, key(7)] } }
     }
   });
-  assert.deepEqual(result, { ok: true, reason: "ok" });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /Jupiter swap instruction decoder is not configured/);
 });
 
 test("rejects legacy split writable/readonly ALT address configuration", () => {
