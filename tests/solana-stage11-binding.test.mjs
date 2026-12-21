@@ -229,6 +229,9 @@ test("Stage 16 rejects altered hop protocol, split, unsupported router, and abse
   const alteredSplit = routeQuote();
   alteredSplit.routePlan[0].percent = 99;
   assert.equal(stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: alteredSplit }).ok, false);
+  const alteredPool = routeQuote();
+  alteredPool.routePlan[0].swapInfo.ammKey = TABLE;
+  assert.equal(stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: alteredPool }).ok, false);
   assert.equal(stage16.evaluateRouteBinding({
     stage11Evidence: evidence, routeQuote: routeQuote({ router: "jupiterz" })
   }).ok, false);
