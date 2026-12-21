@@ -79,12 +79,12 @@ function buildLegacy({ payer, destination, program = SYSTEM_PROGRAM, count = 1, 
   const tx = [signatureCount, ...new Array(signatureCount * 64).fill(0), ...message];
   return Buffer.from(tx).toString("base64");
 }
-function buildV0AltTransfer({ payer, destination, tableKey, duplicateTable = false }) {
+function buildV0AltTransfer({ payer, destination, tableKey, duplicateTable = false, duplicateIndex = false }) {
   const keys = [payer, SYSTEM_PROGRAM];
   const data = [2, 0, 0, 0, ...u64le(1000)];
-  const lookups = [
-    ...decode58(tableKey), ...shortVec(1), 0, ...shortVec(0)
-  ];
+  const lookups = duplicateIndex
+    ? [...decode58(tableKey), ...shortVec(1), 0, ...shortVec(1), 0]
+    : [...decode58(tableKey), ...shortVec(1), 0, ...shortVec(0)];
   if (duplicateTable) {
     lookups.push(...decode58(tableKey), ...shortVec(1), 1, ...shortVec(0));
   }
@@ -307,6 +307,21 @@ test("rejects a repeated address lookup table reference", () => {
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /duplicate address lookup table reference/);
+});
+
+test("rejects duplicate writable/readonly address indexes in one ALT lookup", () => {
+  const wallet = key(1), recipient = key(2), tableKey = key(6);
+  const result = txGuard.guardJupiterTransaction({
+    transactionBase64: buildV0AltTransfer({
+      payer: wallet, destination: recipient, tableKey, duplicateIndex: true
+    }),
+    config: {
+      ...config(wallet, recipient),
+      addressLookupTables: { [tableKey]: { addresses: [recipient, key(7)] } }
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /duplicate address lookup index/);
 });
 
 test("rejects duplicate addresses in trusted ALT configuration", () => {
