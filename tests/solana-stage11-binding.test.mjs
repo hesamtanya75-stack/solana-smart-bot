@@ -38,7 +38,7 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0] } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null } = {}) {
   const transaction = {
     slot: 10,
     transaction: {
@@ -54,7 +54,7 @@ function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot 
     meta: {
       err: null,
       loadedAddresses: { writable: loadedWritable, readonly: loadedReadonly },
-      innerInstructions: [{ index: 0, instructions: [{ programId: cpiProgram, accounts: cpiAccounts, stackHeight: 2 }] }]
+      innerInstructions: [{ index: cpiGroupIndex === null ? (jupiterInstruction ? 1 : 0) : cpiGroupIndex, instructions: [{ programId: cpiProgram, accounts: cpiAccounts, stackHeight: 2 }] }]
     }
   };
   const data = altAccountData({ lastExtendedSlot, deactivationSlot });
@@ -237,6 +237,12 @@ test("Stage 16 rejects altered hop protocol, split, unsupported router, and abse
   }).ok, false);
   const noRoute = await verify(fixture());
   assert.equal(stage16.evaluateRouteBinding({ stage11Evidence: noRoute, routeQuote: routeQuote() }).ok, false);
+  const unrelatedCpi = await verify(fixture({
+    jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3], cpiGroupIndex: 0
+  }));
+  assert.equal(stage16.evaluateRouteBinding({
+    stage11Evidence: unrelatedCpi, routeQuote: routeQuote()
+  }).ok, false);
 });
 
 test("Stage 11 exposes only an immutable transaction snapshot for authentic evidence", async () => {
