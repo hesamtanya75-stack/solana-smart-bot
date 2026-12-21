@@ -38,14 +38,16 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null } = {}) {
   const transaction = {
     slot: 10,
     transaction: {
       signatures: [signature],
       message: {
-        accountKeys: [SYSTEM, TOKEN],
-        instructions: [{ programIdIndex: 0, accounts: [], data: "" }],
+        accountKeys: jupiterInstruction ? [SYSTEM, TOKEN, JUPITER] : [SYSTEM, TOKEN],
+        instructions: jupiterInstruction
+          ? [{ programIdIndex: 0, accounts: [], data: "" }, { programIdIndex: 2, accounts: [0, 1, 0, 1, 0, 1, 0, 1, 2], data: jupiterInstruction }]
+          : [{ programIdIndex: 0, accounts: [], data: "" }],
         addressTableLookups: [{ accountKey: TABLE, writableIndexes: [0], readonlyIndexes: [1] }]
       }
     },
