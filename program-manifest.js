@@ -13,6 +13,7 @@ const PROGRAM_IDS = Object.freeze({
   system: "11111111111111111111111111111111",
   jupiterV6: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
   classicToken: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  token2022: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
   associatedToken: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
   addressLookupTable: "AddressLookupTab1e1111111111111111111111111",
   raydiumClmm: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
@@ -62,7 +63,17 @@ const entries = [
     evidenceScope: "classic-account-layout-evidence-only",
     implementation: "solana-account-evidence.js",
     executionApproved: false,
-    blocker: "Token instruction decoding and transaction account binding are not implemented; Token-2022 is unsupported."
+    blocker: "Classic Token instruction decoding and transaction account binding are not implemented; this entry is account-layout evidence only."
+  },
+  {
+    name: "Token-2022 Program",
+    programId: PROGRAM_IDS.token2022,
+    evidenceScope: "base-layout-mint-and-vault-evidence-only-within-raydium-clmm-verifier",
+    implementation: "raydium-clmm-evidence.js",
+    baseLayoutSupported: true,
+    extensionsSupported: false,
+    executionApproved: false,
+    blocker: "Only extension-free 82-byte mint and 165-byte token-account layouts are accepted in the Raydium CLMM evidence verifier. Token-2022 TLV extensions, generic Token-2022 instruction decoding, ATA binding, and transaction execution authorization are not implemented."
   },
   {
     name: "Associated Token Account Program",
