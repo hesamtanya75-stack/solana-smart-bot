@@ -541,6 +541,7 @@ function guardJupiterTransactionWithRouteEvidence(input) {
 module.exports = {
   createTxGuardConfig,
   guardJupiterTransaction,
+  inspectJupiterV6Transaction,
   guardJupiterTransactionWithEvidence,
   guardJupiterTransactionWithRouteEvidence
 };
