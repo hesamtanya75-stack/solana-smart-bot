@@ -65,7 +65,7 @@ function decodeBase64(data) {
   }
   // RPC fixtures may wrap base64 across lines; normalize whitespace before
   // enforcing canonical base64 bytes.
-  const normalized = data[0].replace(/\\s+/g, "");
+  const normalized = data[0].replace(/\s+/g, "");
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(normalized)) {
     throw Error("Meteora LbPair account base64 data invalid");
   }
