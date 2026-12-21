@@ -10,6 +10,39 @@ const SOL_MINT = "So11111111111111111111111111111111111111112";
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
+function validateUnsignedTransactionEnvelope(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length % 4 !== 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error("Jupiter transaction must be canonical base64");
+  }
+  const binary = atob(value);
+  if (btoa(binary) !== value) throw new Error("Jupiter transaction has non-canonical base64 padding bits");
+  if (binary.length < 170 || binary.length > 1232) {
+    throw new Error("Jupiter transaction envelope has an invalid serialized size");
+  }
+
+  // Solana wire format starts with a compact-u16 signature count followed by
+  // 64-byte signature slots. This endpoint is expected to return unsigned data.
+  const first = binary.charCodeAt(0);
+  if ((first & 0x80) !== 0 || first < 1 || first > 64) {
+    throw new Error("Jupiter transaction has an invalid signature count");
+  }
+  if (binary.length < 1 + first * 64 + 3) {
+    throw new Error("Jupiter transaction is truncated before its message header");
+  }
+  for (let i = 1; i < 1 + first * 64; i++) {
+    if (binary.charCodeAt(i) !== 0) {
+      throw new Error("Jupiter transaction must be unsigned before guard validation");
+    }
+  }
+  const messageOffset = 1 + first * 64;
+  const messagePrefix = binary.charCodeAt(messageOffset);
+  if ((messagePrefix & 0x80) !== 0 && (messagePrefix & 0x7f) !== 0) {
+    throw new Error("Jupiter transaction uses an unsupported message version");
+  }
+  return value;
+}
+
 function finitePositive(value, name) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) throw new Error(name + " must be a positive finite number");
@@ -88,12 +121,13 @@ async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLa
 
   if (!order || typeof order !== "object" ||
       typeof order.requestId !== "string" || !order.requestId ||
-      typeof order.transaction !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(order.transaction) ||
+      typeof order.transaction !== "string" ||
       !/^[0-9]+$/.test(String(order.outAmount || "")) ||
       BigInt(order.outAmount) <= 0n ||
       !Array.isArray(order.routePlan) || order.routePlan.length === 0) {
     throw new Error("Jupiter returned an incomplete or non-executable order");
   }
+  validateUnsignedTransactionEnvelope(order.transaction);
   if (order.inputMint && order.inputMint !== inputMint) throw new Error("Jupiter input mint mismatch");
   if (order.outputMint && order.outputMint !== outputMint) throw new Error("Jupiter output mint mismatch");
   if (order.inAmount && String(order.inAmount) !== String(amountLamports)) throw new Error("Jupiter input amount mismatch");
