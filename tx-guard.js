@@ -264,6 +264,10 @@ function parseTransaction(bytes, config) {
         instruction.accountIndexes.some(index => index >= accountKeys.length)) {
       throw new Error("instruction account index is out of range");
     }
+    const programPrivileges = accountPrivileges[instruction.programIdIndex];
+    if (!programPrivileges || programPrivileges.signer || programPrivileges.writable) {
+      throw new Error("instruction program account must be readonly and non-signer");
+    }
   }
 
   return { feePayer, accountKeys, accountPrivileges, instructions };
