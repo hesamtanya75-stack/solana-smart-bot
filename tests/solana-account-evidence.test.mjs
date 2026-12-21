@@ -60,6 +60,13 @@ test("binds verified source and destination ATA evidence to the Jupiter route an
   assert.equal(result.sharedRpcContextSlot, 123456);
   assert.equal(result.inputAmount, "75");
   assert.equal(result.executionApproved, false);
+  const forged = evidence.bindJupiterRouteWalletTokenEvidence({
+    routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
+    sourceEvidence: { ...(await rpcEvidence(MINT, sourceAta, "100")) },
+    userDestinationEvidence: await rpcEvidence(outputMint, destinationAta, "0")
+  });
+  assert.equal(forged.ok, false);
+  assert.match(forged.reason, /not verified confirmed classic SPL ATA evidence/);
 });
 
 test("rejects route token evidence with insufficient source balance, wrong mint, or mismatched RPC slot", async () => {
