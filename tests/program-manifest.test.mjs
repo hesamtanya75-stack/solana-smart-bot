@@ -81,7 +81,12 @@ test("Raydium CLMM evidence is registered but remains fail-closed", () => {
   assert.equal(entry.poolPdaVerificationImplemented, true);
   assert.equal(entry.mintPairVerificationImplemented, true);
   assert.equal(entry.vaultPdaAndAuthorityVerificationImplemented, true);
-  assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
+  assert.equal(entry.deployedProgramSourceEquivalenceVerified, true);
+  assert.equal(entry.sourceEquivalenceEvidence.runId, 50757285880);
+  assert.equal(entry.sourceEquivalenceEvidence.runCommit, "74491ae6ddf5053970feab8b57711cdf0816dccc");
+  assert.equal(entry.sourceEquivalenceEvidence.sourceCommit, entry.schemaSource.commit);
+  assert.equal(entry.sourceEquivalenceEvidence.executableHash, "4b96e92b8705b24efe621d75ba4aebb208d708e91ab2aaa66e21d3d7965cb16b");
+  assert.equal(entry.sourceEquivalenceEvidence.result, "PASS");
   assert.equal(entry.transactionTimeStateVerified, false);
   assert.equal(entry.poolIdentityVerified, false);
   assert.equal(entry.token2022BaseLayoutSupported, true);
