@@ -1,6 +1,7 @@
 "use strict";
 
 const amountPolicy = require("./swap-amount-policy.js");
+const programManifest = require("./program-manifest.js");
 
 /*
  * tx-guard.js
@@ -10,7 +11,7 @@ const amountPolicy = require("./swap-amount-policy.js");
  */
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
+const SYSTEM_PROGRAM_ID = programManifest.PROGRAM_IDS.system;
 
 function fail(reason) {
   return { ok: false, reason: String(reason || "transaction rejected") };
