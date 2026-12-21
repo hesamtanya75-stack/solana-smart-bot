@@ -173,30 +173,17 @@ Evidence boundary: this is Solscan's decoded public token-extension view, not a 
 
 ### V29 Token-2022 implementation boundary (branch code audit)
 
-Inspected `solana-account-evidence.js`, `tests/solana-account-evidence.test.mjs`, `swap-amount-policy.js`, and `tests/swap-amount-policy.test.mjs` on `v29-completion-isolated`.
+Current branch audit was performed at V29 HEAD `eb85e2f09ef0da7d04f344a2479fd6a8d7ecd2ce` on `v29-completion-isolated`.
 
-- `solana-account-evidence.js` defines only the classic SPL Token program ID for ATA derivation and account verification. `deriveAssociatedTokenAddress` rejects any non-classic token program with "only the classic SPL Token Program is supported".
-- `verifyClassicSplAtaEvidence` requires classic SPL token/mint owners and exact 165-byte token-account / 82-byte mint layouts. Token-2022 accounts (including this ZOGE mint/vault) cannot pass this verifier.
-- Existing regression coverage explicitly checks that Token-2022 / unsupported token program input is rejected. This is a fail-closed behavior, not Token-2022 support.
-- `swap-amount-policy.js` accepts only evidence whose `tokenProgramId` is the classic SPL Token Program. It does not parse TransferFeeConfig or calculate net/gross amounts after Token-2022 fees.
-- Therefore the observed ZOGE mint's 3% TransferFeeConfig, TokenMetadata and MetadataPointer are not yet bound into the transaction guard or amount policy. No Token-2022 route should be approved by the current evidence path. Preserve the existing rejection behavior; do not relax it based only on explorer-decoded metadata.
-
-### Isolated Token-2022 TLV decoder and fee calculator added (not runtime-bound)
-
-Added `token-2022-extension-policy.js` and `tests/token-2022-extension-policy.test.mjs` on the isolated V29 branch.
-
-The new read-only module:
-- Requires the canonical Token-2022 program owner and the expected mint/account AccountType byte.
-- Parses TLV headers with bounds checks, rejects duplicate extension IDs, truncated headers/values, malformed mint padding, and wrong account type.
-- Decodes mint `TransferFeeConfig` (108-byte payload; older/newer epoch schedules, maximum fee, basis points, withheld amount) and token-account `TransferFeeAmount` (8-byte payload).
-- Calculates a fee using the epoch-selected schedule, ceiling rounding, and the configured maximum fee.
-- Returns unknown extension IDs as unsupported. A parsed account with unsupported extension IDs is never marked supported.
-
-Test cases were added for schedule switching, rounding/cap, account withheld amount, unknown-extension fail-closed behavior, malformed TLV, duplicate extension, wrong owner/type, and invalid fee inputs.
-
-**Integration boundary:** This module is not imported by `solana-account-evidence.js`, `swap-amount-policy.js`, the Transaction Guard, or any signing/submission path. No Token-2022 swap is thereby enabled. The observed ZOGE mint's MetadataPointer/TokenMetadata extensions remain unsupported by this first narrow parser and must continue to fail closed. No worker, secret, KV, namespace, Durable Object, live state, mainnet control, or approval setting was changed.
-
-**Execution status:** The test file exists, but automated execution was not available from the branch push (no push-triggered workflow run was returned). Do not report these tests as passing until run in the isolated repository environment.
+- `solana-account-evidence.js` now supports read-only raw RPC evidence for both classic SPL and canonical Token-2022 ATA/mint accounts. The Token-2022 path derives the ATA with the Token-2022 program ID, checks both account owners, wallet/mint/address/amount/state, parses supported TLV data, and returns identity-tracked evidence from confirmed `getMultipleAccounts` context.
+- The optional output-fee path also fetches `getEpochInfo` at confirmed commitment and rejects account snapshots that cannot be placed inside the fetched epoch without crossing an epoch boundary. The exact returned evidence object is identity-tracked; a copied or caller-forged object is not accepted.
+- `token-2022-extension-policy.js` currently supports only mint `TransferFeeConfig` and account `TransferFeeAmount`. `MetadataPointer`, `TokenMetadata`, and unknown extensions remain unsupported and fail-closed.
+- `swap-amount-policy.js` now contains `validateToken2022NetOutputFromEvidence`, which calculates the epoch-selected transfer fee from the exact opaque output ATA/mint evidence and checks net output against a separately supplied `minOutAmount`. Unit tests cover confirmed epoch evidence, cloned evidence rejection, fee shortfall, and epoch-boundary rejection.
+- This output-fee helper is **not yet bound into the actual Jupiter Transaction Guard**. Stage 16 currently matches the route quote's single `outAmount` to the decoder's single `quotedOutAmount`, and the opaque route evidence carries only that one aggregate output scalar. It does not independently carry a gross output amount and a distinct minimum net-output threshold. The same scalar must not be reused as both values. Until the quote/instruction semantics and both amounts are independently authenticated and bound, the fee-aware output check remains BLOCKED at the guard boundary.
+- The supplied ZOGE mint's explorer-reported `MetadataPointer` and `TokenMetadata` extensions are outside the current supported extension set. The explorer-reported 3% `TransferFeeConfig` is not a substitute for raw TLV RPC verification. Therefore this specific ZOGE output route remains unsupported and fail-closed under the current policy.
+- The RPC tests use controlled RPC-shaped fixtures. No live account fetch for this historical CPMM swap has been performed in this audit, and a current confirmed snapshot would not prove the account bytes at the historical transaction slot.
+- Latest Node CI and isolated Transaction Guard CI for the audited HEAD both completed successfully (workflow runs `50851195737` and `50851195562`). These results validate the test suite, not a live CPMM account fetch or CPMM execution.
+- No CPMM runtime adapter or CPMM program entry has been added to `program-manifest.js`. The existing Raydium CLMM source-equivalence result does not establish CPMM deployed-binary equivalence and must not be reused as CPMM proof.
 
 ## 5. Remaining validation gates
 
@@ -219,4 +206,4 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Do not modify `worker.js`, `live-trading.mjs`, Secrets, Cloudflare KV, Namespace, Durable Objects, or Live State.
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
-**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. Historical transaction-time state, Token-2022 runtime integration, MetadataPointer/TokenMetadata handling, independent raw account capture, fee-aware route amount binding, and guard binding, and deployed-binary equivalence remain BLOCKED. AmmConfig discriminator/fields/PDA, PoolState decoded-field reconciliation, Pool/AmmConfig owner and size, and all listed PDA derivations are PASS at the stated evidence level.**
+**Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. PoolState/AmmConfig decoded fields, discriminators, owners/sizes, and listed PDA derivations are PASS at the stated explorer/source-derived evidence level. Token-2022 raw account evidence is implemented only for the supported extension subset; this ZOGE mint's MetadataPointer/TokenMetadata remain unsupported. Historical transaction-time raw account capture, distinct gross/minimum output amount binding into the Jupiter Transaction Guard, CPMM deployed-binary equivalence, and execution approval remain BLOCKED.**
