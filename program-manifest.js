@@ -122,6 +122,7 @@ const entries = [
       result: "EXTERNAL_REBUILD_HASH_MATCH"
     }),
     projectReproductionVerified: false,
+    projectReproductionWorkflow: ".github/workflows/raydium-cpmm-source-equivalence.yml",
     deployedProgramSourceEquivalenceVerified: false,
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,

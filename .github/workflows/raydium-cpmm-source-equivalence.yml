@@ -1,0 +1,119 @@
+name: Raydium CPMM source equivalence (isolated)
+
+on:
+  push:
+    branches: [v29-completion-isolated]
+    paths:
+      - ".github/workflows/raydium-cpmm-source-equivalence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: raydium-cpmm-source-equivalence
+  cancel-in-progress: false
+
+jobs:
+  reproducible-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout isolated V29 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v29-completion-isolated
+          persist-credentials: false
+
+      - name: Record pinned CPMM deployment evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "audit_branch=v29-completion-isolated"
+            echo "workflow_commit=$(git rev-parse HEAD)"
+            echo "source_repository=https://github.com/raydium-io/raydium-cp-swap"
+            echo "source_commit=3d69122790e97cd6aff24e8ba95940793773f58c"
+            echo "schema_reference_commit=b3187ae53a1b95a201f855a59024a12ca8f5b51a"
+            echo "program_id=CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C"
+            echo "programdata_account=DMawCQzbgNTmbzaESc7o6pvL1KAeetY8zA7jNpzntHhU"
+            echo "upgrade_authority=FytDrVzDybM1TwFQPGb8qaxZR7dBCzNeqT3vtQsceZQK"
+            echo "deployment_slot=463522946"
+            echo "mainnet_observation_slot=472718301"
+            echo "expected_mainnet_executable_hash=7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e"
+            echo "external_evidence=https://proofofaudits.com/explorer/solana/programs/CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C"
+            echo "solana_verify_version=0.5.2"
+            echo "solana_version=3.1.10"
+            echo "anchor_version=1.0.2"
+          } > raydium-cpmm-build-evidence.txt
+
+      - name: Checkout exact deployed-source candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/raydium-io/raydium-cp-swap upstream-raydium-cpmm
+          cd upstream-raydium-cpmm
+          git checkout --detach 3d69122790e97cd6aff24e8ba95940793773f58c
+          test "$(git rev-parse HEAD)" = "3d69122790e97cd6aff24e8ba95940793773f58c"
+          git rev-parse HEAD > ../raydium-cpmm-source-commit.txt
+          sha256sum Cargo.lock Cargo.toml Anchor.toml programs/cp-swap/Cargo.toml > ../raydium-cpmm-source-inputs.sha256
+
+      - name: Install solana-verify 0.5.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.89.0 --profile minimal
+          source "$HOME/.cargo/env"
+          cargo install solana-verify --version 0.5.2 --locked
+          solana-verify --version
+
+      - name: Rebuild pinned Raydium CPMM binary
+        id: rebuild
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd upstream-raydium-cpmm
+          solana-verify build --library-name raydium_cp_swap
+          test -s target/deploy/raydium_cp_swap.so
+          cp target/deploy/raydium_cp_swap.so ../raydium_cp_swap_rebuilt.so
+          cd ..
+          sha256sum raydium_cp_swap_rebuilt.so | tee raydium-cpmm-rebuilt-elf.sha256
+          solana-verify get-executable-hash raydium_cp_swap_rebuilt.so | tee raydium-cpmm-rebuilt-executable-hash.txt
+
+      - name: Compare rebuilt hash with independently observed Mainnet hash
+        id: compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(tr -d '[:space:]' < raydium-cpmm-rebuilt-executable-hash.txt)"
+          expected="7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e"
+          raw_elf="$(sha256sum raydium_cp_swap_rebuilt.so | awk '{print $1}')"
+          {
+            echo "expected_mainnet_executable_hash=$expected"
+            echo "rebuilt_executable_hash=$actual"
+            echo "rebuilt_raw_elf_sha256=$raw_elf"
+            echo "mainnet_observation_slot=472718301"
+            echo "hash_comparison_rule=solana-verify executable hash (trailing zero bytes removed)"
+          } | tee -a raydium-cpmm-build-evidence.txt
+          if [ "$actual" = "$expected" ]; then
+            echo "SOURCE_EQUIVALENCE=PASS" | tee -a raydium-cpmm-build-evidence.txt
+          else
+            echo "SOURCE_EQUIVALENCE=BLOCKED_EXECUTABLE_HASH_MISMATCH" | tee -a raydium-cpmm-build-evidence.txt
+            echo "::error::Rebuilt CPMM executable hash does not match the recorded Mainnet executable hash."
+            exit 1
+          fi
+
+      - name: Upload CPMM build evidence even when comparison fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raydium-cpmm-source-equivalence
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            raydium_cp_swap_rebuilt.so
+            raydium-cpmm-build-evidence.txt
+            raydium-cpmm-source-commit.txt
+            raydium-cpmm-source-inputs.sha256
+            raydium-cpmm-rebuilt-elf.sha256
+            raydium-cpmm-rebuilt-executable-hash.txt
