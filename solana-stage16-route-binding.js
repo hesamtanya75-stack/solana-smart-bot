@@ -213,7 +213,8 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
         percent,
         poolIdentityPresent: true,
         poolAccountObservedInCpi: true,
-        poolCpiAssociationVerified: true,
+        poolCpiAssociationObserved: true,
+        poolCpiAssociationVerified: false,
         poolCpiProgramId: poolCpiMatches[0].programId,
         poolAddress: quoted.swapInfo.ammKey,
         poolCpiInvocationCount: poolCpiMatches.length,
@@ -230,7 +231,7 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
 
     const binding = Object.freeze({
       ok: true,
-      reason: "Jupiter V6 route hop count, protocol variants, split percentages, aggregate amounts, signature, and slot are bound to the immutable Stage 11 transaction",
+      reason: "Jupiter V6 route metadata, aggregate amounts, signature, and slot are bound; pool presence in CPI is observed but AMM program-to-pool association remains unverified",
       routeBindingVerified: true,
       signature: routeQuote.signature,
       transactionSlot: transaction.slot,
@@ -239,7 +240,8 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
       outAmount: decoded.quotedOutAmount,
       boundHops: Object.freeze(boundHops),
       poolAccountsObservedInCpi: true,
-      poolCpiAssociationVerified: true,
+      poolCpiAssociationObserved: true,
+      poolCpiAssociationVerified: false,
       poolIdentityVerified: false,
       quoteMintPathConsistent: true,
       mintBindingVerified: false,
