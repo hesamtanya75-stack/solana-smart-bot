@@ -8,11 +8,15 @@ on:
     paths:
       - "tx-guard.js"
       - "tests/tx-guard.test.mjs"
+      - "live-trading.mjs"
+      - "tests/live-trading.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
   pull_request:
     paths:
       - "tx-guard.js"
       - "tests/tx-guard.test.mjs"
+      - "live-trading.mjs"
+      - "tests/live-trading.test.mjs"
       - ".github/workflows/tx-guard-tests.yml"
 
 permissions:
@@ -28,4 +32,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run isolated transaction guard tests
-        run: node --test tests/tx-guard.test.mjs
+        run: node --test tests/tx-guard.test.mjs tests/live-trading.test.mjs
