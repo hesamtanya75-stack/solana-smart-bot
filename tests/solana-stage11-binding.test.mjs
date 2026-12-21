@@ -386,6 +386,25 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   assert.equal(walletBound.sourceBalanceCoversInput, true);
   assert.equal(walletBound.sharedRpcContextSlot, 11);
 
+  const insufficientSource = await accountEvidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet, mint: inputMint, expectedAmount: "999",
+    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(inputMint, wallet, 999)), rpcAccount(TOKEN, makeMint())])
+  });
+  assert.equal(stage16.evaluateRouteTokenAccountBinding({
+    routeAccountBinding: authenticRoute, walletPublicKey: wallet,
+    expectedInputMint: inputMint, expectedOutputMint: outputMint,
+    sourceEvidence: insufficientSource, userDestinationEvidence: destinationRpc
+  }).ok, false);
+  const wrongSlotDestination = await accountEvidence.fetchAndVerifyClassicSplAtaEvidence({
+    wallet, mint: outputMint, expectedAmount: "0",
+    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(outputMint, wallet, 0)), rpcAccount(TOKEN, makeMint())], 12)
+  });
+  assert.equal(stage16.evaluateRouteTokenAccountBinding({
+    routeAccountBinding: authenticRoute, walletPublicKey: wallet,
+    expectedInputMint: inputMint, expectedOutputMint: outputMint,
+    sourceEvidence: sourceRpc, userDestinationEvidence: wrongSlotDestination
+  }).ok, false);
+
   const vaultRpc = await accountEvidence.fetchAndVerifyClassicSplTokenVaultEvidence({
     tokenAccountAddress: vaultAddress,
     expectedAuthority: wallet,
@@ -403,6 +422,32 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   assert.equal(vaultBound.destinationVaultEvidenceBound, true);
   assert.equal(vaultBound.sharedRpcContextSlot, 11);
   assert.equal(vaultBound.executionApproval, "BLOCKED");
+
+  const wrongAuthorityVault = await accountEvidence.fetchAndVerifyClassicSplTokenVaultEvidence({
+    tokenAccountAddress: vaultAddress,
+    expectedAuthority: SYSTEM,
+    expectedMint: outputMint,
+    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(outputMint, wallet, 5000)), rpcAccount(TOKEN, makeMint())])
+  });
+  assert.equal(wrongAuthorityVault.ok, false);
+  assert.equal(stage16.evaluateRouteDestinationVaultBinding({
+    routeAccountBinding: authenticRoute, expectedOutputMint: outputMint,
+    expectedVaultAuthority: wallet, vaultEvidence: wrongAuthorityVault,
+    walletTokenEvidence: walletBound
+  }).ok, false);
+
+  const wrongMintVault = await accountEvidence.fetchAndVerifyClassicSplTokenVaultEvidence({
+    tokenAccountAddress: vaultAddress,
+    expectedAuthority: wallet,
+    expectedMint: inputMint,
+    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(outputMint, wallet, 5000)), rpcAccount(TOKEN, makeMint())])
+  });
+  assert.equal(wrongMintVault.ok, false);
+  assert.equal(stage16.evaluateRouteDestinationVaultBinding({
+    routeAccountBinding: authenticRoute, expectedOutputMint: outputMint,
+    expectedVaultAuthority: wallet, vaultEvidence: wrongMintVault,
+    walletTokenEvidence: walletBound
+  }).ok, false);
 });
 
 test("Stage 11 exposes only an immutable transaction snapshot for authentic evidence", async () => {
