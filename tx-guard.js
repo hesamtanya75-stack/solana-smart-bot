@@ -547,10 +547,61 @@ function guardJupiterTransactionWithRouteEvidence(input) {
   }
 }
 
+/*
+ * Inspection-only V29 gate for the composed Stage 11/16 account evidence.
+ * It validates the unsigned Jupiter instruction amount against the opaque
+ * evidence bundle, but deliberately does not authorize signing/submission.
+ */
+function inspectJupiterWithTokenVaultEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" ||
+        !stage16.isVerifiedTokenVaultTransactionEvidence(input.evidence)) {
+      throw new Error("opaque verified V29 CPI/ALT/route/ATA/vault evidence is required");
+    }
+    const evidence = input.evidence;
+    const inspection = inspectJupiterV6Transaction({
+      transactionBase64: input.transactionBase64,
+      config: input.config
+    });
+    if (!inspection.ok) throw new Error(inspection.reason || "Jupiter V6 inspection rejected");
+    if (inspection.inAmount !== evidence.inputAmount) {
+      throw new Error("unsigned Jupiter instruction input amount does not match the opaque V29 account evidence");
+    }
+    return {
+      ok: true,
+      reason: evidence.ammPoolIdentityVerified
+        ? "Jupiter instruction amount matches composed V29 evidence; execution remains blocked"
+        : "Jupiter instruction amount matches composed V29 evidence; AMM pool identity remains unverified and execution is blocked",
+      instructionDecoded: true,
+      instruction: inspection.instruction,
+      inAmount: inspection.inAmount,
+      evidenceSignature: evidence.signature,
+      evidenceTransactionSlot: evidence.transactionSlot,
+      accountEvidenceSlot: evidence.accountEvidenceSlot,
+      cpiEvidenceBound: evidence.cpiEvidenceVerified,
+      altEvidenceBound: evidence.altEvidenceVerified,
+      walletAtaAmountBound: evidence.walletTokenEvidenceBound,
+      destinationVaultBound: evidence.destinationVaultEvidenceBound,
+      ammPoolIdentityVerified: evidence.ammPoolIdentityVerified,
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    };
+  } catch (error) {
+    return {
+      ...fail(error?.message || "V29 composed evidence inspection rejected"),
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    };
+  }
+}
+
 module.exports = {
   createTxGuardConfig,
   guardJupiterTransaction,
   inspectJupiterV6Transaction,
+  inspectJupiterWithTokenVaultEvidence,
   guardJupiterTransactionWithEvidence,
   guardJupiterTransactionWithRouteEvidence
 };
