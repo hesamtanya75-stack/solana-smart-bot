@@ -106,7 +106,7 @@ const entries = [
     schemaAccountTypeCount: 12,
     schemaTypeDefinitionCount: 88,
     sourceCodeOpenSourced: false,
-    poolStateDecoded: false,
+    poolStateDecoded: true,
     poolPdaVerificationImplemented: false,
     mintPairVerificationImplemented: false,
     vaultPdaAndAuthorityVerificationImplemented: false,
@@ -114,7 +114,7 @@ const entries = [
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "Official Meteora documentation states the lb_clmm on-chain program source is not open sourced. Pinned IDL/SDK documentation is schema evidence only; no independent live account-owner, LbPair layout decode, mint/vault relationship, PDA derivation known-answer tests, deployed binary provenance, or transaction-time state proof is implemented. Remain fail-closed."
+    blocker: "Official Meteora documentation states the lb_clmm on-chain program source is not open sourced. Pinned IDL/SDK documentation is schema evidence only; a strict 904-byte V1 LbPair decoder now validates owner, discriminator, selected fields, and token-program flags against a pinned upstream binary fixture; mint/vault account relationships, all PDA derivations, deployed binary provenance, and transaction-time state proof remain unimplemented. Remain fail-closed."
   },
   {
     name: "Raydium CLMM",
