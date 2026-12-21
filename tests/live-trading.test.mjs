@@ -30,7 +30,7 @@ function unsignedTransactionEnvelope(payer = EXPECTED_BOT_WALLET) {
   const keys = [
     decodeBase58(payer),
     new Array(32).fill(2),
-    new Array(32).fill(0)
+    new Array(32).fill(3)
   ];
   const message = [
     1, 0, 1,
