@@ -260,6 +260,9 @@ function parseTransaction(bytes, config) {
 
   if (state.offset !== bytes.length) throw new Error("trailing transaction bytes");
   const accountKeys = staticKeys.concat(loadedWritable, loadedReadonly);
+  if (new Set(accountKeys).size !== accountKeys.length) {
+    throw new Error("transaction contains duplicate resolved account keys");
+  }
   accountPrivileges.push(...loadedWritable.map(() => ({ signer: false, writable: true })));
   accountPrivileges.push(...loadedReadonly.map(() => ({ signer: false, writable: false })));
   for (const instruction of instructions) {
