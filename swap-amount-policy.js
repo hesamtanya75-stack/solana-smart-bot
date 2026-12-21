@@ -7,6 +7,8 @@
  */
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const token2022Policy = require("./token-2022-extension-policy.js");
+const accountEvidencePolicy = require("./solana-account-evidence.js");
+const TOKEN_2022_PROGRAM_ID = accountEvidencePolicy.TOKEN_2022_PROGRAM_ID;
 
 function fail(reason) { return { ok: false, reason: String(reason || "amount evidence rejected") }; }
 function amount(value, label) {
@@ -27,8 +29,12 @@ function validateEvidence(evidence, label) {
   if (!Number.isSafeInteger(evidence.slot) || evidence.slot <= 0) {
     throw new Error(label + " evidence slot is invalid");
   }
-  if (evidence.tokenProgramId !== TOKEN_PROGRAM_ID) {
-    throw new Error(label + " token program is not the supported classic SPL Token Program");
+  if (evidence.tokenProgramId === TOKEN_2022_PROGRAM_ID) {
+    if (!accountEvidencePolicy.isVerifiedToken2022AtaEvidence(evidence)) {
+      throw new Error(label + " Token-2022 evidence lacks opaque RPC provenance");
+    }
+  } else if (evidence.tokenProgramId !== TOKEN_PROGRAM_ID) {
+    throw new Error(label + " token program is not a supported canonical SPL Token program");
   }
   if (typeof evidence.wallet !== "string" || typeof evidence.mint !== "string" ||
       typeof evidence.derivedAta !== "string") {
