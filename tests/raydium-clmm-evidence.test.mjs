@@ -8,7 +8,7 @@ function dec(s){let n=0n;for(const c of s)n=n*58n+BigInt(A.indexOf(c));let h=n.t
 const P=(1n<<255n)-19n,mod=n=>(n%P+P)%P;function pow(a,x){let r=1n;a=mod(a);while(x){if(x&1n)r=mod(r*a);a=mod(a*a);x>>=1n;}return r;}
 const D=mod(-121665n*pow(121666n,P-2n)),SM=pow(2n,(P-1n)/4n);
 function onCurve(b){const c=Uint8Array.from(b),s=c[31]>>>7;c[31]&=127;let y=0n;for(let i=31;i>=0;i--)y=(y<<8n)|BigInt(c[i]);if(y>=P)return false;const y2=mod(y*y),x2=mod((y2-1n)*pow(D*y2+1n,P-2n));let x=pow(x2,(P+3n)/8n);if(mod(x*x-x2))x=mod(x*SM);return mod(x*x-x2)===0n&&!(x===0n&&s===1);}
-async function pda(seeds){for(let bump=255;bump>=0;bump--){const data=Buffer.concat([...seeds.map(Buffer.from),Buffer.from([bump]),Buffer.from(dec(e.RAYDIUM_CLMM_PROGRAM_ID)),Buffer.from("ProgramDerivedAddress")]);const h=crypto.createHash("sha256").update(data).digest();if(!onCurve(h))return{key:enc(h),bump};}throw Error("PDA");}
+async function pda(seeds){for(let bump=255;bump>=0;bump--){const data=Buffer.concat([...seeds.map(s=>Buffer.from(s)),Buffer.from([bump]),Buffer.from(dec(e.RAYDIUM_CLMM_PROGRAM_ID)),Buffer.from("ProgramDerivedAddress")]);const h=crypto.createHash("sha256").update(data).digest();if(!onCurve(h))return{key:enc(h),bump};}throw Error("PDA");}
 const k=s=>enc(crypto.createHash("sha256").update(s).digest()),acct=(owner,b)=>({owner,executable:false,lamports:1000000,data:[Buffer.from(b).toString("base64"),"base64"]}),put=(b,o,k)=>b.set(dec(k),o);
 async function fixture(){
  const sorted=[k("mint0"),k("mint1")].sort((a,b)=>Buffer.compare(Buffer.from(dec(a)),Buffer.from(dec(b)))),cfg=k("cfg"),m0=sorted[0],m1=sorted[1];
