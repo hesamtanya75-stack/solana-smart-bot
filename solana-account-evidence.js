@@ -310,6 +310,10 @@ async function fetchAndVerifyClassicSplAtaEvidence(input) {
 
 function bindJupiterRouteDestinationVaultEvidence({ routeBinding, expectedOutputMint, expectedVaultAuthority, vaultEvidence, walletTokenEvidence } = {}) {
   try {
+    // The expected authority is currently caller-supplied. No independent
+    // AMM pool-state/PDA provenance verifier is implemented, so it cannot be
+    // promoted into route-bound vault authority evidence.
+    throw new Error("independent AMM vault-authority provenance is unavailable; caller-supplied expectedVaultAuthority is not proof");
     if (!routeBinding || routeBinding.ok !== true || routeBinding.accountBindingsVerified !== true ||
         !Array.isArray(routeBinding.resolvedAccounts) || routeBinding.resolvedAccounts.length !== 9 ||
         routeBinding.decodedInstruction?.instruction !== "route") {
