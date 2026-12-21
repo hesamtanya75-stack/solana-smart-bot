@@ -117,14 +117,17 @@ function decodeRoutePlan(bytes, state) {
 }
 const CLASSIC_TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
-function validateJupiterV6RouteAccountBindings({ decoded, accountKeys, accountIndexes, accountPrivileges, expected } = {}) {
+function validateJupiterV6RouteAccountBindings({ accountKeys, programIdIndex, accountIndexes, data, accountPrivileges, expected } = {}) {
   try {
-    if (!decoded || decoded.ok !== true || decoded.instruction !== "route") {
-      throw new Error("only the pinned Jupiter V6 route instruction is supported for account binding");
-    }
     if (!Array.isArray(accountKeys) || !Array.isArray(accountIndexes) ||
         !Array.isArray(accountPrivileges) || !expected || typeof expected !== "object") {
       throw new Error("compiled message keys, indexes, privileges, and expected bindings are required");
+    }
+    const decoded = decodeJupiterV6CompiledInstruction({
+      accountKeys, programIdIndex, accountIndexes, data
+    });
+    if (!decoded.ok || decoded.instruction !== "route") {
+      throw new Error(decoded.reason || "only the pinned Jupiter V6 route instruction is supported for account binding");
     }
     const expectedRoles = [
       ["tokenProgramId", CLASSIC_TOKEN_PROGRAM_ID],
@@ -180,7 +183,8 @@ function validateJupiterV6RouteAccountBindings({ decoded, accountKeys, accountIn
       signerPrivilegesVerified: true,
       writablePrivilegesVerified: false,
       executionApproved: false,
-      resolvedAccounts: resolved
+      resolvedAccounts: resolved,
+      decodedInstruction: decoded
     };
   } catch (error) {
     return { ok: false, reason: error?.message || "Jupiter route account binding rejected" };
