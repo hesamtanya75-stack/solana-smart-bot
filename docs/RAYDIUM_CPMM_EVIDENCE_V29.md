@@ -228,3 +228,38 @@ No candidate values, fixtures, pool identities, or proof flags may be synthesize
 - Work only on `v29-completion-isolated`; no new stage is introduced.
 
 **Result: CPMM Pool Identity is PASS at transaction-role/event level for the supplied swap. PoolState/AmmConfig decoded fields, discriminators, owners/sizes, and listed PDA derivations are PASS at the stated explorer/source-derived evidence level. Token-2022 raw account evidence is implemented only for the supported extension subset; this ZOGE mint's MetadataPointer/TokenMetadata remain unsupported. Historical transaction-time raw account capture, distinct gross/minimum output amount binding into the Jupiter Transaction Guard, CPMM deployed-binary equivalence, and execution approval remain BLOCKED.**
+
+
+## 6. Project-side raw CPMM RPC decode — workflow run 50860864983
+
+Artifact: `raydium-cpmm-source-equivalence` (ID `17463128297`; workflow commit `8d9828c68de272bd8dc3b8ebe015dd7af792a6cd`). The artifact's raw account response and ProgramData response were downloaded and decoded read-only.
+
+- RPC commitment: `confirmed`; account and ProgramData context slot: `484288032`.
+- Raw account response SHA-256: `b8bd054d10e9ff0d268309935f684e18ff43a5136d6127342450f06b3917878c`.
+- ProgramData response SHA-256: `ceac02932efa7c6b534d08ad42db20f85a916349ab37d7cc184b0aaedff632a7`.
+- All nine requested accounts were present. CPMM program account owner/executable, Program-to-ProgramData pointer, ProgramData owner/header variant, deployment slot `463522946`, and upgrade authority matched the pinned observations.
+- The same run rebuilt upstream commit `3d69122790e97cd6aff24e8ba95940793773f58c`; `solana-verify` executable hash matched `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`. `SOURCE_EQUIVALENCE=PASS`.
+
+### Raw PoolState / AmmConfig / ObservationState
+
+- PoolState: owner is the canonical CPMM program, length 637; raw discriminator `f7ede3f5d7c3de46` matches SHA-256(`account:PoolState`). All ten stored public keys decode to the expected config, creator, vaults, LP mint, mints, token programs, and observation address. `auth_bump=253`, `status=0`, LP decimals 9, token decimals 6/8, creator-fee mode 2, creator fee enabled.
+- AmmConfig: owner is the canonical CPMM program, length 236; raw discriminator `daf42168cbcb2b6f` matches SHA-256(`account:AmmConfig`). `index=11`, `bump=254`; stored fee fields and protocol/fund owners decode within the pinned source layout.
+- ObservationState: owner is the canonical CPMM program, length 4075; raw discriminator `7aaec5358109a584` matches SHA-256(`account:ObservationState`). Initialized flag is true, pool id equals the identified PoolState, observation index is 5.
+- Both vaults are initialized and store the corresponding PoolState mint and authority. The ZOGE Token-2022 vault has a 178-byte account layout with AccountType=Token and TransferFeeAmount TLV (type 2, length 8); its withheld amount in this snapshot is zero. The ZEC SPL Token vault is 165 bytes.
+- ZOGE mint owner is the canonical Token-2022 program; mint length 507, decimals 6, initialized, with no mint or freeze authority. ZEC mint and LP mint are canonical SPL Token accounts; decimals are 8 and 9 respectively.
+
+### ZOGE Token-2022 TLV decode
+
+The raw ZOGE mint TLV has exactly three entries, with bounded lengths and no trailing malformed bytes:
+
+- Type 18, length 64: MetadataPointer. Authority option is None; metadata address equals the ZOGE mint.
+- Type 1, length 108: TransferFeeConfig. Older and newer schedules both select epoch 1108, 300 basis points, maximum fee 1,000,000,000,000,000; mint-level withheld amount is 46,052,351,537 base units. Config and withdraw authorities decode to the same public key.
+- Type 19, length 157: TokenMetadata. Embedded mint equals ZOGE mint; name and symbol are `ZOGE`; URI is `https://gateway.irys.xyz/ANNE8T1gdLayVKBKxwsQmQnf7oheJCosSZK6zt1NnuSf`; additional metadata vector is empty.
+
+The current `token-2022-extension-policy.js` recognizes TransferFeeConfig (type 1) but does not approve MetadataPointer (18) or TokenMetadata (19). Its correct result for this mint remains unsupported / fail-closed. This evidence does not authorize adding either extension to the supported set or binding this mint to a swap guard.
+
+### Reconciliation issue — LP supply
+
+The raw PoolState `lp_supply` decodes to `367629749270`; the LP mint base `supply` decodes to `367629749170`. PoolState is 100 base units higher than the mint supply in this same `getMultipleAccounts` response/context slot. Because the pinned source describes `lp_supply` as circulating supply, this difference is unresolved and is a hard reconciliation gap. Do not normalize, round, or ignore it. LP-supply reconciliation remains BLOCKED pending independent explanation and repeat evidence.
+
+**Evidence boundary:** this is a current confirmed snapshot at slot `484288032`, not historical transaction-time state for the supplied swap. It establishes raw account layouts and decoded values at that slot only. The separate latest workflow run for commit `e4d7340a736f64a5d005533db484703b0f6060a2` is tracked independently and must complete before its own source-equivalence result is marked PASS.
