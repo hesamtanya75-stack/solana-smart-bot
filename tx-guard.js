@@ -552,11 +552,11 @@ function guardJupiterTransactionWithRouteEvidence(input) {
  * It validates the unsigned Jupiter instruction amount against the opaque
  * evidence bundle, but deliberately does not authorize signing/submission.
  */
-function inspectJupiterWithTokenVaultEvidence(input) {
+function inspectJupiterWithWalletTokenEvidence(input) {
   try {
     if (!input || typeof input !== "object" ||
-        !stage16.isVerifiedTokenVaultTransactionEvidence(input.evidence)) {
-      throw new Error("opaque verified V29 CPI/ALT/route/ATA/vault evidence is required");
+        !stage16.isVerifiedWalletTokenTransactionEvidence(input.evidence)) {
+      throw new Error("opaque verified V29 CPI/ALT/route/ATA evidence is required");
     }
     const evidence = input.evidence;
     const inspection = inspectJupiterV6Transaction({
@@ -581,7 +581,7 @@ function inspectJupiterWithTokenVaultEvidence(input) {
       cpiEvidenceBound: evidence.cpiEvidenceVerified,
       altEvidenceBound: evidence.altEvidenceVerified,
       walletAtaAmountBound: evidence.walletTokenEvidenceBound,
-      destinationVaultBound: evidence.destinationVaultEvidenceBound,
+      destinationVaultBound: false,
       ammPoolIdentityVerified: evidence.ammPoolIdentityVerified,
       executionApproval: "BLOCKED",
       signingAllowed: false,
@@ -601,7 +601,7 @@ module.exports = {
   createTxGuardConfig,
   guardJupiterTransaction,
   inspectJupiterV6Transaction,
-  inspectJupiterWithTokenVaultEvidence,
+  inspectJupiterWithWalletTokenEvidence,
   guardJupiterTransactionWithEvidence,
   guardJupiterTransactionWithRouteEvidence
 };
