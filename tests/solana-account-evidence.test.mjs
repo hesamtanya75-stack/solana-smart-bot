@@ -96,9 +96,11 @@ test("rejects route token evidence with insufficient source balance, wrong mint,
   assert.equal(result.ok, false);
   assert.match(result.reason, /share the same RPC context slot/);
 
+  const wrongAtaEvidence = await rpcEvidence(MINT, sourceAta, "100");
+  wrongAtaEvidence.derivedAta = "WrongSourceAta1111111111111111111111111111";
   result = evidence.bindJupiterRouteWalletTokenEvidence({
     ...base,
-    sourceEvidence: await rpcEvidence(MINT, "WrongSourceAta1111111111111111111111111111", "100")
+    sourceEvidence: wrongAtaEvidence
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /source token account is not verified/);
