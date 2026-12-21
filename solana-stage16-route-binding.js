@@ -6,6 +6,9 @@ const accountEvidence = require("./solana-account-evidence.js");
 const verifiedRouteAccountBindings = new WeakSet();
 const verifiedRouteBindings = new WeakSet();
 const verifiedTransactionGuardEvidence = new WeakSet();
+const verifiedRouteTokenBindings = new WeakSet();
+const verifiedDestinationVaultBindings = new WeakSet();
+const verifiedTokenVaultTransactionEvidence = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
 const RAYDIUM_CLMM_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
@@ -343,7 +346,7 @@ function evaluateRouteTokenAccountBinding({
     if (!result.ok || result.walletTokenEvidenceBound !== true) {
       throw new Error(result.reason || "wallet source/destination token account evidence rejected");
     }
-    return Object.freeze({
+    const binding = Object.freeze({
       ok: true,
       reason: result.reason,
       walletTokenEvidenceBound: true,
@@ -353,6 +356,8 @@ function evaluateRouteTokenAccountBinding({
       walletTokenEvidence: result,
       executionApproval: "BLOCKED"
     });
+    verifiedRouteTokenBindings.add(binding);
+    return binding;
   } catch (error) {
     return { ok: false, reason: error?.message || "Stage 16 wallet token account binding rejected", executionApproval: "BLOCKED" };
   }
@@ -384,7 +389,7 @@ function evaluateRouteDestinationVaultBinding({
     if (!result.ok || result.destinationVaultEvidenceBound !== true) {
       throw new Error(result.reason || "destination vault evidence rejected");
     }
-    return Object.freeze({
+    const binding = Object.freeze({
       ok: true,
       reason: result.reason,
       destinationVaultEvidenceBound: true,
@@ -392,6 +397,8 @@ function evaluateRouteDestinationVaultBinding({
       sharedRpcContextSlot: result.sharedRpcContextSlot,
       executionApproval: "BLOCKED"
     });
+    verifiedDestinationVaultBindings.add(binding);
+    return binding;
   } catch (error) {
     return { ok: false, reason: error?.message || "Stage 16 destination vault binding rejected", executionApproval: "BLOCKED" };
   }
@@ -440,8 +447,89 @@ function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAc
   }
 }
 
+/*
+ * Stronger V29 evidence composition. This binds confirmed Stage 11 CPI/ALT,
+ * Stage 16 route/account identity, wallet source/destination ATA balances,
+ * and destination vault evidence. AMM pool identity remains an independent
+ * unresolved requirement unless every route hop carries verified identity.
+ * This is evidence only and never grants execution approval.
+ */
+function createTokenVaultTransactionEvidence({
+  stage11Evidence, routeBinding, routeAccountBinding,
+  routeTokenBinding, destinationVaultBinding
+} = {}) {
+  try {
+    if (!stage11.isVerifiedStage11Evidence(stage11Evidence)) {
+      throw new Error("genuine opaque Stage 11 CPI/ALT evidence is required");
+    }
+    if (!routeBinding || !verifiedRouteBindings.has(routeBinding)) {
+      throw new Error("genuine opaque Stage 16 route binding is required");
+    }
+    if (!routeAccountBinding || !verifiedRouteAccountBindings.has(routeAccountBinding)) {
+      throw new Error("genuine opaque Stage 16 route account binding is required");
+    }
+    if (!routeTokenBinding || !verifiedRouteTokenBindings.has(routeTokenBinding) ||
+        routeTokenBinding.walletTokenEvidenceBound !== true) {
+      throw new Error("genuine opaque wallet source/destination ATA and amount binding is required");
+    }
+    if (!destinationVaultBinding || !verifiedDestinationVaultBindings.has(destinationVaultBinding) ||
+        destinationVaultBinding.destinationVaultEvidenceBound !== true) {
+      throw new Error("genuine opaque destination vault binding is required");
+    }
+    const signature = stage11Evidence.signature;
+    const transactionSlot = stage11Evidence.transactionSlot;
+    if (routeBinding.signature !== signature || routeBinding.transactionSlot !== transactionSlot ||
+        routeAccountBinding.signature !== signature || routeAccountBinding.transactionSlot !== transactionSlot) {
+      throw new Error("Stage 11, route, and route-account evidence must share the exact transaction signature and slot");
+    }
+    if (stage11Evidence.source !== "solana-json-rpc" || stage11Evidence.commitment !== "confirmed" ||
+        !stage11Evidence.cpi || stage11Evidence.cpi.innerInstructionCount < 1 ||
+        !stage11Evidence.alt || stage11Evidence.alt.ok !== true ||
+        !Array.isArray(stage11Evidence.alt.tableBindings) || stage11Evidence.alt.tableBindings.length < 1) {
+      throw new Error("confirmed Stage 11 CPI and ALT evidence is incomplete");
+    }
+    if (!Number.isSafeInteger(routeTokenBinding.sharedRpcContextSlot) ||
+        routeTokenBinding.sharedRpcContextSlot <= 0 ||
+        routeTokenBinding.sharedRpcContextSlot !== destinationVaultBinding.sharedRpcContextSlot) {
+      throw new Error("wallet ATA and destination vault evidence must share one confirmed RPC context slot");
+    }
+    const decodedAmount = routeAccountBinding.decodedInstruction?.inAmount;
+    if (typeof decodedAmount !== "string" || decodedAmount !== routeTokenBinding.inputAmount ||
+        decodedAmount !== routeBinding.inAmount) {
+      throw new Error("wallet source balance evidence amount does not match both verified Jupiter route decoders");
+    }
+    const poolIdentityVerified = routeBinding.poolIdentityVerified === true &&
+      Array.isArray(routeBinding.boundHops) && routeBinding.boundHops.length > 0 &&
+      routeBinding.boundHops.every(hop => hop.poolIdentityVerified === true && hop.mintBindingVerified === true);
+    const evidence = Object.freeze({
+      ok: true,
+      reason: "Stage 11 CPI/ALT, Stage 16 route/accounts, wallet ATA amounts, and destination vault are bound; AMM identity is reported independently",
+      signature,
+      transactionSlot,
+      accountEvidenceSlot: routeTokenBinding.sharedRpcContextSlot,
+      cpiEvidenceVerified: true,
+      altEvidenceVerified: true,
+      routeBindingVerified: true,
+      routeAccountBindingVerified: true,
+      walletTokenEvidenceBound: true,
+      destinationVaultEvidenceBound: true,
+      inputAmount: decodedAmount,
+      ammPoolIdentityVerified: poolIdentityVerified,
+      executionApproval: "BLOCKED"
+    });
+    verifiedTokenVaultTransactionEvidence.add(evidence);
+    return evidence;
+  } catch (error) {
+    return { ok: false, reason: error?.message || "V29 token/vault transaction evidence composition rejected", executionApproval: "BLOCKED" };
+  }
+}
+
+function isVerifiedTokenVaultTransactionEvidence(value) {
+  return !!value && typeof value === "object" && verifiedTokenVaultTransactionEvidence.has(value);
+}
+
 function isVerifiedTransactionGuardEvidence(value) {
   return !!value && typeof value === "object" && verifiedTransactionGuardEvidence.has(value);
 }
 
-module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding, createTransactionGuardEvidence, isVerifiedTransactionGuardEvidence };
+module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding, createTransactionGuardEvidence, isVerifiedTransactionGuardEvidence, createTokenVaultTransactionEvidence, isVerifiedTokenVaultTransactionEvidence };
