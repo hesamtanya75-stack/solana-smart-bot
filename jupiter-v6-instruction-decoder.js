@@ -174,6 +174,9 @@ function validateJupiterV6RouteAccountBindings({ staticAccountKeys, loadedWritab
     if (!decoded.ok || decoded.instruction !== "route") {
       throw new Error(decoded.reason || "only the pinned Jupiter V6 route instruction is supported for account binding");
     }
+    if (decoded.platformFeeBps !== 0) {
+      throw new Error("nonzero Jupiter platform fee is unsupported by this account binding profile");
+    }
     const expectedRoles = [
       ["tokenProgramId", CLASSIC_TOKEN_PROGRAM_ID],
       ["walletPublicKey", expected.walletPublicKey],
@@ -227,9 +230,6 @@ function validateJupiterV6RouteAccountBindings({ staticAccountKeys, loadedWritab
       if (privilege.writable !== expectedWritableByRole[i]) {
         throw new Error("Jupiter route writable privilege mismatch for account role: " + expectedRoles[i][0]);
       }
-    }
-    if (decoded.platformFeeBps !== 0) {
-      throw new Error("nonzero Jupiter platform fee is unsupported by this account binding profile");
     }
     return {
       ok: true,
