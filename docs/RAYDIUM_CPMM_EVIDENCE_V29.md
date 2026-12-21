@@ -263,3 +263,15 @@ The current `token-2022-extension-policy.js` recognizes TransferFeeConfig (type 
 The raw PoolState `lp_supply` is `367629749270`; the LP mint base `supply` is `367629749170`. PoolState is exactly 100 base units higher in the same `getMultipleAccounts` response/context slot. This is explained by the pinned source's `initialize_pool` logic in `programs/cp-swap/src/instructions/initialize.rs`: it sets `lock_lp_amount = 100`, mints `liquidity - lock_lp_amount` to the payer, but initializes `PoolState::lp_supply` with the full `liquidity`. The observed delta is exactly the source-defined 100-unit reserve, not an unexplained mismatch. At 9 LP decimals, this is 0.0000001 LP. The source-level reconciliation is PASS; historical initialization transaction bytes were not re-fetched in this snapshot and remain outside this current-state evidence.
 
 **Evidence boundary:** this is a current confirmed snapshot at slot `484288032`, not historical transaction-time state for the supplied swap. It establishes raw account layouts and decoded values at that slot only. The follow-up workflow run for commit `e4d7340a736f64a5d005533db484703b0f6060a2` has now completed successfully as run `50860924747`: build, executable-hash comparison, and artifact upload all PASS. Its artifact is ID `17464104303` (ZIP SHA-256 `2d224f84c619c2d52b9018d27ca1453fa633b7304b6e12af74ae8256c2a94410`). Its second confirmed RPC snapshot is slot `484289355`; raw account response SHA-256 `dad7358a5ed115587a846370025081de5d970ce5198d7b1a651fed1ad7d804c7`, ProgramData response SHA-256 `ab45e451e4bc33c03a44182a831f2d213fdd7c141c6b6f6436e83eee7fbdfd0c`. PoolState, AmmConfig, ZOGE mint, both vaults, LP mint, and ObservationState retained the same lengths/owners and the same three ZOGE TLV entries; the 100-unit LP reserve remains exactly source-explained.
+
+
+## 7. Token-2022 metadata evidence decoder — read-only, still unsupported
+
+The V29 evidence module now structurally decodes the two ZOGE metadata extensions without authorizing them:
+
+- Type 18 `MetadataPointer`: requires exactly 64 bytes and exposes optional authority plus metadata address as raw hex.
+- Type 19 `TokenMetadata`: parses update authority, embedded mint, UTF-8 name/symbol/URI and bounded additional-metadata entries; rejects malformed lengths, invalid UTF-8, excessive entry counts, truncation, and trailing bytes.
+- Both types are deliberately still listed in `unsupportedExtensionTypes`; therefore `supported=false` for the observed ZOGE mint. No metadata extension was added to the allowlist.
+- New tests cover valid structural decoding, exact identity/string extraction, malformed pointer length, and malformed metadata length. This is evidence parsing only; it does not bind the mint to Jupiter, Transaction Guard, signing, or submission.
+
+The change is isolated to `token-2022-extension-policy.js`, its focused test file, and this V29 evidence document. Existing Fail-Closed behavior remains mandatory.
