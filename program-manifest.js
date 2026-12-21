@@ -14,7 +14,8 @@ const PROGRAM_IDS = Object.freeze({
   jupiterV6: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
   classicToken: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   associatedToken: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-  addressLookupTable: "AddressLookupTab1e1111111111111111111111111"
+  addressLookupTable: "AddressLookupTab1e1111111111111111111111111",
+  raydiumClmm: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK"
 });
 
 const entries = [
@@ -81,7 +82,7 @@ const entries = [
   },
   {
     name: "Raydium CLMM",
-    programId: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+    programId: PROGRAM_IDS.raydiumClmm,
     evidenceScope: "pinned-source-pool-state-pda-mint-and-classic-vault-account-evidence",
     implementation: "raydium-clmm-evidence.js",
     schemaSource: {
