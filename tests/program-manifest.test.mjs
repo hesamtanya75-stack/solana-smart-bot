@@ -21,6 +21,7 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.deepEqual(entry.accountBindingInstructions, ["route"]);
   assert.equal(entry.messagePrivilegeDerivation, "compiled-header-and-v0-alt-ordering");
   assert.equal(entry.walletAtaEvidenceBinding, "legacy-route-source-and-user-destination-only");
+  assert.equal(entry.legacyRouteEventAuthority, "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
   assert.equal(entry.writablePrivilegesVerified, false);
 });
 
