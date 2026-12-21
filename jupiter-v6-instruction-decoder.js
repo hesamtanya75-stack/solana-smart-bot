@@ -13,6 +13,7 @@
  * This module performs no RPC, signing, submission, or state mutation.
  */
 const JUPITER_V6_PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+const JUPITER_V6_LEGACY_ROUTE_EVENT_AUTHORITY = "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf";
 
 const ROUTES = new Map([
   ["e517cb977ae3ad2a", { name: "route", accounts: 9, layout: "route" }],
@@ -181,7 +182,7 @@ function validateJupiterV6RouteAccountBindings({ staticAccountKeys, loadedWritab
       ["destinationTokenAccount", expected.destinationTokenAccount],
       ["destinationMint", expected.destinationMint],
       ["platformFeeAccount", expected.platformFeeAccount],
-      ["eventAuthority", expected.eventAuthority],
+      ["eventAuthority", JUPITER_V6_LEGACY_ROUTE_EVENT_AUTHORITY],
       ["jupiterProgramId", JUPITER_V6_PROGRAM_ID]
     ];
     if (accountIndexes.length !== expectedRoles.length) {
@@ -329,6 +330,7 @@ function decodeJupiterV6Instruction({ programId, compiledProgramId, data, accoun
 
 module.exports = {
   JUPITER_V6_PROGRAM_ID,
+  JUPITER_V6_LEGACY_ROUTE_EVENT_AUTHORITY,
   decodeJupiterV6Instruction,
   decodeJupiterV6CompiledInstruction,
   deriveCompiledMessagePrivileges,
