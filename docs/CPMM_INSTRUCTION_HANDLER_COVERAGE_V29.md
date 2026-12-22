@@ -118,3 +118,21 @@ Reviewed directly at upstream commit `3d69122790e97cd6aff24e8ba95940793773f58c`,
 - Existing direct `swap_base_output` evidence remains narrow and unchanged. This source review does not authorize `initialize_v2`, fee collection, admin operations, Token-2022 support-mint changes, or lamports collection.
 
 No runtime code, tests, worker, Cloudflare resource, secret, namespace, Durable Object, live state, signing, or submission was changed. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
+
+## Independent audit-scope cross-check — 2026-12-22
+
+The Raydium official audit index independently describes the Q3 2025 Sec3 CPMM assessment as a re-audit of the PR55 creator-fee change, with re-audits scoped to the relevant diff rather than a blanket re-review of every program handler. The index lists the primary CPMM MadShield audit in Q1 2024 and the Sec3 CPMM update in Q3 2025.
+
+The current Proof of Audits program record identifies:
+- Mad Shield reviewed commit `8f10f25`, with no handler file paths named in the report and 41 changed files between that reviewed version and the rebuilt live source `3d69122`.
+- Sec3 fix-review commit `f361e34`, associated with the PR55 creator-fee change; its report does not establish source-path coverage for all CPMM handlers.
+- The rebuilt live source hash matches the recorded on-chain executable hash, but this is source/deployment equivalence evidence, not proof that the auditors reviewed that deployed source.
+
+Accordingly, the audit-to-live status remains **0/14 matched**. In particular, the Sec3 PR55 assessment must not be generalized into coverage for unrelated CPMM instructions or the seven handlers outside the pinned 14-instruction IDL. No audit coverage, instruction allowlist, or execution authorization is inferred from this cross-check.
+
+References:
+- Raydium official audit index: https://docs.raydium.io/security/audits
+- Proof of Audits Raydium CPMM program record: https://proofofaudits.com/explorer/solana/programs/CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C
+- Proof of Audits Raydium CPMM protocol record: https://proofofaudits.com/explorer/solana/protocols/raydium-cpmm
+
+This is a documentation-only clarification. No runtime code, tests, worker, Cloudflare resource, secret, namespace, Durable Object, live state, signing, or submission was changed. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
