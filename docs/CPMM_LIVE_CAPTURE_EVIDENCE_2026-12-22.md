@@ -51,6 +51,12 @@ This result is a **forward/live capture** at slot `484609318`. It does **not** s
 
 This addendum does not close the historical PoolState/AmmConfig/vault/TLV evidence gate, the Audit-to-Live 0/14 traceability gate, or the Jupiter route_v2 minimum-output / Token-2022 fee-semantics gate. It does not establish execution approval or deployed-binary provenance.
 
+### Historical provider prerequisite (checked 2026-12-22)
+
+Helius documents `getHistoricalAccountInfo` as a Mainnet beta available on Business plans and above, with historical coverage beginning at slot `444959999`. The requested slot `484262363` is inside that documented slot range, but this does not imply that a Free-plan API key can call the method. The historical verifier currently requests PoolState and AmmConfig only; the historical evidence gate remains open until Vault0 and Vault1 are also fetched at the same exact `{ slot, transactionIndex }` position and validated for their canonical token-program owners, mint, authority, raw bytes, and hashes. No latest-state snapshot or later capture may substitute.
+
+The documented API references are Helius Historical Account State and Helius SDK historical account methods. If the available provider credential cannot call the beta method, the correct result is `BLOCKED`—not a fallback to `getAccountInfo`, `minContextSlot`, or a later snapshot.
+
 ## Safety
 
 Fail-Closed: **ON**.  
