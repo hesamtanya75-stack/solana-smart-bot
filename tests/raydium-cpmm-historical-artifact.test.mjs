@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { buildHistoricalArtifact } from "../scripts/verify-raydium-cpmm-historical-raw-account-evidence.mjs";
+import artifactBuilder from "../raydium-cpmm-historical-artifact.js";
 
+const { buildHistoricalArtifact } = artifactBuilder;
 const SLOT = 484262363;
 const lengths = { poolStateRaw: 637, ammConfigRaw: 236, vault0Raw: 178, vault1Raw: 165 };
 
