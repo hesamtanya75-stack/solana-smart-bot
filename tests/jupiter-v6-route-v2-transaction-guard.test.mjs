@@ -48,11 +48,11 @@ function routeV2Data({ discriminator = routeV2Decoder.ROUTE_V2_DISCRIMINATOR, in
   ]);
 }
 function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHORITY,
-  programAccountIndex = 5, readonlyUnsigned = 5, data = routeV2Data(), optionalDestination = key(27),
+  programAccountIndex = 5, sourceMintIndex = 6, data = routeV2Data(), optionalDestination = key(27),
   extraAccount = key(28), tokenProgram = TOKEN_2022 } = {}) {
   const keys = [payer, key(20), key(21), optionalDestination, extraAccount,
     PROGRAM, key(22), key(23), tokenProgram, eventAuthority];
-  const accountIndexes = [0, 1, 2, 6, 7, 8, 8, 3, 9, programAccountIndex, 4];
+  const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 3, 9, programAccountIndex, 4];
   const instruction = [
     5, ...shortVec(accountIndexes.length), ...accountIndexes,
     ...shortVec(data.length), ...data
@@ -127,7 +127,7 @@ test("route_v2 rejects a mismatched event authority", () => {
 test("route_v2 rejects writable escalation on readonly base accounts", () => {
   const wallet = key(1);
   const result = txGuard.inspectJupiterV6Transaction({
-    transactionBase64: buildRouteV2Transaction({ payer: wallet, readonlyUnsigned: 4 }),
+    transactionBase64: buildRouteV2Transaction({ payer: wallet, sourceMintIndex: 3 }),
     config: guardConfig(wallet)
   });
   assert.equal(result.ok, false);
