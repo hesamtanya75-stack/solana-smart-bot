@@ -2,7 +2,7 @@
 Date: 2026-12-22
 Repository: hesamtanya75-stack/solana-smart-bot
 Audited branch: v29-completion-isolated
-Audited HEAD: b2362622a8710535d56f918860105bf8716b696c
+Audited HEAD: d920699b6ada38da7d6b00424824b8160edad91a
 
 ## Decision
 
@@ -12,17 +12,17 @@ This is an evidence-based review of the isolated V29 branch. It does not authori
 
 ## Branch and commit verification
 
-- The remote branch `v29-completion-isolated` points exactly to `b2362622a8710535d56f918860105bf8716b696c`.
-- The requested commit is the branch HEAD; its parent is `0c5cb84d34b86548213c739ea06c6ef3f57f84e2`.
-- The commit changes only `tests/jupiter-v6-route-v2-transaction-guard.test.mjs` (22 additions, 1 deletion), adding a regression test for fee-aware Token-2022 net output and caller minimum enforcement.
-- The branch is separate from the repository default branch `main`. No main-branch update was made.
+- The remote branch `v29-completion-isolated` points exactly to `d920699b6ada38da7d6b00424824b8160edad91a`.
+- The latest commit's parent is `fabc52128beda53d43156018415800c92a4b9236`.
+- The latest commit changes only `tests/jupiter-v6-route-v2-transaction-guard.test.mjs`: it clarifies that the minimum net-output threshold is caller-supplied, not an authenticated Jupiter `minOutAmount`.
+- The branch remains separate from `main`; no main-branch update was made.
 
 ## CI evidence for the audited HEAD
 
-- Node tests workflow run `51037855373`: SUCCESS on this exact branch and commit. All job steps completed, including `npm test`, isolated snapshot ZIP creation, SHA-256 generation, and artifact upload. The branch status supplied for this review records **275/275 PASS**.
-- Isolated V29 Transaction Guard workflow run `51037855222`: SUCCESS on this exact branch and commit. All job steps completed. The branch status supplied for this review records **227/227 PASS**.
-- Both check runs have GitHub Actions conclusion `success`; neither is a deployment check.
-- The separate Deno deployment status is `failure` with reason `Organization suspended - resolve billing to deploy`. No deployment was performed or attempted by this review.
+- Node tests workflow run `51040802744`: SUCCESS on this exact HEAD; **275/275 PASS, 0 FAIL**. Snapshot ZIP and SHA-256 artifact upload also completed.
+- Isolated V29 Transaction Guard workflow run `51040802728`: SUCCESS on this exact HEAD; **227/227 PASS, 0 FAIL**.
+- Both workflow runs are GitHub Actions test/evidence jobs, not deployment checks. The Node artifact SHA-256 is `b9a4f6ff07d6185f19dd3a5775bdd4f6ad0e81f04026b5ab727d597ad9766196`.
+- The earlier Deno deployment status was reported as failed because the organization was suspended for billing. No deployment was performed by this review.
 
 ## Token-2022 fee-aware net output — updated evidence
 
@@ -30,13 +30,13 @@ This is an evidence-based review of the isolated V29 branch. It does not authori
 - The Transaction Guard now calls the fee-aware net-output calculation using the conservative slippage-adjusted gross-output candidate and checks the resulting net amount against caller-supplied `minNetOutAmount`.
 - The new regression test verifies gross minus fee equals net, a threshold equal to net passes, a threshold one unit higher fails, missing threshold fails, and gross amount cannot be substituted as the minimum net amount.
 - This is **inspection-only**. The caller-supplied threshold is not independently authenticated to the deployed Jupiter route_v2 processor; the route_v2 minimum-output formula and deployed Token-2022 fee semantics remain unverified. `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, and signing/submission remain blocked.
-- MetadataPointer / TokenMetadata and unknown or unsupported Token-2022 extensions remain fail-closed. No claim is made that metadata extension support is complete.
+- The read-only TLV parser recognizes `MetadataPointer` plus `TokenMetadata` only when both are present and both metadata addresses bind back to the same mint. A missing, external, or mismatched pair remains unsupported/fail-closed. The parser also recognizes only an empty `ImmutableOwner`; unknown and unimplemented extensions remain unsupported. This is narrow parsing/evidence support, not full Token-2022 instruction/CPI or execution support.
 
 ## CPMM identity derivation evidence received
 
-- User-provided result reports independent PDA derivation MATCH for CPMM program `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`: AmmConfig index 11 (bump 254), PoolState (254), vault authority (253), ZOGE token0 vault (255), ZEC token1 vault (253), and LP mint (253).
-- Status recorded as **reported derivation PASS**. Full addresses, seed bytes, and derivation transcript were abbreviated/not attached in the message; the audit therefore records the result but does not claim an independent recomputation from this evidence alone.
-- Historical account bytes/balances and audit-to-live 0/14 reconciliation remain unproven.
+- The CPMM evidence record documents independently recomputed PDA matches for AmmConfig index 11 (bump 254), PoolState (254), vault authority (253), ZOGE token0 vault (255), ZEC token1 vault (253), LP mint (253), and observation account (255), including seed rules and matching decoded current account fields.
+- The isolated direct-transaction evidence workflow also validates the confirmed `swap_base_output` instruction, its 13-account role layout, and same-instruction token CPI transfers against a separately verified current PoolState/AmmConfig/vault snapshot. This establishes direct transaction identity evidence for that CPMM swap, not a Jupiter V6 route or transaction-time raw PoolState/AmmConfig bytes.
+- Historical transaction-time account bytes/state and audit-to-live 0/14 reconciliation remain unproven.
 
 ## Remaining V29 blockers
 
