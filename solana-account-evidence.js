@@ -354,7 +354,7 @@ function verifyToken2022AtaEvidence(input) {
     if (validateCOption(mintBytes, 0, "Token-2022 mint authority") !== 0) throw new Error("Token-2022 mint authority must be disabled");
     if (validateCOption(mintBytes, 46, "Token-2022 freeze authority") !== 0) throw new Error("Token-2022 freeze authority must be disabled");
     if (mintBytes[45] !== 1) throw new Error("Token-2022 mint is not initialized");
-    const decodedMint = token2022Policy.decodeToken2022Account({ owner: mintAccountInfo.owner, data: mintBytes, kind: "mint" });
+    const decodedMint = token2022Policy.decodeToken2022Account({ owner: mintAccountInfo.owner, data: mintBytes, kind: "mint", mintAddressHex: Buffer.from(decodeBase58(mint)).toString("hex") });
     if (decodedMint.ok !== true || decodedMint.supported !== true) throw new Error(decodedMint.reason || "Token-2022 mint extensions are unsupported");
     const decodedAccount = token2022Policy.decodeToken2022Account({ owner: tokenAccountInfo.owner, data: token, kind: "account" });
     if (decodedAccount.ok !== true || decodedAccount.supported !== true) throw new Error(decodedAccount.reason || "Token-2022 account extensions are unsupported");
