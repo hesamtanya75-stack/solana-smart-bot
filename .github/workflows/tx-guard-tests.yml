@@ -71,6 +71,7 @@ on:
       - ".github/workflows/tx-guard-tests.yml"
 
 # Read-only ATA, ALT, and CPI evidence validation is covered in the isolated guard suite.
+# V29 final-audit rerun: execute the isolated guard suite on the current branch head.
 permissions:
   contents: read
 
