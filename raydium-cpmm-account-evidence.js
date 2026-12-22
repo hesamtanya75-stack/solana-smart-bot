@@ -34,6 +34,19 @@ function decodeAccount(info, label, expectedOwner, expectedLength, discriminator
   return data;
 }
 
+function isCanonicalPubkey(value) {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44 || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) return false;
+  let n = 0n;
+  for (const char of value) n = n * 58n + BigInt(B58.indexOf(char));
+  let hex = n.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = n === 0n ? Buffer.alloc(0) : Buffer.from(hex, "hex");
+  let zeros = 0;
+  while (zeros < value.length && value[zeros] === "1") zeros++;
+  const decoded = Buffer.concat([Buffer.alloc(zeros), body]);
+  return decoded.length === 32 && base58Encode(decoded) === value;
+}
+
 function readPubkey(data, offset) { return base58Encode(data.subarray(offset, offset + 32)); }
 function readU64(data, offset) { return data.readBigUInt64LE(offset).toString(); }
 
@@ -43,6 +56,7 @@ function verifyRaydiumCpmmRawAccountEvidence(input) {
     const { programId = RAYDIUM_CPMM_PROGRAM_ID, poolAddress, ammConfigAddress, poolAccountInfo, ammConfigAccountInfo, expected } = input;
     if (programId !== RAYDIUM_CPMM_PROGRAM_ID) throw new Error("unexpected CPMM program ID");
     if (!poolAddress || !ammConfigAddress || !expected || typeof expected !== "object") throw new Error("pool, AmmConfig, and expected identity fields are required");
+    if (!isCanonicalPubkey(poolAddress) || !isCanonicalPubkey(ammConfigAddress)) throw new Error("pool or AmmConfig address is not a canonical 32-byte public key");
 
     const pool = decodeAccount(poolAccountInfo, "PoolState", programId, POOL_STATE_LEN, POOL_STATE_DISCRIMINATOR);
     const config = decodeAccount(ammConfigAccountInfo, "AmmConfig", programId, AMM_CONFIG_LEN, AMM_CONFIG_DISCRIMINATOR);
@@ -104,7 +118,8 @@ function verifyRaydiumCpmmRawAccountEvidence(input) {
       observation: poolFields.observation
     };
     for (const [key, actual] of Object.entries(fieldMap)) {
-      if (typeof expected[key] !== "string" || expected[key] !== actual) throw new Error("CPMM " + key + " does not match independently expected identity");
+      if (!isCanonicalPubkey(expected[key])) throw new Error("CPMM expected " + key + " is not a canonical 32-byte public key");
+      if (expected[key] !== actual) throw new Error("CPMM " + key + " does not match independently expected identity");
     }
 
     return Object.freeze({
