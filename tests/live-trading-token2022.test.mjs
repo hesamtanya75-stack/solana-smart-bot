@@ -55,11 +55,11 @@ function buildRouteV2Transaction({ payer = key(1), programAccountIndex = 5, sour
   includeRemainingAccount = true } = {}) {
   const keys = [payer, key(20), destinationAta, optionalDestination, extraAccount,
     PROGRAM, key(22), destinationMint, tokenProgram, EVENT_AUTHORITY];
-  const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 3, 9, programAccountIndex];
+  const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 5, 9, programAccountIndex];
   if (includeRemainingAccount) accountIndexes.push(4);
   const instruction = [5, ...shortVec(accountIndexes.length), ...accountIndexes,
     ...shortVec(data.length), ...data];
-  const message = [1, 0, 5, ...shortVec(keys.length),
+  const message = [1, 0, 6, ...shortVec(keys.length),
     ...keys.flatMap(decode58), ...new Array(32).fill(7),
     ...shortVec(1), ...instruction];
   return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
