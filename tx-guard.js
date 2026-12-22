@@ -390,9 +390,10 @@ function inspectSystemInstruction(instruction, keys, privileges, config) {
 
 /*
  * Inspection-only allowlist for safe top-level setup around one direct route_v2:
- * Compute Budget, wallet-owned idempotent ATA creation, and an exact native-SOL
- * wrap into the route's WSOL source account followed immediately by SyncNative.
- * Closing token accounts and all other wrapper instructions remain rejected.
+ * Compute Budget, wallet-owned ATA creation, and an exact native-SOL wrap into
+ * the route's WSOL source followed immediately by SyncNative. A temporary WSOL
+ * source may use non-idempotent ATA Create and be closed to the wallet after
+ * the swap; idempotent/pre-existing accounts and output accounts cannot close.
  */
 function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
   const swapPosition = parsed.instructions.indexOf(swapInstruction);
@@ -416,6 +417,9 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
   let unitPrice = null;
   let wrapped = false;
   let pendingSync = null;
+  let swapSeen = false;
+  let createdTemporaryWsolSource = false;
+  let closedTemporaryWsolSource = false;
 
   const readUint = bytes => bytes.reduceRight((n, byte) => (n << 8n) | BigInt(byte), 0n);
   const requirePrivilege = (accountIndex, { signer, writable }, label) => {
@@ -430,6 +434,8 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
   parsed.instructions.forEach((instruction, position) => {
     if (instruction === swapInstruction) {
       if (pendingSync) throw new Error("wrapped SOL transfer must be followed by SyncNative");
+      if (swapSeen) throw new Error("only one Jupiter route instruction is supported");
+      swapSeen = true;
       return;
     }
     const programId = parsed.accountKeys[instruction.programIdIndex];
@@ -460,14 +466,21 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
         throw new Error("unsupported or duplicate Compute Budget instruction");
       }
     } else if (programId === ASSOCIATED_TOKEN_PROGRAM_ID && beforeSwap) {
-      if (instruction.accountIndexes.length !== 6 || data.length !== 1 || data[0] !== 1) {
-        throw new Error("only canonical idempotent Associated Token Account creation is supported");
+      if (instruction.accountIndexes.length !== 6 || data.length !== 1) {
+        throw new Error("unsupported Associated Token Account instruction layout");
       }
       const [funder, account, owner, mint, system, tokenProgram] = accounts;
+      const nonIdempotentTemporaryWsol = data[0] === 0 &&
+        account === inputs[0] && mint === WRAPPED_SOL_MINT &&
+        inputs[1] === WRAPPED_SOL_MINT && tokenProgram === CLASSIC_TOKEN_PROGRAM_ID;
+      if (data[0] !== 1 && !nonIdempotentTemporaryWsol) {
+        throw new Error("only idempotent ATA creation or non-idempotent temporary WSOL source creation is supported");
+      }
       const bound = [inputs, outputs].some(([a, m, p]) =>
         account === a && mint === m && tokenProgram === p);
       if (funder !== wallet || owner !== wallet || system !== config.systemProgramId ||
-          !bound || createdAccounts.has(account)) {
+          !bound || createdAccounts.has(account) ||
+          (nonIdempotentTemporaryWsol && createdTemporaryWsolSource)) {
         throw new Error("associated token account creation is not bound to the wallet and swap accounts");
       }
       const [funderIndex, accountIndex, ownerIndex, mintIndex, systemIndex, tokenIndex] = instruction.accountIndexes;
@@ -480,7 +493,12 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
       requirePrivilege(systemIndex, { signer: false, writable: false }, "ATA System Program");
       requirePrivilege(tokenIndex, { signer: false, writable: false }, "ATA token program");
       createdAccounts.add(account);
-      summary.push("createAssociatedTokenAccountIdempotent");
+      if (nonIdempotentTemporaryWsol) {
+        createdTemporaryWsolSource = true;
+        summary.push("createTemporaryWsolSourceAta");
+      } else {
+        summary.push("createAssociatedTokenAccountIdempotent");
+      }
     } else if (programId === config.systemProgramId && beforeSwap) {
       if (wrapped || data.length !== 12 || readU32LE(data, 0) !== 2 ||
           instruction.accountIndexes.length !== 2 || accounts[0] !== wallet ||
@@ -493,15 +511,29 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
       wrapped = true;
       pendingSync = accounts[1];
       summary.push("wrapSol");
+    } else if (programId === CLASSIC_TOKEN_PROGRAM_ID && swapSeen &&
+        position === parsed.instructions.length - 1 &&
+        instruction.accountIndexes.length === 3 && data.length === 1 && data[0] === 9 &&
+        accounts[0] === inputs[0] && accounts[1] === wallet && accounts[2] === wallet &&
+        isWrappedSolSource(accounts[0]) && wrapped &&
+        createdTemporaryWsolSource && !closedTemporaryWsolSource) {
+      const [accountIndex, destinationIndex, authorityIndex] = instruction.accountIndexes;
+      requirePrivilege(accountIndex, { signer: false, writable: true }, "temporary WSOL close account");
+      // The wallet is already the fee payer, so its message-level privilege is
+      // signer+writable for both destination and authority account positions.
+      requirePrivilege(destinationIndex, { signer: true, writable: true }, "temporary WSOL close destination");
+      requirePrivilege(authorityIndex, { signer: true, writable: true }, "temporary WSOL close authority");
+      closedTemporaryWsolSource = true;
+      summary.push("closeTemporaryWsolSource");
     } else {
-      // In particular, CloseAccount is deliberately not supported: an
-      // idempotent ATA create does not prove that the account was new here,
-      // nor that closing it cannot return pre-existing user funds.
       throw new Error("unsupported additional top-level instructions");
     }
   });
 
   if (pendingSync) throw new Error("wrapped SOL transfer must be followed by SyncNative");
+  if (createdTemporaryWsolSource && (!wrapped || !swapSeen || !closedTemporaryWsolSource)) {
+    throw new Error("temporary WSOL source must be wrapped, swapped, and closed back to the wallet");
+  }
   if (unitPrice !== null && unitLimit === null) {
     throw new Error("compute unit price requires an explicit compute unit limit");
   }
