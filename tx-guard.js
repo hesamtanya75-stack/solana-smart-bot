@@ -4,6 +4,7 @@ const amountPolicy = require("./swap-amount-policy.js");
 const programManifest = require("./program-manifest.js");
 const stage16 = require("./solana-stage16-route-binding.js");
 const jupiterDecoder = require("./jupiter-v6-instruction-decoder.js");
+const jupiterRouteV2Decoder = require("./jupiter-v6-route-v2-decoder.js");
 
 /*
  * tx-guard.js
@@ -374,6 +375,55 @@ function inspectSystemInstruction(instruction, keys, privileges, config) {
   return null;
 }
 
+function decodeJupiterInstructionForInspection(parsed, instruction) {
+  const programId = parsed.accountKeys[instruction.programIdIndex];
+  const data = instruction.data;
+  const discriminator = data instanceof Uint8Array && data.length >= 8
+    ? Array.from(data.subarray(0, 8), byte => byte.toString(16).padStart(2, "0")).join("")
+    : null;
+  if (discriminator === jupiterRouteV2Decoder.ROUTE_V2_DISCRIMINATOR) {
+    const decoded = jupiterRouteV2Decoder.decodeJupiterV6RouteV2Instruction({
+      programId,
+      compiledProgramId: programId,
+      data,
+      accountCount: instruction.accountIndexes.length
+    });
+    if (!decoded.ok) return decoded;
+    const accountEvidence = jupiterRouteV2Decoder.validateJupiterV6RouteV2AccountBindings({
+      programId,
+      feePayer: parsed.feePayer,
+      accountKeys: parsed.accountKeys,
+      accountIndexes: instruction.accountIndexes,
+      accountPrivileges: parsed.accountPrivileges
+    });
+    if (!accountEvidence.ok) return accountEvidence;
+    return {
+      ...decoded,
+      programIdIndex: instruction.programIdIndex,
+      accountIndexes: [...instruction.accountIndexes],
+      resolvedInstructionAccounts: instruction.accountIndexes.map(index => parsed.accountKeys[index]),
+      routeV2BaseAccountBindingsVerified: accountEvidence.baseAccountBindingsVerified,
+      remainingAccountSignerPrivilegesRejected: accountEvidence.remainingAccountSignerPrivilegesRejected,
+      remainingAccountsBound: accountEvidence.remainingAccountsBound,
+      resolvedBaseAccounts: accountEvidence.resolvedBaseAccounts,
+      remainingAccounts: accountEvidence.remainingAccounts,
+      sourceTokenProgram: accountEvidence.sourceTokenProgram,
+      destinationTokenProgram: accountEvidence.destinationTokenProgram,
+      sourceMint: accountEvidence.sourceMint,
+      destinationMint: accountEvidence.destinationMint,
+      sourceTokenAccount: accountEvidence.sourceTokenAccount,
+      userDestinationTokenAccount: accountEvidence.userDestinationTokenAccount,
+      optionalDestinationTokenAccount: accountEvidence.optionalDestinationTokenAccount
+    };
+  }
+  return jupiterDecoder.decodeJupiterV6CompiledInstruction({
+    accountKeys: parsed.accountKeys,
+    programIdIndex: instruction.programIdIndex,
+    accountIndexes: instruction.accountIndexes,
+    data: instruction.data
+  });
+}
+
 function createTxGuardConfig(input) {
   return cloneAndFreezeConfig(input);
 }
@@ -406,12 +456,7 @@ function inspectJupiterV6Transaction(input) {
       throw new Error("unsupported additional top-level instructions prevent Jupiter-only inspection");
     }
     const ix = jupiterInstructions[0];
-    const decoded = jupiterDecoder.decodeJupiterV6CompiledInstruction({
-      accountKeys: parsed.accountKeys,
-      programIdIndex: ix.programIdIndex,
-      accountIndexes: ix.accountIndexes,
-      data: ix.data
-    });
+    const decoded = decodeJupiterInstructionForInspection(parsed, ix);
     if (!decoded.ok) throw new Error("Jupiter V6 instruction decode rejected: " + decoded.reason);
     return {
       ok: true,
@@ -422,6 +467,19 @@ function inspectJupiterV6Transaction(input) {
       discriminator: decoded.discriminator,
       routePlan: decoded.routePlan,
       resolvedInstructionAccounts: decoded.resolvedInstructionAccounts,
+      routeV2BaseAccountBindingsVerified: decoded.routeV2BaseAccountBindingsVerified === true,
+      remainingAccountSignerPrivilegesRejected: decoded.remainingAccountSignerPrivilegesRejected === true,
+      remainingAccountsBound: decoded.remainingAccountsBound === true,
+      resolvedBaseAccounts: decoded.resolvedBaseAccounts ?? null,
+      remainingAccounts: decoded.remainingAccounts ?? null,
+      sourceTokenProgram: decoded.sourceTokenProgram ?? null,
+      destinationTokenProgram: decoded.destinationTokenProgram ?? null,
+      sourceMint: decoded.sourceMint ?? null,
+      destinationMint: decoded.destinationMint ?? null,
+      sourceTokenAccount: decoded.sourceTokenAccount ?? null,
+      userDestinationTokenAccount: decoded.userDestinationTokenAccount ?? null,
+      optionalDestinationTokenAccount: decoded.optionalDestinationTokenAccount ?? null,
+      positiveSlippageBps: decoded.positiveSlippageBps ?? null,
       inAmount: decoded.inAmount ?? null,
       quotedOutAmount: decoded.quotedOutAmount ?? null,
       slippageBps: decoded.slippageBps ?? null,
@@ -471,12 +529,7 @@ function guardJupiterTransaction(input) {
         throw new Error("Jupiter inspection requires exactly one top-level instruction and no additional instructions");
       }
       const instruction = jupiterInstructions[0];
-      const decoded = jupiterDecoder.decodeJupiterV6CompiledInstruction({
-        accountKeys: parsed.accountKeys,
-        programIdIndex: instruction.programIdIndex,
-        accountIndexes: instruction.accountIndexes,
-        data: instruction.data
-      });
+      const decoded = decodeJupiterInstructionForInspection(parsed, instruction);
       if (!decoded.ok) {
         throw new Error("Jupiter V6 instruction decode rejected: " + decoded.reason);
       }
@@ -488,6 +541,19 @@ function guardJupiterTransaction(input) {
         discriminator: decoded.discriminator,
         routePlan: decoded.routePlan,
         resolvedInstructionAccounts: decoded.resolvedInstructionAccounts,
+        routeV2BaseAccountBindingsVerified: decoded.routeV2BaseAccountBindingsVerified === true,
+        remainingAccountSignerPrivilegesRejected: decoded.remainingAccountSignerPrivilegesRejected === true,
+        remainingAccountsBound: decoded.remainingAccountsBound === true,
+        resolvedBaseAccounts: decoded.resolvedBaseAccounts ?? null,
+        remainingAccounts: decoded.remainingAccounts ?? null,
+        sourceTokenProgram: decoded.sourceTokenProgram ?? null,
+        destinationTokenProgram: decoded.destinationTokenProgram ?? null,
+        sourceMint: decoded.sourceMint ?? null,
+        destinationMint: decoded.destinationMint ?? null,
+        sourceTokenAccount: decoded.sourceTokenAccount ?? null,
+        userDestinationTokenAccount: decoded.userDestinationTokenAccount ?? null,
+        optionalDestinationTokenAccount: decoded.optionalDestinationTokenAccount ?? null,
+        positiveSlippageBps: decoded.positiveSlippageBps ?? null,
         inAmount: decoded.inAmount ?? null,
         quotedOutAmount: decoded.quotedOutAmount ?? null,
         slippageBps: decoded.slippageBps ?? null,
