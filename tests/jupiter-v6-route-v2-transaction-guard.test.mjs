@@ -54,7 +54,7 @@ function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHOR
     PROGRAM, key(22), key(23), tokenProgram, eventAuthority];
   const accountIndexes = [0, 1, 2, 6, 7, 8, 8, 3, 9, programAccountIndex, 4];
   const instruction = [
-    1, ...shortVec(accountIndexes.length), ...accountIndexes,
+    5, ...shortVec(accountIndexes.length), ...accountIndexes,
     ...shortVec(data.length), ...data
   ];
   const message = [
