@@ -460,6 +460,10 @@ function verifyToken2022AtaEvidence(input) {
     if (decodedMint.ok !== true || decodedMint.supported !== true) throw new Error(decodedMint.reason || "Token-2022 mint extensions are unsupported");
     const decodedAccount = token2022Policy.decodeToken2022Account({ owner: tokenAccountInfo.owner, data: token, kind: "account" });
     if (decodedAccount.ok !== true || decodedAccount.supported !== true) throw new Error(decodedAccount.reason || "Token-2022 account extensions are unsupported");
+    // A transfer-fee mint requires TransferFeeAmount on every token account, and only then.
+    if ((decodedMint.transferFeeConfig !== null) !== (decodedAccount.transferFeeAmount !== null)) {
+      throw new Error("Token-2022 TransferFeeConfig mint and TransferFeeAmount account extensions are inconsistent");
+    }
     return {
       ok: true, reason: "raw Token-2022 RPC ATA, wallet, mint, owner, amount, and supported TLV evidence validated",
       derivedAta: tokenAccountAddress, wallet, mint, amount: amount.toString(), tokenProgramId: TOKEN_2022_PROGRAM_ID,
