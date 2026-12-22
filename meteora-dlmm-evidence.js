@@ -489,6 +489,57 @@ async function verifyMeteoraMintAndReserveAccounts({
   }
 }
 
+
+async function verifyMeteoraDlmmRouteHopEvidence({ routeBinding, hopIndex, accountInfo, rpcRequest } = {}) {
+  try {
+    const route = require("./solana-stage16-route-binding.js");
+    if (!route.isVerifiedRouteBinding(routeBinding)) {
+      throw Error("opaque verified Stage 16 route binding required");
+    }
+    if (!Number.isInteger(hopIndex) || hopIndex < 0 ||
+        !Array.isArray(routeBinding.boundHops) || hopIndex >= routeBinding.boundHops.length) {
+      throw Error("Meteora route hop index invalid");
+    }
+    const hop = routeBinding.boundHops[hopIndex];
+    if (String(hop.protocolVariant).toLowerCase().replace(/[^a-z0-9]/g, "") !== "meteoradlmm" ||
+        hop.poolCpiProgramId !== METEORA_DLMM_PROGRAM_ID ||
+        hop.poolCpiAssociationVerified !== true || hop.poolCpiInvocationCount !== 1 ||
+        typeof hop.poolAddress !== "string") {
+      throw Error("route hop is not uniquely bound to the Meteora DLMM program and pool");
+    }
+    const proof = await verifyMeteoraMintAndReserveAccounts({
+      accountAddress: hop.poolAddress,
+      accountInfo,
+      rpcRequest,
+      minimumContextSlot: routeBinding.transactionSlot
+    });
+    if (!proof.ok) return proof;
+    const pairMatches =
+      (hop.inputMint === proof.tokenXMint && hop.outputMint === proof.tokenYMint) ||
+      (hop.inputMint === proof.tokenYMint && hop.outputMint === proof.tokenXMint);
+    if (!pairMatches) throw Error("Meteora decoded pool mint pair does not match the bound route hop");
+    return Object.freeze({
+      ...proof,
+      routeHopBound: true,
+      routeMintPairConsistent: true,
+      routeSignature: routeBinding.signature,
+      routeTransactionSlot: routeBinding.transactionSlot,
+      routeHopIndex: hopIndex,
+      transactionTimeStateVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return Object.freeze({
+      ok: false,
+      reason: error?.message || "Meteora DLMM route-hop evidence rejected",
+      routeHopBound: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  }
+}
+
 module.exports = Object.freeze({
   METEORA_DLMM_PROGRAM_ID,
   SOURCE_REPOSITORY,
@@ -501,5 +552,6 @@ module.exports = Object.freeze({
   verifyMeteoraReservePdas,
   verifyMeteoraPoolPda,
   verifyMeteoraPoolAndReservePdas,
-  verifyMeteoraMintAndReserveAccounts
+  verifyMeteoraMintAndReserveAccounts,
+  verifyMeteoraDlmmRouteHopEvidence
 });
