@@ -520,8 +520,8 @@ function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAc
 /*
  * V29 wallet-token evidence composition. This binds confirmed Stage 11
  * CPI/ALT, Stage 16 route/account identity, and wallet source/destination
- * classic SPL ATA balances. Destination vault authority provenance and AMM
- * pool identity remain separate blocked requirements.
+ * classic SPL ATA balances. Raydium CPMM identity is separately bound by an
+ * opaque PDA/vault proof; destination vault authority remains a blocked requirement.
  */
 function createWalletTokenTransactionEvidence({
   stage11Evidence, routeBinding, routeAccountBinding, routeTokenBinding, cpmmPoolIdentityBinding
@@ -574,7 +574,7 @@ function createWalletTokenTransactionEvidence({
       routeBinding.boundHops.every(hop => hop.poolIdentityVerified === true && hop.mintBindingVerified === true);
     const evidence = Object.freeze({
       ok: true,
-      reason: "Stage 11 CPI/ALT, Stage 16 route/accounts, wallet ATA identities, and input amount are bound; vault and AMM identity remain separate",
+      reason: "Stage 11 CPI/ALT, Stage 16 route/accounts, wallet ATA identities, input amount, and any Raydium CPMM pool proof are bound; destination vault authority remains separate",
       signature,
       transactionSlot,
       accountEvidenceSlot: routeTokenBinding.sharedRpcContextSlot,
