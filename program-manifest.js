@@ -80,8 +80,12 @@ const entries = [
     supportedExtensions: Object.freeze(["TransferFeeConfig", "TransferFeeAmount", "ImmutableOwner", "self-referential MetadataPointer+TokenMetadata"]),
     unsupportedExtensions: Object.freeze(["external-or-unpaired-metadata", "unknown-or-unimplemented"]),
     transactionGuardSourceEvidenceBinding: "opaque-pre-sign-balance-check-only",
+    transactionGuardNetOutputEvidenceBinding: "route-v2-token-2022-fee-aware-inspection-only",
+    minimumNetOutputThresholdSource: "caller-supplied-not-authenticated-to-deployed-route-v2-semantics",
+    minimumOutputVerified: false,
+    token2022FeeSemanticsVerified: false,
     executionApproved: false,
-    blocker: "Read-only raw RPC ATA/mint ownership, wallet, amount, and supported TransferFeeConfig/TransferFeeAmount TLV evidence are validated and opaque source evidence is bound to the pre-sign transaction guard balance check. Fee-aware output threshold semantics, full Token-2022 instruction/CPI binding, external or unpaired metadata, all other extensions, and execution authorization remain unsupported and fail-closed."
+    blocker: "Read-only raw RPC ATA/mint ownership, wallet, amount, and supported TransferFeeConfig/TransferFeeAmount TLV evidence are validated; opaque source evidence is bound to the pre-sign balance check. For Jupiter route_v2, opaque Token-2022 output ATA/mint/epoch evidence is bound in Transaction Guard to a conservative slippage-adjusted gross-output candidate, then the epoch-selected transfer fee is calculated and checked against caller-supplied minNetOutAmount. This remains inspection-only: the route_v2 minimum-output formula and deployed processor fee semantics are not independently verified, so minimumOutputVerified and token2022FeeSemanticsVerified remain false. Full Token-2022 instruction/CPI binding, external or unpaired metadata, unknown extensions, and execution authorization remain unsupported and fail-closed."
   },
   {
     name: "Associated Token Account Program",
