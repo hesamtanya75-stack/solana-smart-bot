@@ -98,6 +98,51 @@ function validatePostSwapOutputAmount(input = {}) {
 
 // This gate accepts only an identity-tracked output ATA/mint RPC snapshot whose
 // epoch was fetched at confirmed commitment and proven not to cross a boundary.
+function bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence } = {}) {
+  try {
+    if (!inspection || inspection.ok !== true ||
+        inspection.instruction !== "route_v2" ||
+        inspection.routeV2BaseAccountBindingsVerified !== true) {
+      throw new Error("successfully inspected Jupiter route_v2 with verified base account roles is required");
+    }
+    if (inspection.destinationTokenProgram !== TOKEN_2022_PROGRAM_ID) {
+      throw new Error("route_v2 destination token program is not canonical Token-2022");
+    }
+    if (!accountEvidencePolicy.isVerifiedToken2022EpochEvidence(outputEvidence)) {
+      throw new Error("opaque confirmed Token-2022 ATA/mint evidence with epoch provenance is required");
+    }
+    if (inspection.feePayer !== outputEvidence.wallet ||
+        inspection.destinationMint !== outputEvidence.mint ||
+        inspection.userDestinationTokenAccount !== outputEvidence.derivedAta) {
+      throw new Error("Token-2022 output RPC evidence does not match route_v2 wallet, destination mint, and user destination ATA");
+    }
+    if (!outputEvidence.transferFeeConfig || outputEvidence.transferFeeAmount === null) {
+      throw new Error("Token-2022 TransferFeeConfig and destination TransferFeeAmount evidence are both required");
+    }
+    return Object.freeze({
+      ok: true,
+      reason: "confirmed Token-2022 output ATA, mint, wallet, transfer-fee extension, and epoch evidence are bound to Jupiter route_v2",
+      outputAtaMintEpochEvidenceBound: true,
+      outputWallet: outputEvidence.wallet,
+      outputMint: outputEvidence.mint,
+      outputAta: outputEvidence.derivedAta,
+      outputBalanceBefore: outputEvidence.amount,
+      outputTransferFeeAmountBefore: outputEvidence.transferFeeAmount,
+      outputEvidenceSlot: outputEvidence.slot,
+      epochEvidenceSlot: outputEvidence.epochEvidence.absoluteSlot,
+      appliedEpochCandidate: outputEvidence.epochEvidence.epoch,
+      transferFeeConfigPresent: true,
+      minimumOutputVerified: false,
+      token2022FeeSemanticsVerified: false,
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    });
+  } catch (error) {
+    return fail(error?.message || "Jupiter route_v2 Token-2022 output evidence binding rejected");
+  }
+}
+
 function validateToken2022NetOutputFromEvidence({ grossAmount, outputEvidence, minOutAmount } = {}) {
   try {
     if (!accountEvidencePolicy.isVerifiedToken2022EpochEvidence(outputEvidence)) {
@@ -152,5 +197,6 @@ module.exports = {
   validatePreSignInputAmount,
   validatePostSwapOutputAmount,
   validateToken2022NetOutputAmount,
-  validateToken2022NetOutputFromEvidence
+  validateToken2022NetOutputFromEvidence,
+  bindJupiterRouteV2Token2022OutputEvidence
 };
