@@ -156,3 +156,14 @@ Workflow: https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51
 Artifact: https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51126453299/artifacts/17577225163
 
 No runtime authorization was added. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
+
+## Fail-closed authorization regression — 2026-12-22
+
+- The isolated CPMM unsupported-instruction test now checks each instruction in the unsupported matrix retains `executionApproval === BLOCKED` and that neither `signingAllowed` nor `submissionAllowed` can ever be `true`.
+- The assertions deliberately use `notEqual(value, true)` rather than requiring a serialized `false`: the evaluator's contract omits signing/submission authorization fields for unsupported evidence. An absent authorization field is not permission; only explicit `true` would be a violation.
+- Test change commit: `8e8ee18dd5165c9f9b32720849b487976a8cdc9a`.
+- Verified workflows on that exact commit: Node tests run `51129367194` SUCCESS; isolated Transaction Guard run `51129367216` SUCCESS; CPMM transaction evidence run `51129368079` SUCCESS.
+- CPMM source-equivalence run `51129367373` is queued behind earlier run `51129247005`, which remains in progress at the pinned-source build-tool installation step. No new source-equivalence result is claimed by this note.
+- This regression only verifies rejection/authorization boundaries. It does not implement the unsupported CPMM instruction handlers or grant execution approval.
+
+Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED. No merge, deployment, main-branch change, or modification to worker.js, Cloudflare KV, Secrets, Namespace, Durable Objects, or Live State.
