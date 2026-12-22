@@ -12,8 +12,9 @@ This report records a read-only audit of the isolated branch. It does not author
 
 ## CI evidence at audited HEAD
 
-- Node Tests workflow run 50991857611: SUCCESS; 224 tests passed, 0 failed.
-- Isolated V29 Transaction Guard workflow run 50991857642: SUCCESS; 268 tests passed, 0 failed.
+- Node Tests workflow run 50992498611 on audited branch head b48712974b8ee36b814e327a69d64f9d2a8de53d: SUCCESS; 268 tests passed, 0 failed.
+- Isolated V29 Transaction Guard workflow run 50992498568 on the same branch head: SUCCESS; 224 tests passed, 0 failed.
+- Earlier runs on the requested code commit 3e6f5ba508da4ae95a270c3393f1633438325b2f also succeeded; their counts are not substituted for the latest run counts.
 - The Node workflow checked out exactly commit 3e6f5ba508da4ae95a270c3393f1633438325b2f on branch v29-completion-isolated and completed isolated snapshot ZIP/checksum packaging and upload.
 - Combined commit status also reports the Deno deployment context as FAILURE. No deployment was performed.
 
