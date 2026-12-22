@@ -279,3 +279,38 @@ test("route_v2 Token-2022 output binding rejects missing destination TransferFee
   assert.equal(classicProgram.ok, false);
   assert.match(classicProgram.reason, /not canonical Token-2022/);
 });
+
+test("Jupiter route_v2 derives a conservative minimum-output candidate with ceil division", () => {
+  const exact = policy.deriveJupiterRouteV2MinimumOutputCandidate({
+    quotedOutAmount: "10000", slippageBps: 50
+  });
+  assert.equal(exact.ok, true, exact.reason);
+  assert.equal(exact.minimumOutputCandidate, "9950");
+  assert.equal(exact.minimumOutputVerified, false);
+  assert.equal(exact.executionApproval, "BLOCKED");
+
+  const roundedUp = policy.deriveJupiterRouteV2MinimumOutputCandidate({
+    quotedOutAmount: "10001", slippageBps: 1
+  });
+  assert.equal(roundedUp.ok, true, roundedUp.reason);
+  assert.equal(roundedUp.minimumOutputCandidate, "10000");
+
+  const zeroSlip = policy.deriveJupiterRouteV2MinimumOutputCandidate({
+    quotedOutAmount: "18446744073709551615", slippageBps: 0
+  });
+  assert.equal(zeroSlip.ok, true, zeroSlip.reason);
+  assert.equal(zeroSlip.minimumOutputCandidate, "18446744073709551615");
+});
+
+test("Jupiter route_v2 minimum-output candidate rejects malformed quote, slippage, and overflow", () => {
+  for (const input of [
+    { quotedOutAmount: "0", slippageBps: 0 },
+    { quotedOutAmount: "01", slippageBps: 1 },
+    { quotedOutAmount: "100", slippageBps: 10000 },
+    { quotedOutAmount: "100", slippageBps: -1 },
+    { quotedOutAmount: "100", slippageBps: 1.5 },
+    { quotedOutAmount: "18446744073709551615", slippageBps: 1 }
+  ]) {
+    assert.equal(policy.deriveJupiterRouteV2MinimumOutputCandidate(input).ok, false);
+  }
+});
