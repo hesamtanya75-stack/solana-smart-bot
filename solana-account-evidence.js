@@ -613,6 +613,11 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
       sourceBalanceCoversInput: true,
       sharedRpcContextSlot: sourceEvidence.slot,
       inputAmount,
+      wsolAccountStateVerified: expectedInputMint === WRAPPED_SOL_MINT &&
+        verifiedWrappedSolAtaEvidence.has(sourceEvidence),
+      wsolLamports: expectedInputMint === WRAPPED_SOL_MINT ? sourceEvidence.lamports : null,
+      wsolRentExemptReserveLamports: expectedInputMint === WRAPPED_SOL_MINT
+        ? sourceEvidence.rentExemptReserveLamports : null,
       executionApproved: false
     };
     verifiedWalletRouteTokenEvidence.add(boundEvidence);
