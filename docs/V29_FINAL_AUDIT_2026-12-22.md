@@ -295,3 +295,19 @@ A read-only GitHub Actions source-equivalence job was inspected at the raw job-l
 **Scope limitation:** this closes the deployed-source/ProgramData provenance check for the pinned Raydium CPMM deployment represented by that workflow evidence only. It does not close provenance for the other manifest programs, and it does not resolve the separate historical account-state requirement at slot `484262363`. The overall multi-program provenance gate therefore remains partially blocked, not globally PASS.
 
 No runtime code, live state, signing, submission, or deployment was changed by this evidence review. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
+
+
+## Historical account provider availability cross-check — 2026-12-22
+
+A second first-party provider check was performed for the exact historical account-state requirement at slot `484262363`:
+
+- Alchemy's Solana Account Archive extends `getAccountInfo` with a historical `slot` parameter and update cursors. Its current documentation explicitly states that these historical parameters are available on pay-as-you-go and enterprise plans only; Free-tier accounts cannot use them.
+- The user's previously stated Alchemy plan is Free. Therefore this API is not an available no-cost path under the known plan.
+- Helius Historical Accounts remains a separate historical-state API and was previously identified as Business-plan-and-above. Standard Solana `getAccountInfo` on either provider returns current state and cannot be treated as transaction-time account bytes.
+- No free provider path has yet been established that can return authentic raw PoolState, AmmConfig, and both vault account bytes at the requested historical transaction position. Do not substitute current snapshots, explorer-rendered token balances, or mocked fixtures for those bytes.
+
+References:
+- https://www.alchemy.com/docs/solana/account-archive
+- https://www.alchemy.com/docs/chains/solana/solana-api-endpoints/get-account-info
+
+**Disposition:** Historical CPMM account evidence remains BLOCKED. No provider plan was changed, no paid service was activated, and no API key or secret was requested or modified. The existing read-only historical adapter and mocked tests remain code-level preparation only, not a live historical-data PASS.
