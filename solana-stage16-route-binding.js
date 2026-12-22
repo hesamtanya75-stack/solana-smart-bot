@@ -461,7 +461,7 @@ function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPd
     const topLevelIndex = programIndexes[0];
     const ix = message.instructions[topLevelIndex];
     if (!Array.isArray(ix.accounts) || ix.accounts.length !== 13) {
-      throw new Error("Raydium CPMM remaining accounts are BLOCKED until Token-2022 TransferHook ExtraAccountMetaList evidence is independently decoded and bound to the same CPI trace");
+      throw new Error("Raydium CPMM swap must match the pinned source/IDL 13-account layout exactly; extra accounts are unsupported and fail-closed");
     }
     const roles = ix.accounts.map(index => {
       if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
