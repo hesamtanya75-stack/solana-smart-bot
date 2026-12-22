@@ -47,7 +47,7 @@ const sync = (account = SOURCE) => [TOKEN, [account], [17]];
 const close = (account = SOURCE, to = WALLET) => [TOKEN, [account, to, WALLET], [9]];
 const full = () => [limit(), price(), createAta(), transfer(), sync(), createAta(DEST, MINT), swap];
 // Same route shape, but WSOL is the output mint: cleanup must still be rejected.
-const swapWithWsolOutput = [JUP, [WALLET, SOURCE, DEST, WSOL, WSOL, TOKEN, TOKEN, JUP, EVENT, JUP], [...routeData]];
+const swapWithWsolOutput = [JUP, [WALLET, SOURCE, DEST, MINT, WSOL, TOKEN, TOKEN, JUP, EVENT, JUP], [...routeData]];
 
 function run(instructions, extraConfig = {}) {
   const writable = [SOURCE, DEST, OTHER];
