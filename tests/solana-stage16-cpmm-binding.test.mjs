@@ -223,3 +223,47 @@ test("Stage 16 direct CPMM binding rejects unverified remaining accounts and sta
   assert.match(binding.reason, /13-account layout exactly; extra accounts are unsupported/);
   assert.equal(binding.executionApproval, "BLOCKED");
 });
+
+
+const UNSUPPORTED_CPMM_INSTRUCTIONS = Object.freeze([
+  "create_amm_config",
+  "update_amm_config",
+  "update_pool_status",
+  "collect_protocol_fee",
+  "collect_fund_fee",
+  "collect_creator_fee",
+  "collect_creator_fee_permissionless",
+  "create_permission_pda",
+  "close_permission_pda",
+  "create_creator_fee_share",
+  "close_creator_fee_share",
+  "initialize",
+  "initialize_v2",
+  "initialize_with_permission",
+  "deposit",
+  "withdraw",
+  "swap_base_input",
+  "create_support_mint_associated",
+  "close_support_mint_associated",
+  "collect_excess_lamports"
+]);
+
+test("Stage 16 rejects every unsupported CPMM instruction in the 21-handler inventory", async t => {
+  for (const instructionName of UNSUPPORTED_CPMM_INSTRUCTIONS) {
+    await t.test(instructionName, async () => {
+      const input = transactionFixture();
+      const data = Buffer.alloc(8);
+      createHash("sha256").update("global:" + instructionName).digest().subarray(0, 8).copy(data);
+      input.transaction.transaction.message.instructions[0].data = b58e(data);
+      const s11 = await stage11Evidence(input);
+      assert.equal(s11.ok, true, s11.reason);
+      const result = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
+        stage11Evidence: s11,
+        cpmmPdaVaultEvidence: input.p.evidence
+      });
+      assert.equal(result.ok, false, instructionName + " must remain unsupported");
+      assert.match(result.reason, /not the supported swap_base_output layout/);
+      assert.equal(result.executionApproval, "BLOCKED");
+    });
+  }
+});
