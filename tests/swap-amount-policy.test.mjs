@@ -265,7 +265,10 @@ test("route_v2 Token-2022 output evidence rejects wrong instruction, ATA, mint, 
 });
 
 test("route_v2 Token-2022 output binding rejects missing destination TransferFeeAmount extension and classic token program", async () => {
-  const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true, includeTransferFeeAmount: false });
+  const missingExtension = await token2022EvidenceFixture({ requireEpochEvidence: true, includeTransferFeeAmount: false });
+  assert.equal(missingExtension.ok, false);
+  assert.match(missingExtension.reason, /inconsistent/);
+  const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true });
   assert.equal(outputEvidence.ok, true, outputEvidence.reason);
   const inspection = {
     ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true, remainingAccountsBound: true,
@@ -273,9 +276,6 @@ test("route_v2 Token-2022 output binding rejects missing destination TransferFee
     userDestinationTokenAccount: outputEvidence.derivedAta,
     destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID
   };
-  const missingExtension = policy.bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence });
-  assert.equal(missingExtension.ok, false);
-  assert.match(missingExtension.reason, /TransferFeeAmount/);
   const classicProgram = policy.bindJupiterRouteV2Token2022OutputEvidence({
     inspection: { ...inspection, destinationTokenProgram: TOKEN_PROGRAM_ID }, outputEvidence
   });
