@@ -335,3 +335,21 @@ Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submissio
 - Scope: this PASS applies only to the pinned Raydium CPMM deployment and the evidence captured by this workflow. The RPC account snapshot is current confirmed state, not transaction-time historical state at slot `484262363`. Historical CPMM account evidence, Audit-to-Live 0/14, Jupiter route_v2 minimum-output semantics, Token-2022 deployed fee semantics, and approval for all other programs remain BLOCKED.
 
 Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED. No PR merge, production deployment, main-branch write, or live-state modification.
+
+## Historical Account API compatibility check — 2026-12-22
+
+The current Helius primary documentation was checked against the adapter request/response contract:
+
+- `getTransactionsForAddress` returns the zero-based `transactionIndex` within the block and supports slot/signature/status filters. The adapter resolves the exact successful transaction before requesting account state.
+- `getHistoricalAccountInfo(address, { slot, transactionIndex }, { encoding: "base64", commitment: "finalized" })` is the documented request shape. Helius explicitly defines the unchanged transaction index as the state immediately after that transaction; index minus one is the state immediately before it.
+- `lastUpdatedAt` identifies the last write at or before the requested position. The adapter's same-slot index comparison and its handling of a newer `context.slot` follow the documented semantics; `context.slot` is the latest indexed slot, not the requested historical slot.
+- Helius documents Mainnet Historical Account API availability on **Business plan or higher**, with historical coverage beginning at slot `444959999`. The target slot `484262363` is within that documented coverage range, but the account must still be queried live.
+- The user-reported available Helius tier is Free; therefore the required Business-only Historical Account API is not available through that account. No request result, raw historical bytes, or historical PASS is claimed. Current-state RPC snapshots and explorer token-balance deltas are not substitutes for transaction-position PoolState/AmmConfig/Vault bytes.
+
+Primary provider references:
+- https://www.helius.dev/docs/rpc/historical-accounts
+- https://www.helius.dev/docs/rpc/gettransactionsforaddress
+
+The existing mocked tests validate the adapter's request shape, transaction index, before/after ordering, provider context semantics, raw layouts, owner/identity checks, TLV, hashes, and fail-closed artifact provenance. They do not grant access to the paid provider endpoint or prove live historical data.
+
+Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED. No PR merge, production deployment, main-branch write, or live-state modification.
