@@ -69,7 +69,7 @@ test("Token-2022 fee schedule switches at the configured epoch boundary", () => 
   assert.equal(at.appliedEpoch, "10");
 });
 
-test("Token-2022 fee calculation rejects u64 overflow and invalid basis points", () => {
+test("Token-2022 fee calculation rejects u64 overflow", () => {
   const config = verifiedConfig();
   assert.equal(tokenPolicy.calculateTransferFee({
     amount: (U64_MAX + 1n).toString(), epoch: "10", config
