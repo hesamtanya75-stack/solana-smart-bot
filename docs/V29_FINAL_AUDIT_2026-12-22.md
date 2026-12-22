@@ -216,3 +216,12 @@ This documentation-only checkpoint records the current isolated branch state aft
 - PR merge and production deploy: **NOT PERFORMED**.
 - `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, and Live State: **NOT TOUCHED**.
 - No Deno changes or deployment; no new V29 stage.
+
+## Historical CPMM cursor regression expansion — 2026-12-22
+
+- Test-only commit: `e6c410d0d5d2d38b1ccd4c277a2497b786a509ff`.
+- Added an explicit regression test that independently injects a `lastUpdatedAt` cursor after the target transaction for each of PoolState, AmmConfig, Token-2022 Vault0, and SPL Token Vault1. Each case must reject the historical evidence and preserve Execution Approval BLOCKED, signing OFF, and submission OFF.
+- Node CI run `51114326945` on the test commit: **SUCCESS; 351 tests, 351 pass, 0 fail**.
+- Isolated test artifact ID: `17569379061`; ZIP SHA-256: `ce610e5367bfa57f5064ad79ef17e86dcd014bdb03cab3be6be06ce95149a78e`. The artifact is a test snapshot, not a production artifact or execution authorization.
+- This commit changes only `tests/raydium-cpmm-historical-account-evidence.test.mjs`; this audit addendum is documentation-only. No runtime behavior, provider access, secrets, worker, Cloudflare resources, Deno, or live state changed.
+- The test expansion does not create a live Helius historical response. Historical CPMM evidence remains BLOCKED; Audit-to-Live remains 0/14; Jupiter route_v2 minimum-output and Token-2022 fee semantics remain unverified. All execution safety gates remain unchanged.
