@@ -3,6 +3,7 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const cpmm = require("../raydium-cpmm-pda-evidence.js");
 const stage11 = require("../solana-stage11-binding.js");
 const stage16 = require("../solana-stage16-route-binding.js");
@@ -97,6 +98,29 @@ async function main() {
   }
   const transactionIndex = matchingIndexes[0];
   const targetTransaction = blockTransactions[transactionIndex];
+
+  // Preserve the exact JSON-RPC getTransaction result as a separate raw audit artifact.
+  // This is a read-only request to the public Mainnet RPC; it does not sign or submit.
+  const rawTransactionResponse = await rpcRequest("getTransaction", [
+    SIGNATURE,
+    {
+      commitment: "finalized",
+      encoding: "json",
+      maxSupportedTransactionVersion: 1
+    }
+  ]);
+  const rawTransaction = rawTransactionResponse?.result;
+  if (!rawTransaction || rawTransaction.slot !== directBinding.transactionSlot ||
+      rawTransaction.transaction?.signatures?.[0] !== SIGNATURE ||
+      rawTransaction.meta?.err !== null) {
+    throw new Error("raw getTransaction response does not match the finalized successful target transaction");
+  }
+  if (JSON.stringify(rawTransaction.transaction) !== JSON.stringify(targetTransaction.transaction)) {
+    throw new Error("raw getTransaction transaction payload differs from the finalized getBlock transaction payload");
+  }
+  const rawTxJson = JSON.stringify(rawTransactionResponse, null, 2) + "\\n";
+  fs.writeFileSync("tx.json", rawTxJson);
+  const rawTxSha256 = createHash("sha256").update(rawTxJson).digest("hex");
   const keyString = key => typeof key === "string" ? key : key?.pubkey;
   const resolvedAccountKeys = transaction => {
     const staticKeys = (transaction?.transaction?.message?.accountKeys || []).map(keyString);
@@ -152,7 +176,12 @@ async function main() {
 
   const summary = {
     result: "PASS",
-    scope: "read-only confirmed historical transaction instruction/CPI identity plus a later current-state PoolState/AmmConfig/vault snapshot; historical transaction-time pool bytes are not established",
+    scope: "read-only confirmed transaction evidence with separately preserved raw getTransaction JSON; later current-state PoolState/AmmConfig/vault snapshot only; historical transaction-time pool bytes are not established",
+    rawTransactionFile: "tx.json",
+    rawTransactionSha256: rawTxSha256,
+    rawTransactionEncoding: "json",
+    rawTransactionSlot: rawTransaction.slot,
+    rawTransactionSignature: rawTransaction.transaction.signatures[0],
     signature: SIGNATURE,
     transactionSlot: directBinding.transactionSlot,
     transactionIndex,
