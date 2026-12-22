@@ -228,6 +228,7 @@ test("Transaction Guard binds route_v2 Token-2022 output ATA and mint to opaque 
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.outputEvidence.outputAtaMintEpochEvidenceBound, true);
   assert.equal(result.outputEvidence.outputBalanceBefore, "42");
+  assert.equal(result.outputEvidence.minimumOutputCandidate, "896");
   assert.equal(result.minimumOutputVerified, false);
   assert.equal(result.token2022FeeSemanticsVerified, false);
   assert.equal(result.executionApproval, "BLOCKED");
