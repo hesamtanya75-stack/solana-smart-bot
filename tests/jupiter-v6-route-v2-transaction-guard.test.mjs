@@ -273,7 +273,7 @@ test("Transaction Guard enforces the minimum net output after the Token-2022 fee
   assert.equal(run(netOutput.netAmount).ok, true);
   const tooHigh = run((BigInt(netOutput.netAmount) + 1n).toString());
   assert.equal(tooHigh.ok, false);
-  assert.match(tooHigh.reason, /below Jupiter minOutAmount/);
+  assert.match(tooHigh.reason, /below the supplied minimum net-output threshold/);
   assert.equal(run(undefined).ok, false);
   assert.equal(run(netOutput.grossAmount).signingAllowed, false);
 });

@@ -221,7 +221,7 @@ function validateToken2022NetOutputAmount({ grossAmount, epoch, transferFeeConfi
     if (fee.ok !== true) throw new Error(fee.reason || "Token-2022 transfer fee calculation rejected");
     const net = BigInt(fee.netAmount);
     if (net < minimum) {
-      throw new Error("Token-2022 net output after transfer fee is below Jupiter minOutAmount");
+      throw new Error("Token-2022 net output after transfer fee is below the supplied minimum net-output threshold");
     }
     return Object.freeze({
       ok: true,
