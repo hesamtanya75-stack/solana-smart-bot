@@ -518,13 +518,23 @@ function inspectJupiterV6RouteV2WithToken2022OutputEvidence(input) {
       outputEvidence: input.outputEvidence
     });
     if (!outputEvidence.ok) throw new Error(outputEvidence.reason);
+    // Caller-supplied minimum NET output, evaluated against the conservative
+    // slippage-adjusted candidate. This is inspection-only and does not prove
+    // deployed route_v2 fee semantics or authorize execution.
+    const netOutput = amountPolicy.validateToken2022NetOutputFromEvidence({
+      grossAmount: outputEvidence.minimumOutputCandidate,
+      outputEvidence: input.outputEvidence,
+      minOutAmount: input.minNetOutAmount
+    });
+    if (!netOutput.ok) throw new Error(netOutput.reason);
     return Object.freeze({
       ok: true,
-      reason: "Jupiter route_v2 output ATA/mint/epoch evidence bound for inspection only; minimum output and execution remain blocked",
+      reason: "Jupiter route_v2 output evidence and caller minimum net output checked for inspection only; execution remains blocked",
       instructionDecoded: true,
       instruction: inspection.instruction,
       routeV2BaseAccountBindingsVerified: inspection.routeV2BaseAccountBindingsVerified,
       outputEvidence,
+      netOutput,
       minimumOutputVerified: false,
       token2022FeeSemanticsVerified: false,
       executionApproval: "BLOCKED",
