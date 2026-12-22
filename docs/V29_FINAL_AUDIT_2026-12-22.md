@@ -266,3 +266,14 @@ Fail-Closed **ON**; Mainnet trading/signing/submission **OFF**; Execution Approv
 ### Reconfirmed safety gate
 
 Fail-Closed **ON**; Mainnet trading **OFF**; signing **OFF**; submission **OFF**; Execution Approval **BLOCKED**. No PR merge, production deploy, or new V29 stage. All manifest entries remain `executionApproved=false`.
+
+## Documentation-only HEAD verification — 2026-12-22
+
+- Current isolated branch HEAD: `8cfa69d684a6f6722aeabf7a55f65c3174bd33b9`.
+- This HEAD is a documentation-only child of code/manifest audit HEAD `889eb9540bf31757ae7a1e1bc27d8da31efa452c`; it does not change runtime code.
+- Node tests workflow run `51116964142` on exact HEAD `8cfa69d684a6f6722aeabf7a55f65c3174bd33b9`: completed SUCCESS. The job's test step and isolated snapshot packaging/upload steps all completed successfully. No new numeric test count is asserted here because the raw test output was not extracted in this check.
+- Transaction Guard workflow run `51116189199` on parent code HEAD `889eb9540bf31757ae7a1e1bc27d8da31efa452c`: completed SUCCESS. Because current HEAD changes documentation only, this validates the unchanged code snapshot; no new raw count is asserted.
+- Read-only ATA workflow run `51111610333` completed SUCCESS on earlier commit `d2a1921d95ddcb17a22e95cfd68faaa4947b9c3e`. It is historical supporting evidence, not a run on current HEAD.
+- CPMM source-equivalence workflow run `51109951484` completed SUCCESS on earlier commit `653b209a3cabc3aeb7c8b533751eba9b32ea2de4`; direct transaction evidence workflow run `51108449452` completed SUCCESS on earlier commit `77abae69ed494599ed4c6715f2e80c1fe5f653cb`. These are supporting historical workflow results and are not represented as exact-current-HEAD runs.
+- These CI results do not resolve historical account bytes at slot `484262363`, Audit-to-Live `0/14`, deployed Jupiter route_v2 minimum-output semantics, Token-2022 deployed fee ordering, or complete program provenance.
+- Safety gates remain unchanged: Fail-Closed **ON**; Mainnet trading/signing/submission **OFF**; Execution Approval **BLOCKED**; no PR merge or production deploy. No `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, or Live State changes. No new V29 stage.
