@@ -18,7 +18,28 @@ function accountBytes(info,label){if(!info||typeof info!=="object"||Array.isArra
 function keyAt(b,o){return encode58(b.subarray(o,o+32));}
 function parseTokenAccount(info,expectedProgram,expectedMint,expectedAuthority,label){if(info?.owner!==expectedProgram)throw Error(label+" token program owner mismatch");const b=accountBytes(info,label);if(expectedProgram===TOKEN){if(b.length!==165)throw Error(label+" classic token account length mismatch");}else{if(b.length<166||b[165]!==2)throw Error(label+" Token-2022 account type/length mismatch");let off=166;const seen=new Set();while(off<b.length){if(b.length-off<4){if(b.subarray(off).some(x=>x!==0))throw Error(label+" truncated TLV header");break;}const t=b.readUInt16LE(off),len=b.readUInt16LE(off+2);if(t===0){if(b.subarray(off).some(x=>x!==0))throw Error(label+" nonzero bytes after TLV terminator");break;}if(seen.has(t)||off+4+len>b.length)throw Error(label+" malformed TLV");seen.add(t);if(t!==2||len!==8)throw Error(label+" unsupported Token-2022 vault extension");off+=4+len;}}
 if(keyAt(b,0)!==expectedMint)throw Error(label+" mint mismatch");if(keyAt(b,32)!==expectedAuthority)throw Error(label+" authority mismatch");if(b.readUInt32LE(72)!==0)throw Error(label+" delegate is unsupported");const nativeOption=b.readUInt32LE(109);if(nativeOption!==0&&nativeOption!==1)throw Error(label+" native option tag is invalid");if(nativeOption===0&&b.subarray(113,121).some(x=>x!==0))throw Error(label+" absent native option contains nonzero bytes");if(b[108]!==1)throw Error(label+" is not initialized and unfrozen");if(b.readUInt32LE(129)!==0)throw Error(label+" close authority is unsupported");return {mint:expectedMint,authority:expectedAuthority,amount:b.readBigUInt64LE(64).toString(),tokenProgramId:expectedProgram,accountLength:b.length};}
-function parseMint(info,program,expectedDecimals,label){if(info?.owner!==program)throw Error(label+" mint program owner mismatch");const b=accountBytes(info,label);if(b.length<82)throw Error(label+" mint data is truncated");if(b[45]!==1||b[44]!==expectedDecimals)throw Error(label+" mint initialized/decimals mismatch");return {owner:program,decimals:b[44],dataLength:b.length,extensions:b.length>82?"present-not-authorized-by-this-check":"none"};}
+function parseMint(info,program,expectedDecimals,label){
+if(info?.owner!==program)throw Error(label+" mint program owner mismatch");
+const b=accountBytes(info,label);
+if(b.length<82)throw Error(label+" mint data is truncated");
+if(b[45]!==1||b[44]!==expectedDecimals)throw Error(label+" mint initialized/decimals mismatch");
+const extensionTypes=[];
+if(program===TOKEN_2022&&b.length>82){
+if(b.length<166)throw Error(label+" Token-2022 mint extension header is truncated");
+if(b.subarray(82,165).some(x=>x!==0))throw Error(label+" Token-2022 mint padding is nonzero");
+if(b[165]!==1)throw Error(label+" Token-2022 mint AccountType mismatch");
+let off=166;const seen=new Set();const supported=new Set([1,10,18,19,25]);
+while(off<b.length){
+if(b.length-off<4){if(b.subarray(off).some(x=>x!==0))throw Error(label+" Token-2022 mint TLV header is truncated");break;}
+const type=b.readUInt16LE(off),len=b.readUInt16LE(off+2);
+if(type===0){if(len!==0||b.subarray(off).some(x=>x!==0))throw Error(label+" Token-2022 mint TLV terminator is malformed");break;}
+if(seen.has(type)||off+4+len>b.length)throw Error(label+" Token-2022 mint TLV is duplicate or truncated");
+if(!supported.has(type))throw Error(label+" unsupported Token-2022 mint extension type "+type+" (Raydium CPMM source allowlist excludes TransferHook and other unsupported extensions)");
+seen.add(type);extensionTypes.push(type);off+=4+len;
+}
+}
+return {owner:program,decimals:b[44],dataLength:b.length,extensions:Object.freeze(extensionTypes)};
+}
 function verifyRaydiumCpmmPdaVaultEvidence({poolAddress,ammConfigAddress,accounts,rpcContextSlot,expected}={}){try{
 if(!Number.isSafeInteger(rpcContextSlot)||rpcContextSlot<=0)throw Error("confirmed RPC context slot is required");
 if(!Array.isArray(accounts)||accounts.length!==9||accounts.some(x=>!x))throw Error("all nine confirmed RPC accounts are required");
