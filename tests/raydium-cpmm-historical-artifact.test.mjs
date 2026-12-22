@@ -56,3 +56,21 @@ test("rejects a shallow copy of a verified-looking evidence object", () => {
     /must originate from the verified historical RPC adapter/
   );
 });
+
+test("rejects partially flagged evidence before inspecting artifact fields", () => {
+  const forged = forgedEvidence();
+  forged.historicalVault1Verified = false;
+  assert.throws(
+    () => buildHistoricalArtifact(forged),
+    /must originate from the verified historical RPC adapter/
+  );
+});
+
+test("rejects missing raw account bytes when no verified adapter provenance exists", () => {
+  const forged = forgedEvidence();
+  delete forged.vault1Raw;
+  assert.throws(
+    () => buildHistoricalArtifact(forged),
+    /must originate from the verified historical RPC adapter/
+  );
+});
