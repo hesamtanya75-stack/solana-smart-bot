@@ -409,8 +409,8 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
     let zeroes = 0; while (zeroes < value.length && value[zeroes] === "1") zeroes++;
     return Uint8Array.from([...new Array(zeroes).fill(0), ...body]);
   };
-  const rpcAccount = (owner, bytes) => ({
-    owner, executable: false, lamports: 2039280,
+  const rpcAccount = (owner, bytes, lamports = 2039280) => ({
+    owner, executable: false, lamports,
     data: [Buffer.from(bytes).toString("base64"), "base64"]
   });
   const makeToken = (mint, authority, amount) => {
@@ -422,12 +422,20 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
     return bytes;
   };
   const makeMint = () => { const bytes = new Uint8Array(82); bytes[45] = 1; return bytes; };
+  const makeWsolMint = () => { const bytes = new Uint8Array(82); bytes[44] = 9; bytes[45] = 1; return bytes; };
+  const makeWsolToken = (amount) => {
+    const bytes = makeToken(inputMint, wallet, amount);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(109, 1, true);
+    view.setBigUint64(113, 2039280n, true);
+    return rpcAccount(TOKEN, bytes, 2039280 + amount);
+  };
   const rpcFor = (accounts, slot = 11) => async () => ({
     result: { context: { slot }, value: accounts }
   });
-  const sourceRpc = await accountEvidence.fetchAndVerifyClassicSplAtaEvidence({
-    wallet, mint: inputMint, expectedAmount: "1000",
-    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(inputMint, wallet, 1000)), rpcAccount(TOKEN, makeMint())])
+  const sourceRpc = await accountEvidence.fetchAndVerifyWrappedSolAtaEvidence({
+    wallet,
+    rpcRequest: rpcFor([makeWsolToken(1000), rpcAccount(TOKEN, makeWsolMint())])
   });
   const destinationRpc = await accountEvidence.fetchAndVerifyClassicSplAtaEvidence({
     wallet, mint: outputMint, expectedAmount: "0",
@@ -445,9 +453,9 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   assert.equal(walletBound.sourceBalanceCoversInput, true);
   assert.equal(walletBound.sharedRpcContextSlot, 11);
 
-  const insufficientSource = await accountEvidence.fetchAndVerifyClassicSplAtaEvidence({
-    wallet, mint: inputMint, expectedAmount: "999",
-    rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(inputMint, wallet, 999)), rpcAccount(TOKEN, makeMint())])
+  const insufficientSource = await accountEvidence.fetchAndVerifyWrappedSolAtaEvidence({
+    wallet,
+    rpcRequest: rpcFor([makeWsolToken(999), rpcAccount(TOKEN, makeWsolMint())])
   });
   assert.equal(stage16.evaluateRouteTokenAccountBinding({
     routeAccountBinding: authenticRoute, walletPublicKey: wallet,
