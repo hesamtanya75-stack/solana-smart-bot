@@ -274,7 +274,7 @@ const PROGRAM_MANIFEST = Object.freeze({
     implementation: "solana-transaction-time-evidence.js",
     chainReportedBlockTimeBindingImplemented: true,
     routeSignatureAndSlotBindingImplemented: true,
-    composedIntoTransactionGuard: false,
+    composedIntoTransactionGuard: true,
     independentTrustedTimeVerified: false,
     historicalAccountStateVerified: false,
     executionApproval: "BLOCKED"
