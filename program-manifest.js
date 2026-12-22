@@ -19,7 +19,8 @@ const PROGRAM_IDS = Object.freeze({
   raydiumClmm: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
   raydiumCpmm: "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
   meteoraDlmm: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
-  orcaWhirlpool: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+  orcaWhirlpool: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+  pumpFun: "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 });
 
 const entries = [
@@ -220,6 +221,25 @@ const entries = [
     poolIdentityVerified: false,
     executionApproved: false,
     blocker: "Whirlpool account, stored fee-tier-index PDA bump, WhirlpoolsConfig discriminator, canonical mint pair, and classic SPL mint/vault authority bindings are verified from one confirmed RPC snapshot. Token-2022, tick-array and oracle evidence, historical transaction-time state, deployed binary provenance, and execution approval remain unsupported and fail-closed."
+  },
+  {
+    name: "Pump.fun",
+    programId: PROGRAM_IDS.pumpFun,
+    evidenceScope: "explorer-observed-instruction-account-order-only",
+    implementation: "docs/PUMPFUN_TRANSACTION_OBSERVATION_V29.md",
+    observedInstruction: "buy",
+    observedTransactionSignature: "62kqNBVyt2j6EyvuWsyxsWKBy5E5xUjKUNstV2krMNGKF1zMbdbP7M27hoDbXZNHW6m4LXePe2GpchTarP1nhgoE",
+    observedTransactionSlot: 484450040,
+    bondingCurveAccountIndexOneBased: 4,
+    associatedBondingCurveAccountIndexOneBased: 5,
+    rawTransactionAccountIndexBase: 0,
+    rawRpcTransactionVerified: false,
+    instructionDecoderImplemented: false,
+    transactionGuardBindingImplemented: false,
+    poolIdentityVerified: false,
+    transactionTimeStateVerified: false,
+    executionApproved: false,
+    blocker: "A successful Solscan-decoded Pump.fun Buy transaction records Bonding Curve at explorer account #4 and Associated Bonding Curve at #5. This is an explorer observation only; raw JSON-RPC transaction reconstruction, pinned instruction schema/decoder, account-meta privilege verification, pool-state validation, historical state proof, and Transaction Guard binding are not implemented. Remain fail-closed."
   },
   {
     name: "Raydium CLMM",
