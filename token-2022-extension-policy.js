@@ -14,6 +14,7 @@ const ACCOUNT_TYPE_MINT = 1;
 const ACCOUNT_TYPE_TOKEN = 2;
 const EXT_TRANSFER_FEE_CONFIG = 1;
 const EXT_TRANSFER_FEE_AMOUNT = 2;
+const EXT_IMMUTABLE_OWNER = 7;
 const EXT_METADATA_POINTER = 18;
 const EXT_TOKEN_METADATA = 19;
 const verifiedTransferFeeConfigs = new WeakSet();
@@ -154,7 +155,7 @@ function decodeTransferFeeConfig(value) {
   return config;
 }
 
-function decodeToken2022Account({ owner, data, kind } = {}) {
+function decodeToken2022Account({ owner, data, kind, mintAddressHex } = {}) {
   try {
     if (owner !== TOKEN_2022_PROGRAM_ID) throw new Error("account owner is not the canonical Token-2022 program");
     const bytes = asBytes(data);
@@ -174,17 +175,27 @@ function decodeToken2022Account({ owner, data, kind } = {}) {
         if (entry.length !== 8) throw new Error("TransferFeeAmount must be exactly 8 bytes");
         transferFeeAmount = readU64LE(entry.value, 0).toString();
         extensions.push(Object.freeze({ type: entry.type, name: "TransferFeeAmount", length: entry.length }));
+      } else if (kind === "account" && entry.type === EXT_IMMUTABLE_OWNER) {
+        if (entry.length !== 0) throw new Error("ImmutableOwner must be empty");
+        extensions.push(Object.freeze({ type: entry.type, name: "ImmutableOwner", length: entry.length }));
       } else if (kind === "mint" && entry.type === EXT_METADATA_POINTER) {
         metadataPointer = decodeMetadataPointer(entry.value);
-        unsupported.push(entry.type);
-        extensions.push(Object.freeze({ type: entry.type, name: "MetadataPointer", length: entry.length, supported: false }));
+        extensions.push(Object.freeze({ type: entry.type, name: "MetadataPointer", length: entry.length }));
       } else if (kind === "mint" && entry.type === EXT_TOKEN_METADATA) {
         tokenMetadata = decodeTokenMetadata(entry.value);
-        unsupported.push(entry.type);
-        extensions.push(Object.freeze({ type: entry.type, name: "TokenMetadata", length: entry.length, supported: false }));
+        extensions.push(Object.freeze({ type: entry.type, name: "TokenMetadata", length: entry.length }));
       } else {
         unsupported.push(entry.type);
         extensions.push(Object.freeze({ type: entry.type, name: "Unsupported", length: entry.length }));
+      }
+    }
+
+    // Metadata is accepted only when both extensions exist and both point back to this mint.
+    const metadataBound = typeof mintAddressHex === "string" &&
+      metadataPointer?.metadataAddressHex === mintAddressHex && tokenMetadata?.mintHex === mintAddressHex;
+    if ((metadataPointer || tokenMetadata) && !metadataBound) {
+      for (const entry of entries) {
+        if (entry.type === EXT_METADATA_POINTER || entry.type === EXT_TOKEN_METADATA) unsupported.push(entry.type);
       }
     }
 
