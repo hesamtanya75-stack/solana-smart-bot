@@ -25,7 +25,7 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 
 ## Token-2022 evidence scope
 
-The isolated V29 branch validates read-only Token-2022 ATA and mint snapshots from confirmed `getMultipleAccounts` RPC responses, including canonical Token-2022 program ownership, wallet/mint identity, token balance, account state, and supported `TransferFeeConfig` / `TransferFeeAmount` TLV layouts. Opaque source evidence is bound to the pre-sign balance check. For Jupiter `route_v2`, opaque Token-2022 output ATA/mint/epoch evidence is now bound by Transaction Guard to a conservative slippage-adjusted gross-output candidate; the epoch-selected transfer fee is calculated and the resulting net amount is checked against caller-supplied `minNetOutAmount`. This is inspection-only, not an authenticated Jupiter minimum-output proof: the route_v2 minimum-output formula and deployed processor fee semantics remain unverified, so `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, and execution approval remains blocked. `MetadataPointer`, `TokenMetadata`, unknown extensions, full Token-2022 instruction/CPI decoding, and execution approval remain unsupported and fail-closed. The Raydium CLMM adapter's separate Token-2022 extension support remains disabled.
+The isolated V29 branch validates read-only Token-2022 ATA and mint snapshots from confirmed `getMultipleAccounts` RPC responses, including canonical Token-2022 program ownership, wallet/mint identity, token balance, account state, and supported `TransferFeeConfig` / `TransferFeeAmount` TLV layouts. The TLV parser also recognizes an empty `ImmutableOwner`, and recognizes `MetadataPointer` plus `TokenMetadata` only when both extensions are present and both addresses bind back to the same mint. Missing, external, or mismatched metadata pairs and unknown/unimplemented extensions remain unsupported and fail-closed. Opaque source evidence is bound to the pre-sign balance check. For Jupiter `route_v2`, opaque Token-2022 output ATA/mint/epoch evidence is bound by Transaction Guard to a conservative slippage-adjusted gross-output candidate; the epoch-selected transfer fee is calculated and the resulting net amount is checked against caller-supplied `minNetOutAmount`. This is inspection-only, not an authenticated Jupiter minimum-output proof: the route_v2 minimum-output formula and deployed processor fee semantics remain unverified, so `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, and execution approval remains blocked. Full Token-2022 instruction/CPI decoding and execution approval remain unsupported and fail-closed. The Raydium CLMM adapter's separate Token-2022 extension support remains disabled.
 
 ## Jupiter schema provenance
 
@@ -89,9 +89,9 @@ No Worker, KV, Secret, Namespace, Durable Object, or Live State changes are perm
 
 ## Latest isolated verification
 
-- Node tests: **180 PASS / 0 FAIL** (run `50834550902`, tested code commit `ed5e28b7d0065a3d1ea5ac6b0e988fdcc5f52aca`).
-- Transaction Guard tests: **162 PASS / 0 FAIL** (run `50834478415`, code commit `c09650cbe75d5a25944a78222038781f275eb3c0`).
-- Isolated snapshot artifact: `solana-smart-bot-v29-stage16-route-cpi-guard-isolated`, SHA-256 `8f79dae295ee50721978daaf4f2de6a89964cc9ff477c29ebe6c342d0e3616bd`.
+- Node tests: **275 PASS / 0 FAIL** (run `51040802744`, exact HEAD `d920699b6ada38da7d6b00424824b8160edad91a`).
+- Transaction Guard tests: **227 PASS / 0 FAIL** (run `51040802728`, exact HEAD `d920699b6ada38da7d6b00424824b8160edad91a`).
+- Isolated snapshot artifact was uploaded successfully; ZIP SHA-256: `b9a4f6ff07d6185f19dd3a5775bdd4f6ad0e81f04026b5ab727d597ad9766196`.
 - Both workflows ran on `v29-completion-isolated`; no execution approval was granted.
 
 
@@ -106,6 +106,6 @@ The isolated branch now has a separate read-only direct-CPMM evidence path. It v
 - Stage 11 now verifies an empty ALT lookup set when no tables are present, while still requiring a confirmed CPI trace.
 - The current snapshot verifies the PoolState AmmConfig key against the independently derived AmmConfig PDA and verifies the CPMM authority, vault/LP/observation PDAs, vault mint/authority state, and only the explicitly supported Token-2022 vault extension.
 
-This does **not** prove historical transaction-time pool bytes. The Token-2022 mint's MetadataPointer/TokenMetadata extensions and fee-aware net-output calculation remain unsupported; gross output transfer and instruction minimum output are not treated as equivalent. The direct transaction proof is not a Jupiter V6 signing-boundary proof. The manifest remains `BLOCKED_REVIEW_REQUIRED`, all program entries remain `executionApproved=false`, and no signing, submission, deploy, or merge is authorized.
+This does **not** prove historical transaction-time pool bytes. The Token-2022 TLV parser recognizes only a self-referential MetadataPointer+TokenMetadata pair; this is narrow parser support, not complete metadata semantics. Fee-aware net-output calculation remains inspection-only and is not authenticated to Jupiter route_v2 minimum-output semantics; gross output transfer and instruction minimum output are not treated as equivalent. The direct transaction proof is not a Jupiter V6 signing-boundary proof. The manifest remains `BLOCKED_REVIEW_REQUIRED`, all program entries remain `executionApproved=false`, and no signing, submission, deploy, or merge is authorized.
 
 Latest code-line checks: Node tests **267/267 PASS** and isolated Transaction Guard tests **201/201 PASS**. Direct CPMM transaction evidence workflow **PASS**. The separate Deno deployment status remains failed because the organization is suspended for billing; no deployment was attempted.
