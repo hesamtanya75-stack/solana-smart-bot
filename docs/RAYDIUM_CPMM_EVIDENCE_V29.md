@@ -629,3 +629,18 @@ A read-only historical archive verifier is now present on `v29-completion-isolat
 **External evidence still required:** Alchemy documents historical `getAccountInfo({slot})` as an Account Archive feature on paid plans; the free tier does not support the historical slot parameter. Until a compatible archive endpoint is configured and the script returns the actual raw bytes for slot `484262363`, historical PoolState/AmmConfig evidence remains **BLOCKED**, not PASS.
 
 The existing `solana-transaction-time-evidence.js` remains a Solana `getTransaction.blockTime` / `getBlockTime` consistency check only. It does not implement Roughtime certificate delegation, Ed25519 signature verification, nonce inclusion in the Merkle tree, or trusted-time binding to Transaction Guard. Roughtime remains **BLOCKED**. Token-2022 minimum-net-output binding and Audit-to-Live `0/14` also remain **BLOCKED**.
+
+## 11. Raw finalized transaction JSON artifact — workflow run 51026436801
+
+The isolated V29 transaction workflow now preserves the complete JSON-RPC `getTransaction` response as `tx.json`, rather than retaining only the decoded evidence summary.
+
+- Branch commit used by the workflow: `d877ce656371694abe54bb2015062f4e944ad0f4`.
+- Request: `getTransaction(signature, { commitment: "finalized", encoding: "json", maxSupportedTransactionVersion: 1 })` against the public Solana Mainnet RPC.
+- The returned signature and slot were required to equal the pinned target signature and slot `484262363`; transaction error status had to be null.
+- The complete `transaction` payload was required to match the same transaction returned by finalized `getBlock` before the raw response was saved.
+- Raw response file: `tx.json`; SHA-256 of the saved JSON file: recorded in `raydium-cpmm-transaction-evidence.json` inside the same artifact.
+- Workflow result: `RAYDIUM_CPMM_TRANSACTION_EVIDENCE=PASS`; `EXECUTION_APPROVAL=BLOCKED`.
+- Artifact: `raydium-cpmm-transaction-evidence`, ID `17532797478`, workflow run `51026436801`; artifact ZIP SHA-256 `3a8adfa52d0cd4431e6dc371326686a9eb6a47902f3a290136641fc92c23d5cb`.
+- Node CI run `51026436854` on the same commit: **272/272 PASS**, 0 failures.
+
+This closes the raw transaction JSON collection item. It does **not** close the historical PoolState/AmmConfig item. The historical verifier remains read-only and requires an archive endpoint that actually supports the historical `slot` parameter and returns context slot `484262363`. No paid archive plan was used or enabled for this run. Until the exact historical raw account bytes are returned and decoded, `historicalPoolStateVerified=false`, `historicalAmmConfigVerified=false`, and execution approval remains **BLOCKED**.
