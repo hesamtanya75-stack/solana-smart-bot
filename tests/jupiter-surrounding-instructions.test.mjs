@@ -76,6 +76,26 @@ test("inspects bounded compute budget, wallet ATA setup and exact WSOL wrap arou
     "setComputeUnitLimit", "setComputeUnitPrice", "createAssociatedTokenAccountIdempotent",
     "wrapSol", "syncNative", "createAssociatedTokenAccountIdempotent"
   ]);
+
+test("allows cleanup only for a newly-created temporary WSOL source ATA after route_v2", () => {
+  const instructions = [
+    limit(), price(), createAta(SOURCE, WSOL, WALLET, TOKEN, [0]),
+    transfer(), sync(), createAta(DEST, MINT), swap, close(SOURCE, WALLET)
+  ];
+  const result = run(instructions);
+  assert.equal(result.ok, true, result.reason);
+  assert.deepEqual(result.surroundingInstructions, [
+    "setComputeUnitLimit", "setComputeUnitPrice", "createTemporaryWsolSourceAta",
+    "wrapSol", "syncNative", "createAssociatedTokenAccountIdempotent", "closeTemporaryWsolSource"
+  ]);
+  assert.equal(result.ataAddressDerivationVerified, false);
+  assert.equal(result.wsolAccountStateVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
+
   assert.equal(result.priorityFeeLamports, "200");
   assert.equal(result.ataAddressDerivationVerified, false);
   assert.equal(result.wsolAccountStateVerified, false);
@@ -92,7 +112,17 @@ const rejected = {
   "transfer after the swap": [swap, transfer()],
   "ATA for another owner": [createAta(SOURCE, WSOL, OTHER), swap],
   "ATA unrelated to route accounts": [createAta(OTHER, MINT), swap],
-  "non-idempotent ATA create": [createAta(SOURCE, WSOL, WALLET, TOKEN, [0]), swap],
+  "non-idempotent ATA create without complete wrap/swap/close lifecycle": [createAta(SOURCE, WSOL, WALLET, TOKEN, [0]), swap],
+  "close of idempotent pre-existing WSOL source": [createAta(), transfer(), sync(), swap, close()],
+  "close of temporary WSOL to a different destination": [
+    createAta(SOURCE, WSOL, WALLET, TOKEN, [0]), transfer(), sync(), swap, close(SOURCE, OTHER)
+  ],
+  "close of temporary WSOL with another authority": [
+    createAta(SOURCE, WSOL, WALLET, TOKEN, [0]), transfer(), sync(), swap,
+    [TOKEN, [SOURCE, WALLET, OTHER], [9]]
+  ],
+  "close of output account": [swap, close(DEST)],
+  "close of WSOL output account": [swapWithWsolOutput, close(DEST)],
   "token CloseAccount": [swap, close()],
   "close of output account": [swap, close(DEST)],
   "close of WSOL output account": [swapWithWsolOutput, close(DEST)],
