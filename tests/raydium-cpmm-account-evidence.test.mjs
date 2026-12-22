@@ -52,3 +52,19 @@ test("Raydium CPMM rejects invalid enum and never grants execution approval",()=
  assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,poolAccountInfo:account(invalid)}).reason,/enum/);
  assert.equal(verifyRaydiumCpmmRawAccountEvidence(input).executionApproved,false);
 });
+
+test("Raydium CPMM rejects executable accounts, non-canonical base64, and wrong program IDs",()=>{
+ const {input}=fixture();
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,poolAccountInfo:{...input.poolAccountInfo,executable:true}}).reason,/executable/);
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,poolAccountInfo:{...input.poolAccountInfo,data:["!!!!","base64"]}}).reason,/canonical base64/);
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,programId:key(99)}).reason,/program ID/);
+});
+test("Raydium CPMM rejects malformed AmmConfig owner and truncated account data",()=>{
+ const {input,config}=fixture();
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,ammConfigAccountInfo:{...input.ammConfigAccountInfo,owner:"11111111111111111111111111111111"}}).reason,/owner/);
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,ammConfigAccountInfo:account(config.subarray(0,-1))}).reason,/length/);
+});
+test("Raydium CPMM rejects missing independent identity expectations",()=>{
+ const {input}=fixture();
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,expected:{...input.expected,observation:undefined}}).reason,/observation/);
+});
