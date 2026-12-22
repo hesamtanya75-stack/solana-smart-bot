@@ -127,13 +127,13 @@ function compareKeys(a, b) {
   for (let i = 0; i < 32; i++) if (left[i] !== right[i]) return left[i] - right[i];
   return 0;
 }
-async function deriveOrcaWhirlpoolPda({ whirlpoolsConfig, tokenMintA, tokenMintB, tickSpacing } = {}) {
-  if (!Number.isInteger(tickSpacing) || tickSpacing <= 0 || tickSpacing > 65535) {
-    throw Error("Orca tick spacing invalid");
+async function deriveOrcaWhirlpoolPda({ whirlpoolsConfig, tokenMintA, tokenMintB, feeTierIndex } = {}) {
+  if (!Number.isInteger(feeTierIndex) || feeTierIndex < 0 || feeTierIndex > 65535) {
+    throw Error("Orca fee-tier index invalid");
   }
   if (compareKeys(tokenMintA, tokenMintB) >= 0) throw Error("Orca mint order must be canonical");
   const spacing = new Uint8Array(2);
-  new DataView(spacing.buffer).setUint16(0, tickSpacing, true);
+  new DataView(spacing.buffer).setUint16(0, feeTierIndex, true);
   return findPda([
     new TextEncoder().encode("whirlpool"),
     keyBytes(whirlpoolsConfig),
@@ -179,7 +179,7 @@ async function verifyOrcaWhirlpoolPoolEvidence({
       (new DataView(pool.buffer, pool.byteOffset, pool.byteLength).getBigUint64(73, true) << 64n);
     const mintA = readKey(pool, 101), vaultA = readKey(pool, 133);
     const mintB = readKey(pool, 181), vaultB = readKey(pool, 213);
-    if (!tickSpacing || !feeRate || feeRate > 65535 || protocolFeeRate > 10000) throw Error("Orca Whirlpool fee or tick spacing invalid");
+    if (!tickSpacing) throw Error("Orca Whirlpool tick spacing invalid");
     if (sqrtPrice === 0n) throw Error("Orca Whirlpool sqrt price is zero");
     if (compareKeys(mintA, mintB) >= 0) throw Error("Orca Whirlpool mint order invalid");
     if (!poolAddress || typeof poolAddress !== "string") throw Error("Orca Whirlpool address invalid");
