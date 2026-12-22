@@ -130,3 +130,19 @@ Relevant files:
 This is a negative source-discovery result, not proof that no private or separately distributed implementation exists. The archived repository's generated interfaces and legacy instruction structs cannot be used to infer route_v2 runtime behavior. Consequently no change is made to the candidate formula, no route_v2 execution behavior is claimed, and both verification flags remain false. The route_v2 decoder remains fail-closed.
 
 The V29 branch CI for this documentation checkpoint's parent commit `46e6ca2c414aa0b1f694c5261a127be0c4e2859e` completed successfully: 317/317 tests passed, 0 failed (workflow run https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51101067538). This note is documentation-only and does not modify runtime code.
+
+
+## Official documentation cross-check — 2026-12-22
+
+The current official Jupiter developer documentation was checked against the unresolved processor question:
+
+- Jupiter's Metis guide is explicitly marked deprecated and directs integrators to Swap API V2. It describes `otherAmountThreshold` as the minimum acceptable output after applying `slippageBps`, and notes V2 support for Token-2022-related fee functionality. This is an API/quote contract description, not source code for the deployed on-chain `route_v2` processor.
+- Jupiter's current slippage guide describes slippage as estimated at order/build time and embedded in the transaction. It does not specify the on-chain `route_v2` integer rounding implementation or whether the final comparison for Token-2022 output is made against gross or net units.
+- A search of the pinned public Jupiter RFQ V2 SDK material confirms the `route_v2` serialization schema and discriminator context, but did not locate the deployed aggregator processor implementation or a first-party normative specification for its minimum-output arithmetic.
+
+References:
+- https://developers.jup.ag/docs/guides/how-to-build-a-custom-swap-with-metis
+- https://github.com/jup-ag/docs/blob/main/swap/advanced/slippage.mdx
+- https://github.com/jup-ag/rfq-v2-sdk/tree/f3f30ff2af48f63c11f326a486b8b0eb9611714f
+
+**Disposition unchanged:** the API documentation does not close the deployed-processor evidence gap. Keep `minimumOutputVerified=false` and `token2022FeeSemanticsVerified=false`; no signing or submission authorization follows from these docs.
