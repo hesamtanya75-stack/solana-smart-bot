@@ -473,7 +473,9 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
       const [funderIndex, accountIndex, ownerIndex, mintIndex, systemIndex, tokenIndex] = instruction.accountIndexes;
       requirePrivilege(funderIndex, { signer: true, writable: true }, "ATA funder");
       requirePrivilege(accountIndex, { signer: false, writable: true }, "ATA address");
-      requirePrivilege(ownerIndex, { signer: false, writable: false }, "ATA owner");
+      // The ATA owner is the fee payer here, so message-level privileges
+      // are globally elevated to signer+writable for the same public key.
+      requirePrivilege(ownerIndex, { signer: true, writable: true }, "ATA owner/fee payer");
       requirePrivilege(mintIndex, { signer: false, writable: false }, "ATA mint");
       requirePrivilege(systemIndex, { signer: false, writable: false }, "ATA System Program");
       requirePrivilege(tokenIndex, { signer: false, writable: false }, "ATA token program");
