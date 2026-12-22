@@ -96,6 +96,59 @@ async function main() {
     throw new Error("expected exactly one matching transaction in finalized block; found " + matchingIndexes.length);
   }
   const transactionIndex = matchingIndexes[0];
+  const targetTransaction = blockTransactions[transactionIndex];
+  const keyString = key => typeof key === "string" ? key : key?.pubkey;
+  const resolvedAccountKeys = transaction => {
+    const staticKeys = (transaction?.transaction?.message?.accountKeys || []).map(keyString);
+    const loaded = transaction?.meta?.loadedAddresses;
+    return [
+      ...staticKeys,
+      ...(Array.isArray(loaded?.writable) ? loaded.writable.map(keyString) : []),
+      ...(Array.isArray(loaded?.readonly) ? loaded.readonly.map(keyString) : [])
+    ];
+  };
+  const targetKeys = resolvedAccountKeys(targetTransaction);
+  const vaultTokenBalances = {};
+  for (const [label, address] of [
+    ["inputVault", "7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ"],
+    ["outputVault", "26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1"]
+  ]) {
+    const accountIndex = targetKeys.indexOf(address);
+    if (accountIndex < 0) throw new Error(label + " is absent from finalized block transaction account keys");
+    const selectBalance = entries => {
+      const entry = Array.isArray(entries) ? entries.find(item => item.accountIndex === accountIndex) : null;
+      if (!entry) return null;
+      return {
+        mint: entry.mint,
+        owner: entry.owner ?? null,
+        amount: entry.uiTokenAmount?.amount ?? null,
+        decimals: entry.uiTokenAmount?.decimals ?? null
+      };
+    };
+    const pre = selectBalance(targetTransaction?.meta?.preTokenBalances);
+    const post = selectBalance(targetTransaction?.meta?.postTokenBalances);
+    if (!pre || !post || pre.mint !== post.mint || pre.amount === null || post.amount === null) {
+      throw new Error(label + " lacks matching pre/post token-balance metadata in finalized block");
+    }
+    vaultTokenBalances[label] = { address, accountIndex, pre, post };
+  }
+
+  const historicalAccountAddresses = {
+    poolState: "uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye",
+    ammConfig: "CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ",
+    inputVault: "7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ",
+    outputVault: "26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1"
+  };
+  const sameBlockAccountTouches = Object.fromEntries(
+    Object.entries(historicalAccountAddresses).map(([label, address]) => [
+      label,
+      blockTransactions.flatMap((transaction, index) =>
+        resolvedAccountKeys(transaction).includes(address)
+          ? [{ transactionIndex: index, signature: transaction?.transaction?.signatures?.[0] ?? null }]
+          : []
+      )
+    ])
+  );
 
   const summary = {
     result: "PASS",
@@ -107,6 +160,10 @@ async function main() {
     blockTransactionCount: blockTransactions.length,
     blockCommitment: "finalized",
     instructionIndex: directBinding.instructionIndex,
+    vaultTokenBalances,
+    sameBlockAccountTouches,
+    historicalPoolStateRawBytesVerified: false,
+    historicalAmmConfigRawBytesVerified: false,
     instruction: directBinding.instruction,
     poolAddress: directBinding.poolAddress,
     ammConfigAddress: directBinding.ammConfigAddress,
