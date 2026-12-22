@@ -613,3 +613,19 @@ This establishes transaction ordering and transaction-local pre/post token balan
 Workflow run 50995167012 completed successfully on isolated branch commit 2775262c37d22c3c4bfa576f24069fad2d051309; artifact raydium-cpmm-transaction-evidence ID 17520805535 contains the machine-readable result. Node CI run 50995166630 also completed successfully with 268/268 tests passing and 0 failures.
 
 **Result update:** transactionIndex is now established as 136 (zero-based); transaction-local pre/post balances for both vaults are established from finalized block metadata; no same-block competing account touches were found. Historical PoolState/AmmConfig raw state remains BLOCKED. Fail-Closed and all execution restrictions remain unchanged.
+
+## 9. Historical PoolState / AmmConfig raw-byte verifier — V29 follow-up
+
+A read-only historical archive verifier is now present on `v29-completion-isolated`:
+
+- `raydium-cpmm-historical-account-evidence.js` requests PoolState and AmmConfig independently through `getAccountInfo` with `encoding=base64`, `commitment=finalized`, and `slot=484262363`.
+- It rejects missing accounts, RPC errors, context-slot mismatches, non-canonical raw base64, incorrect owners, account-length/discriminator mismatches, and PoolState identity fields that do not match the pinned pool/config/vault/mint/program/observation identities.
+- It emits the raw base64 bytes, byte lengths, SHA-256 digests, decoded fields, and explicit `executionApproval=BLOCKED` state.
+- `scripts/verify-raydium-cpmm-historical-raw-account-evidence.mjs` runs the verifier using `SOLANA_ARCHIVE_RPC_URL`; no endpoint or API credential is stored in the repository.
+- Four focused mocked-RPC tests cover success, exact-slot rejection, missing/archive-error responses, and owner/discriminator/identity failures.
+
+**CI:** Node workflow run `51013231855` on commit `664faf8e8a6d502eeb90c092c46246b86c85fe5d`: 272 tests passed, 0 failed. This verifies the verifier logic against controlled fixtures; it is not a live historical archive response.
+
+**External evidence still required:** Alchemy documents historical `getAccountInfo({slot})` as an Account Archive feature on paid plans; the free tier does not support the historical slot parameter. Until a compatible archive endpoint is configured and the script returns the actual raw bytes for slot `484262363`, historical PoolState/AmmConfig evidence remains **BLOCKED**, not PASS.
+
+The existing `solana-transaction-time-evidence.js` remains a Solana `getTransaction.blockTime` / `getBlockTime` consistency check only. It does not implement Roughtime certificate delegation, Ed25519 signature verification, nonce inclusion in the Merkle tree, or trusted-time binding to Transaction Guard. Roughtime remains **BLOCKED**. Token-2022 minimum-net-output binding and Audit-to-Live `0/14` also remain **BLOCKED**.
