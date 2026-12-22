@@ -59,3 +59,25 @@ Still explicitly unverified:
 Accordingly, `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, and execution approval remains BLOCKED. Do not infer a PASS from the legacy V6 decoder tests or from the current 282-test CI run.
 
 No new V29 stage is introduced. Fail-Closed remains ON; mainnet trading/signing/submission remain OFF; no PR merge or production deploy is authorized.
+
+## Route V2 account-role cross-check — 2026-12-22
+
+The generated jupiter-solana-client 1.0.2 RouteV2Builder account list independently matches the ten base roles pinned by the V29 inspection binder:
+
+0. user_transfer_authority — signer
+1. user_source_token_account — writable
+2. user_destination_token_account — writable
+3. source_mint — read-only
+4. destination_mint — read-only
+5. source_token_program — read-only
+6. destination_token_program — read-only
+7. destination_token_account — optional, writable when present
+8. event_authority — optional/defaulted event authority
+9. program — read-only program account
+
+Reference: https://docs.rs/jupiter-solana-client/1.0.2/jupiter_solana_client/instructions/struct.RouteV2Builder.html
+
+The transaction-level privilege checks must account for Solana message privilege union: the configured fee payer is writable at message level even though the generated instruction role describes the transfer authority as a signer. The current V29 path is deliberately narrower: the configured wallet must be the fee-payer/user-transfer-authority signer, and exactly one top-level Jupiter instruction is accepted. The optional destination account uses the program-ID sentinel when omitted.
+
+This cross-check verifies the generated client account-role schema only. It does not verify the deployed processor's slippage comparison, Token-2022 gross/net behavior, or any nested AMM/RFQ remaining-account identities. minimumOutputVerified=false, token2022FeeSemanticsVerified=false, and execution approval remains BLOCKED.
+
