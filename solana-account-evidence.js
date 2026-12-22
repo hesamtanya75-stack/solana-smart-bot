@@ -235,8 +235,32 @@ async function fetchAndVerifyWrappedSolAtaEvidence(input) {
     const response = await rpcRequest("getMultipleAccounts", [[ata, WRAPPED_SOL_MINT], { encoding: "base64", commitment: "confirmed" }]);
     const result = response?.result, slot = result?.context?.slot;
     if (!Number.isSafeInteger(slot) || slot <= 0) throw new Error("WSOL RPC context slot is missing or invalid");
-    if (!Array.isArray(result?.value) || result.value.length !== 2 || !result.value[0] || !result.value[1]) {
-      throw new Error("RPC did not return both WSOL ATA and canonical mint accounts");
+    if (!Array.isArray(result?.value) || result.value.length !== 2) {
+      throw new Error("RPC did not return the WSOL ATA and canonical mint account slots");
+    }
+    if (!result.value[1]) {
+      throw new Error("RPC did not return the canonical WSOL mint account");
+    }
+    if (!result.value[0]) {
+      const mintInfo = result.value[1];
+      if (mintInfo.owner !== TOKEN_PROGRAM_ID) {
+        throw new Error("WSOL mint program owner is not the classic SPL Token Program");
+      }
+      const mintBytes = decodeAccountData(mintInfo, 82, "WSOL mint");
+      if (mintBytes[45] !== 1 || mintBytes[44] !== 9) {
+        throw new Error("canonical WSOL mint is not initialized with 9 decimals");
+      }
+      return Object.freeze({
+        ok: false,
+        status: "ABSENT",
+        reason: "WSOL associated token account is absent at the confirmed RPC snapshot",
+        derivedAta: ata,
+        wallet,
+        mint: WRAPPED_SOL_MINT,
+        slot,
+        commitment: "confirmed",
+        source: "solana-json-rpc"
+      });
     }
     const verified = await verifyWrappedSolAtaEvidence({
       wallet, tokenAccountAddress: ata, tokenAccountInfo: result.value[0], mintAccountInfo: result.value[1]
