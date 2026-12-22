@@ -42,3 +42,20 @@ This proves the fee arithmetic helper's semantics, not that Jupiter route_v2's o
 ## Safety invariant
 
 Fail-Closed stays active. Execution approval is BLOCKED. Signing and submission remain false. No mainnet trading, PR merge, or production deployment is authorized by this evidence.
+
+
+## V29 continuation checkpoint — 2026-12-22
+
+The current isolated branch continues to treat this decoder and output binder as inspection-only. The legacy Jupiter V6 instruction decoder is pinned to the stated upstream IDL commit and validates the supported legacy instruction layouts, compiled account indexes, and message privileges. This is not evidence that Jupiter Swap V2 routes are all Jupiter V6 routes; router identity must be established independently and unsupported router families remain rejected.
+
+The current Node CI checkpoint on branch `v29-completion-isolated` passed **282/282 tests, 0 failures** (workflow run [51066336175](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51066336175), commit `eb0cc98b345de1a355fadc69de172cfa48e3bd57`). A subsequent documentation-only commit records the four-account historical CPMM verifier status; its own CI is checked separately. The passing tests are not a live Jupiter processor verification and do not change either flag below.
+
+Still explicitly unverified:
+
+- Exact deployed `route_v2` processor slippage/minimum-output arithmetic and whether the comparison uses gross or net Token-2022 units.
+- Deployed Token-2022 transfer-fee behavior along every supported Jupiter route and nested CPI path.
+- General nested AMM/RFQ remaining-account identity binding. The current empty-remaining-account rule is intentionally restrictive, not a general solution.
+
+Accordingly, `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, and execution approval remains BLOCKED. Do not infer a PASS from the legacy V6 decoder tests or from the current 282-test CI run.
+
+No new V29 stage is introduced. Fail-Closed remains ON; mainnet trading/signing/submission remain OFF; no PR merge or production deploy is authorized.
