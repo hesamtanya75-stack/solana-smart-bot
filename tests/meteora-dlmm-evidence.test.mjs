@@ -218,7 +218,6 @@ test("binds Meteora classic mint and reserve accounts to one confirmed LbPair sn
   };
   const reserve = (mintKey, amount) => {
     const bytes = new Uint8Array(165);
-    bytes.set(Buffer.from(require("../meteora-dlmm-evidence.js").__unused || []), 0);
     const encode = key => {
       const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
       let n = 0n; for (const c of key) n = n * 58n + BigInt(alphabet.indexOf(c));
@@ -270,7 +269,7 @@ test("binds Meteora classic mint and reserve accounts to one confirmed LbPair sn
   assert.equal(result.executionApproval, "BLOCKED");
 });
 
-test("Meteora mint/reserve binding rejects wrong reserve authority, stale LbPair snapshots, and missing accounts", async () => {
+test("Meteora mint/reserve binding rejects missing account snapshots", async () => {
   const pool = account();
   const base = async () => ({ result: { context: { slot: 500 }, value: [pool, ...Array.from({ length: 4 }, () => null)] } });
   const missing = await evidence.verifyMeteoraMintAndReserveAccounts({
