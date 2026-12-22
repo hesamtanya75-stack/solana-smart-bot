@@ -136,3 +136,23 @@ References:
 - Proof of Audits Raydium CPMM protocol record: https://proofofaudits.com/explorer/solana/protocols/raydium-cpmm
 
 This is a documentation-only clarification. No runtime code, tests, worker, Cloudflare resource, secret, namespace, Durable Object, live state, signing, or submission was changed. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
+
+## Isolated CPMM source-equivalence workflow result — 2026-12-22
+
+GitHub Actions workflow run `51126453299` completed successfully on workflow checkout commit `176b4b754817019a4fdca100cad46ac5e00ed461`.
+
+- Pinned upstream source commit: `3d69122790e97cd6aff24e8ba95940793773f58c`.
+- `solana-verify 0.5.2` reproducible build completed.
+- Expected Mainnet executable hash: `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`.
+- Rebuilt executable hash: `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`.
+- Result: **SOURCE_EQUIVALENCE=PASS**.
+- Rebuilt raw ELF SHA-256: `2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de`.
+- Read-only current Mainnet RPC snapshot context slot: `484686987`; raw PoolState/AmmConfig validation and CPMM PDA/vault validation both reported PASS.
+- Evidence artifact: `raydium-cpmm-source-equivalence`, artifact ID `17577225163`.
+
+This establishes that the pinned source rebuild reproduces the recorded executable hash and that the workflow's current confirmed account snapshot passed its included validators. The RPC snapshot is explicitly **not** historical transaction-time state. It does not satisfy the separate requested historical account proof at slot `484262363`, does not establish auditor scope, and does not authorize any instruction or execution.
+
+Workflow: https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51126453299
+Artifact: https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51126453299/artifacts/17577225163
+
+No runtime authorization was added. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
