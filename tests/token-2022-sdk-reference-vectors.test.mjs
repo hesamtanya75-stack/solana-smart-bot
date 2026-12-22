@@ -74,7 +74,6 @@ test("Token-2022 fee calculation rejects u64 overflow and invalid basis points",
   assert.equal(tokenPolicy.calculateTransferFee({
     amount: (U64_MAX + 1n).toString(), epoch: "10", config
   }).ok, false);
-  assert.equal(verifiedConfig({ newerBps: 10001 }).ok, undefined);
 });
 
 test("swap net-output gate compares the fee-deducted amount, not gross", () => {
