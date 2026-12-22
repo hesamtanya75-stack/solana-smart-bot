@@ -311,3 +311,15 @@ References:
 - https://www.alchemy.com/docs/chains/solana/solana-api-endpoints/get-account-info
 
 **Disposition:** Historical CPMM account evidence remains BLOCKED. No provider plan was changed, no paid service was activated, and no API key or secret was requested or modified. The existing read-only historical adapter and mocked tests remain code-level preparation only, not a live historical-data PASS.
+
+## Historical CPMM artifact provenance hardening — 2026-12-22
+
+- The historical artifact builder now requires the opaque provenance check isVerifiedHistoricalRaydiumCpmmRawAccountEvidence(evidence) before it can serialize a PASS artifact. A hand-built evidence object, a shallow copy, or a partially flagged object cannot satisfy this check.
+- The historical account evidence integration test now builds an artifact only from the verifier-returned opaque evidence object and checks that execution approval remains BLOCKED and signing/submission remain false.
+- Negative artifact tests cover fully populated forged evidence, shallow copies, partial verification flags, and missing raw-account fields without genuine verifier provenance.
+- Commits: d69b0da51fde79f13ac34710b5ad04b0cf6299ef (builder provenance gate and initial integration/negative test changes); ec89e17ab42eebc61ab08baf4ba9de625889d43b (additional partial-flag and missing-account negative cases).
+- An intermediate CI run exposed four legacy artifact tests that constructed synthetic objects and expected field-level validation errors. Those tests were correctly rejected by the new provenance gate; the test file was then rewritten so the cases explicitly assert rejection of unverified objects rather than treating synthetic fixtures as trusted evidence.
+- Final Node CI run 51128732352 on exact isolated HEAD ec89e17ab42eebc61ab08baf4ba9de625889d43b: 361 tests, 361 pass, 0 fail. The job also completed isolated ZIP packaging and artifact upload successfully; artifact ID 17577391794.
+- This hardening establishes artifact provenance enforcement in code and mocked tests only. It does not retrieve live Historical RPC bytes at slot 484262363; that gate remains BLOCKED.
+
+Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED. No main-branch change, PR merge, production deployment, worker/Cloudflare/Secrets/Namespace/Durable Object/Live State modification, or new V29 stage.
