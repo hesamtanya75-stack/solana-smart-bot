@@ -220,6 +220,6 @@ test("Stage 16 direct CPMM binding rejects unverified remaining accounts and sta
     cpmmPdaVaultEvidence: input.p.evidence
   });
   assert.equal(binding.ok, false);
-  assert.match(binding.reason, /remaining accounts are BLOCKED/);
+  assert.match(binding.reason, /13-account layout exactly; extra accounts are unsupported/);
   assert.equal(binding.executionApproval, "BLOCKED");
 });
