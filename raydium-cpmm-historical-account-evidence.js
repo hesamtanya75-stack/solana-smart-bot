@@ -2,6 +2,8 @@
 
 const { createHash } = require("node:crypto");
 const { verifyRaydiumCpmmRawAccountEvidence } = require("./raydium-cpmm-account-evidence.js");
+const { findPda } = require("./raydium-cpmm-pda-evidence.js");
+const CPMM_VAULT_AUTHORITY = findPda([Buffer.from("vault_and_lp_mint_auth_seed")]);
 
 const HISTORICAL_SLOT = 484262363;
 const TRANSACTION_SIGNATURE = "4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg";
@@ -42,7 +44,7 @@ function decodeBase58(value) {
   return out;
 }
 
-function verifyHistoricalVault(info, label, expectedOwner, expectedMint, expectedLength) {
+function verifyHistoricalVault(info, label, expectedOwner, expectedMint, expectedAuthority, expectedLength) {
   if (!info || info.owner !== expectedOwner) throw new Error(label + " owner does not match its canonical token program");
   if (info.executable !== false || !Array.isArray(info.data) || info.data[1] !== "base64" ||
       typeof info.data[0] !== "string") throw new Error(label + " raw token account data is invalid");
@@ -51,7 +53,15 @@ function verifyHistoricalVault(info, label, expectedOwner, expectedMint, expecte
     throw new Error(label + " raw token account bytes or pinned length are invalid");
   }
   if (!bytes.subarray(0, 32).equals(decodeBase58(expectedMint))) throw new Error(label + " mint does not match PoolState token mint");
+  if (!bytes.subarray(32, 64).equals(decodeBase58(expectedAuthority))) throw new Error(label + " authority does not match the independently derived CPMM vault authority PDA");
   if (bytes[108] !== 1) throw new Error(label + " token account is not initialized");
+  if (bytes.readUInt32LE(72) !== 0) throw new Error(label + " delegate is unsupported");
+  const nativeOption = bytes.readUInt32LE(109);
+  if (nativeOption !== 0 && nativeOption !== 1) throw new Error(label + " native option tag is invalid");
+  if (nativeOption === 0 && bytes.subarray(113, 121).some((value) => value !== 0)) {
+    throw new Error(label + " absent native option contains nonzero bytes");
+  }
+  if (bytes.readUInt32LE(129) !== 0) throw new Error(label + " close authority is unsupported");
 
   let transferFeeAmount = null;
   if (expectedOwner === TOKEN_2022_PROGRAM_ID) {
@@ -72,6 +82,7 @@ function verifyHistoricalVault(info, label, expectedOwner, expectedMint, expecte
 
   return Object.freeze({
     mint: expectedMint,
+    authority: expectedAuthority,
     tokenProgram: expectedOwner,
     state: bytes[108],
     amount: bytes.readBigUInt64LE(64).toString(),
@@ -192,8 +203,15 @@ async function fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
     });
     if (decoded.ok !== true) throw new Error("historical CPMM raw account validation failed: " + decoded.reason);
 
-    const vault0Fields = verifyHistoricalVault(vault0AccountInfo, "Vault0", TOKEN_2022_PROGRAM_ID, EXPECTED.token0Mint, 178);
-    const vault1Fields = verifyHistoricalVault(vault1AccountInfo, "Vault1", SPL_TOKEN_PROGRAM_ID, EXPECTED.token1Mint, 165);
+    if (decoded.poolFields.authBump !== CPMM_VAULT_AUTHORITY.bump) {
+      throw new Error("historical PoolState vault authority bump does not match the independently derived CPMM authority PDA");
+    }
+    const vault0Fields = verifyHistoricalVault(
+      vault0AccountInfo, "Vault0", TOKEN_2022_PROGRAM_ID, EXPECTED.token0Mint, CPMM_VAULT_AUTHORITY.address, 178
+    );
+    const vault1Fields = verifyHistoricalVault(
+      vault1AccountInfo, "Vault1", SPL_TOKEN_PROGRAM_ID, EXPECTED.token1Mint, CPMM_VAULT_AUTHORITY.address, 165
+    );
     const poolRaw = sha256Base64Account(poolAccountInfo, "PoolState");
     const configRaw = sha256Base64Account(ammConfigAccountInfo, "AmmConfig");
     const vault0Raw = sha256Base64Account(vault0AccountInfo, "Vault0");
