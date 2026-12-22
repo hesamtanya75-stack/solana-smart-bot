@@ -225,3 +225,14 @@ This documentation-only checkpoint records the current isolated branch state aft
 - Isolated test artifact ID: `17569379061`; ZIP SHA-256: `ce610e5367bfa57f5064ad79ef17e86dcd014bdb03cab3be6be06ce95149a78e`. The artifact is a test snapshot, not a production artifact or execution authorization.
 - This commit changes only `tests/raydium-cpmm-historical-account-evidence.test.mjs`; this audit addendum is documentation-only. No runtime behavior, provider access, secrets, worker, Cloudflare resources, Deno, or live state changed.
 - The test expansion does not create a live Helius historical response. Historical CPMM evidence remains BLOCKED; Audit-to-Live remains 0/14; Jupiter route_v2 minimum-output and Token-2022 fee semantics remain unverified. All execution safety gates remain unchanged.
+
+## Jupiter V6 route_v2 account-binder regression coverage — 2026-12-22
+
+- The existing route_v2 decoder-to-Transaction-Guard integration was inspected. `tx-guard.js` calls the pinned route_v2 decoder on the compiled unsigned instruction, then validates the ten pinned base account roles against resolved message keys and privileges. Successful inspection still returns execution approval BLOCKED; signing and submission remain false.
+- Test-only commit: `02e15eeff5a0cdcdf0d63aae15f115c3b12ea449`.
+- Added direct binder regression coverage for the exact ten-role layout, the no-remaining-account case, and rejection of fee-payer mismatch, source/destination mint aliasing, readonly-role writable escalation, and signer privilege on a remaining account.
+- CI on that exact commit:
+  - Node tests run `51115155770`: **353 passed, 0 failed**.
+  - Isolated V29 Transaction Guard run `51115155782`: **281 passed, 0 failed**.
+- This closes additional local decoder/binder regression coverage only. It does not bind arbitrary AMM/RFQ remaining-account identities, nor verify deployed Jupiter route_v2 minimum-output rounding or gross/net Token-2022 transfer-fee semantics. `minimumOutputVerified=false` and `token2022FeeSemanticsVerified=false` remain mandatory.
+- No runtime code was changed in this work item. No provider credentials, RPC archive, mainnet, signing, submission, worker, Cloudflare, secrets, or live state were accessed or modified. Fail-Closed remains ON and Execution Approval remains BLOCKED.
