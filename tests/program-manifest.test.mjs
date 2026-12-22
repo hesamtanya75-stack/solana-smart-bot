@@ -4,7 +4,7 @@ import manifest from "../program-manifest.js";
 
 test("V29 manifest pins unique canonical program identities", () => {
   const entries = manifest.getProgramManifest().entries;
-  assert.equal(entries.length, 10);
+  assert.equal(entries.length, 11);
   assert.equal(new Set(entries.map(entry => entry.programId)).size, entries.length);
   assert.equal(manifest.PROGRAM_IDS.system, "11111111111111111111111111111111");
   assert.equal(manifest.PROGRAM_IDS.jupiterV6, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
@@ -127,6 +127,25 @@ test("Orca Whirlpool evidence is registered and remains fail-closed", () => {
   assert.equal(entry.poolIdentityVerified, false);
   assert.equal(entry.executionApproved, false);
   assert.equal(manifest.isExecutionApprovedProgram(entry.programId), false);
+});
+
+test("Pump.fun account #4 observation is recorded but not treated as runtime proof", () => {
+  const id = manifest.PROGRAM_IDS.pumpFun;
+  assert.equal(id, "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P");
+  const entry = manifest.getProgramEntry(id);
+  assert.ok(entry);
+  assert.equal(entry.name, "Pump.fun");
+  assert.equal(entry.evidenceScope, "explorer-observed-instruction-account-order-only");
+  assert.equal(entry.observedTransactionSlot, 484450040);
+  assert.equal(entry.bondingCurveAccountIndexOneBased, 4);
+  assert.equal(entry.associatedBondingCurveAccountIndexOneBased, 5);
+  assert.equal(entry.rawTransactionAccountIndexBase, 0);
+  assert.equal(entry.rawRpcTransactionVerified, false);
+  assert.equal(entry.instructionDecoderImplemented, false);
+  assert.equal(entry.transactionGuardBindingImplemented, false);
+  assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.executionApproved, false);
+  assert.equal(manifest.isExecutionApprovedProgram(id), false);
 });
 
 test("no program is approved for transaction execution before independent review", () => {
