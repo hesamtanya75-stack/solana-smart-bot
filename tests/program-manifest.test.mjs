@@ -69,6 +69,23 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(manifest.isExecutionApprovedProgram(id), false);
 });
 
+test("Raydium CPMM explorer observations cannot be promoted to raw-RPC or execution proof", () => {
+  const entry = manifest.getProgramEntry(manifest.PROGRAM_IDS.raydiumCpmm);
+  assert.ok(entry);
+  assert.equal(entry.transactionPoolIdentityVerified, true);
+  assert.equal(entry.poolStateDecodedFromExplorer, true);
+  assert.equal(entry.poolStateRawRpcVerified, false);
+  assert.equal(entry.ammConfigAndVaultPdaEvidence, "documented-independent-recomputation-only");
+  assert.equal(entry.projectReproductionVerified, true);
+  assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
+  assert.equal(entry.transactionTimeStateVerified, false);
+  assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.executionApproved, false);
+  assert.equal(manifest.isExecutionApprovedProgram(entry.programId), false);
+  assert.match(entry.blocker, /0\/14 instructions matched/);
+  assert.match(entry.blocker, /No CPMM runtime verifier or raw RPC account\/TLV validation is implemented/);
+});
+
 test("Meteora DLMM evidence is pinned and extended but remains fail-closed", () => {
   const entry = manifest.getProgramEntry("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo");
   assert.ok(entry);
