@@ -267,6 +267,28 @@ test("binds Meteora classic mint and reserve accounts to one confirmed LbPair sn
   assert.equal(result.transactionTimeStateVerified, false);
   assert.equal(result.poolIdentityVerified, false);
   assert.equal(result.executionApproval, "BLOCKED");
+
+  const reserveBytes = Buffer.from(values[3].data[0], "base64");
+  reserveBytes[32] ^= 1;
+  values[3] = { ...values[3], data: [reserveBytes.toString("base64"), "base64"] };
+  const wrongAuthority = await evidence.verifyMeteoraMintAndReserveAccounts({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: pool,
+    rpcRequest
+  });
+  assert.equal(wrongAuthority.ok, false);
+  assert.equal(wrongAuthority.reserveAccountsVerified, false);
+  assert.equal(wrongAuthority.executionApproval, "BLOCKED");
+
+  const stale = await evidence.verifyMeteoraMintAndReserveAccounts({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: pool,
+    rpcRequest,
+    minimumContextSlot: 501
+  });
+  assert.equal(stale.ok, false);
+  assert.match(stale.reason, /older than the required transaction slot/);
+  assert.equal(stale.executionApproval, "BLOCKED");
 });
 
 test("Meteora mint/reserve binding rejects missing account snapshots", async () => {
