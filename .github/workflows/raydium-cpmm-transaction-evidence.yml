@@ -33,7 +33,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Verify confirmed CPMM transaction, CPI, and current pool evidence
         run: node --enable-source-maps scripts/verify-raydium-cpmm-transaction-evidence.mjs
