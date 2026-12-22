@@ -184,3 +184,6 @@ A new isolated test file, `tests/token-2022-sdk-reference-vectors.test.mjs`, add
 These tests exercise the repository's verified TLV decoder and fee policy. They are arithmetic reference vectors; they do **not** import or execute `@solana/spl-token`, do not fetch live mint/epoch data, and do not prove Jupiter's deployed `route_v2` processor semantics. The user-provided SDK snippet is therefore treated as an independent comparison model, not as a new runtime dependency or an approval signal.
 
 No runtime code, signing boundary, transaction submission path, Worker, secrets, KV, or live state was changed. The V29 evidence flags remain `minimumOutputVerified=false` and `token2022FeeSemanticsVerified=false` pending deployed processor evidence. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
+
+
+- Follow-up: the reference-vector test title was clarified in commit `077b9f57228c5c7881442b0a2a3f901023c26436`; this changed only the test description, not assertions or runtime code. The immediately preceding Node CI run `51097665420` on parent `6b6930012accdd1d5244a86e0a2a29eeccc5d8bf` completed SUCCESS, including the added reference-vector tests. A fresh CI run on the final documentation checkpoint is still required before reporting final-head test status.
