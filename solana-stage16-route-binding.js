@@ -12,6 +12,7 @@ const verifiedTokenVaultTransactionEvidence = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
 const RAYDIUM_CLMM_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
+const METEORA_DLMM_PROGRAM_ID = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 const LABELS = new Set([
   "saber", "saberadddecimalsdeposit", "saberadddecimalswithdraw", "tokenswap",
   "sencha", "step", "cropper", "raydium", "crema", "lifinity", "mercurial",
@@ -219,8 +220,9 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
         poolIdentityPresent: true,
         poolAccountObservedInCpi: true,
         poolCpiAssociationObserved: true,
-        poolCpiAssociationVerified: label === "raydiumclmm" &&
-          poolCpiMatches[0].programId === RAYDIUM_CLMM_PROGRAM_ID,
+        poolCpiAssociationVerified:
+          (label === "raydiumclmm" && poolCpiMatches[0].programId === RAYDIUM_CLMM_PROGRAM_ID) ||
+          (label === "meteoradlmm" && poolCpiMatches[0].programId === METEORA_DLMM_PROGRAM_ID),
         poolCpiProgramId: poolCpiMatches[0].programId,
         poolAddress: quoted.swapInfo.ammKey,
         poolCpiInvocationCount: poolCpiMatches.length,
