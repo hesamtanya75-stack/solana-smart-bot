@@ -246,8 +246,8 @@ test("Raydium CLMM evidence is registered but remains fail-closed", () => {
   const token2022 = manifest.getProgramEntry(manifest.PROGRAM_IDS.token2022);
   assert.ok(token2022);
   assert.equal(token2022.baseLayoutSupported, true);
-  assert.deepEqual(token2022.supportedExtensions, ["TransferFeeConfig", "TransferFeeAmount"]);
-  assert.deepEqual(token2022.unsupportedExtensions, ["MetadataPointer", "TokenMetadata", "unknown-or-unimplemented"]);
+  assert.deepEqual(token2022.supportedExtensions, ["TransferFeeConfig", "TransferFeeAmount", "ImmutableOwner", "self-referential MetadataPointer+TokenMetadata"]);
+  assert.deepEqual(token2022.unsupportedExtensions, ["external-or-unpaired-metadata", "unknown-or-unimplemented"]);
   assert.equal(token2022.transactionGuardSourceEvidenceBinding, "opaque-pre-sign-balance-check-only");
   assert.equal(token2022.executionApproved, false);
 });
