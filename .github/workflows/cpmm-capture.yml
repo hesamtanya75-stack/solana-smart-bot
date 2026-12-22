@@ -1,0 +1,21 @@
+name: CPMM capture
+on:
+  push:
+    branches: [v29-completion-isolated]
+    paths: [capture-request.txt]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node capture-cpmm.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpmm-capture
+          path: cpmm-capture.json
