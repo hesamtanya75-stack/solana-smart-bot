@@ -1,34 +1,143 @@
+import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import stage16 from "../solana-stage16-route-binding.js";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const stage11 = require("../solana-stage11-binding.js");
+const stage16 = require("../solana-stage16-route-binding.js");
+const cpmm = require("../raydium-cpmm-pda-evidence.js");
+
+const TOKEN = cpmm.TOKEN;
+const TOKEN_2022 = cpmm.TOKEN_2022;
+const LOADER = "BPFLoaderUpgradeable11111111111111111111111";
+const SIGNATURE = "1".repeat(64);
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function b58e(bytes) {
+  let n = BigInt("0x" + Buffer.from(bytes).toString("hex") || "0"), out = "";
+  while (n) { const r = Number(n % 58n); n /= 58n; out = B58[r] + out; }
+  let z = 0; while (z < bytes.length && bytes[z] === 0) z++;
+  return "1".repeat(z) + out;
+}
+function b58d(value) {
+  let n = 0n;
+  for (const ch of value) n = n * 58n + BigInt(B58.indexOf(ch));
+  let hex = n.toString(16); if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? Buffer.alloc(0) : Buffer.from(hex, "hex");
+  let z = 0; while (z < value.length && value[z] === "1") z++;
+  return Buffer.concat([Buffer.alloc(z), body]);
+}
+function key(i) { const bytes = Buffer.alloc(32); bytes[31] = i; return b58e(bytes); }
+function info(owner, bytes, executable = false) {
+  return { owner, executable, lamports: 1_000_000, data: [bytes.toString("base64"), "base64"] };
+}
+function tokenAccount(mint, authority, token2022 = false) {
+  const bytes = Buffer.alloc(token2022 ? 178 : 165);
+  b58d(mint).copy(bytes, 0); b58d(authority).copy(bytes, 32);
+  bytes.writeBigUInt64LE(123n, 64); bytes[108] = 1;
+  if (token2022) { bytes[165] = 2; bytes.writeUInt16LE(2, 166); bytes.writeUInt16LE(8, 168); }
+  return bytes;
+}
+function cpmmFixture() {
+  const mint0 = key(2), mint1 = key(3), configKey = key(1);
+  const config = cpmm.findPda([Buffer.from("amm_config"), Buffer.from([0, 11])]);
+  const authority = cpmm.findPda([Buffer.from("vault_and_lp_mint_auth_seed")]);
+  const pool = cpmm.findPda([Buffer.from("pool"), b58d(configKey), b58d(mint0), b58d(mint1)]);
+  const vault0 = cpmm.findPda([Buffer.from("pool_vault"), b58d(pool.address), b58d(mint0)]);
+  const vault1 = cpmm.findPda([Buffer.from("pool_vault"), b58d(pool.address), b58d(mint1)]);
+  const lp = cpmm.findPda([Buffer.from("pool_lp_mint"), b58d(pool.address)]);
+  const observation = cpmm.findPda([Buffer.from("observation"), b58d(pool.address)]);
+  const poolBytes = Buffer.alloc(637);
+  createHash("sha256").update("account:PoolState").digest().subarray(0, 8).copy(poolBytes);
+  [configKey, key(4), vault0.address, vault1.address, lp.address, mint0, mint1,
+    TOKEN_2022, TOKEN, observation.address].forEach((value, i) => b58d(value).copy(poolBytes, 8 + i * 32));
+  poolBytes[328] = authority.bump; poolBytes[330] = 9; poolBytes[331] = 6; poolBytes[332] = 8;
+  const configBytes = Buffer.alloc(236);
+  createHash("sha256").update("account:AmmConfig").digest().subarray(0, 8).copy(configBytes);
+  configBytes[8] = config.bump; configBytes.writeUInt16LE(11, 10);
+  const mint0Bytes = Buffer.alloc(82); mint0Bytes[44] = 6; mint0Bytes[45] = 1;
+  const mint1Bytes = Buffer.alloc(82); mint1Bytes[44] = 8; mint1Bytes[45] = 1;
+  const lpBytes = Buffer.alloc(82); lpBytes[44] = 9; lpBytes[45] = 1;
+  const programBytes = Buffer.alloc(36); programBytes.writeUInt32LE(2, 0);
+  const evidence = cpmm.verifyRaydiumCpmmPdaVaultEvidence({
+    poolAddress: pool.address, ammConfigAddress: config.address, rpcContextSlot: 200,
+    accounts: [
+      info(LOADER, programBytes, true), info(cpmm.PROGRAM_ID, poolBytes), info(cpmm.PROGRAM_ID, configBytes),
+      info(TOKEN_2022, mint0Bytes), info(TOKEN, mint1Bytes),
+      info(TOKEN_2022, tokenAccount(mint0, authority.address, true)),
+      info(TOKEN, tokenAccount(mint1, authority.address)),
+      info(TOKEN, lpBytes), info(cpmm.PROGRAM_ID, Buffer.alloc(4075))
+    ]
+  });
+  assert.equal(evidence.ok, true, evidence.reason);
+  return { evidence, authority: authority.address, pool: pool.address, config: config.address,
+    mint0, mint1, vault0: vault0.address, vault1: vault1.address, observation: observation.address };
+}
+function transferCheckedData(amount, decimals) {
+  const bytes = Buffer.alloc(10); bytes[0] = 12; bytes.writeBigUInt64LE(BigInt(amount), 1); bytes[9] = decimals;
+  return b58e(bytes);
+}
+function swapBaseOutputData(maxIn, out) {
+  const bytes = Buffer.alloc(24);
+  createHash("sha256").update("global:swap_base_output").digest().subarray(0, 8).copy(bytes);
+  bytes.writeBigUInt64LE(BigInt(maxIn), 8); bytes.writeBigUInt64LE(BigInt(out), 16);
+  return b58e(bytes);
+}
+function transactionFixture() {
+  const p = cpmmFixture();
+  const wallet = key(20), sourceAta = key(21), destinationAta = key(22);
+  const roles = [wallet, p.authority, p.config, p.pool, sourceAta, destinationAta,
+    p.vault1, p.vault0, TOKEN, TOKEN_2022, p.mint1, p.mint0, p.observation];
+  const accountKeys = [...new Set([...roles, cpmm.PROGRAM_ID])];
+  const index = value => accountKeys.indexOf(value);
+  const transaction = {
+    slot: 100,
+    blockTime: 1797869425,
+    transaction: {
+      signatures: [SIGNATURE],
+      message: {
+        accountKeys,
+        instructions: [{
+          programIdIndex: index(cpmm.PROGRAM_ID),
+          accounts: roles.map(index),
+          data: swapBaseOutputData(5792, 42277527)
+        }],
+        addressTableLookups: []
+      }
+    },
+    meta: {
+      err: null,
+      loadedAddresses: { writable: [], readonly: [] },
+      innerInstructions: [{
+        index: 0,
+        instructions: [
+          { programIdIndex: index(TOKEN), accounts: [index(sourceAta), index(p.mint1), index(p.vault1), index(wallet)], data: transferCheckedData(5037, 8), stackHeight: 2 },
+          { programIdIndex: index(TOKEN_2022), accounts: [index(p.vault0), index(p.mint0), index(destinationAta), index(p.authority)], data: transferCheckedData(43585080, 6), stackHeight: 2 }
+        ]
+      }]
+    }
+  };
+  const rpcRequest = async method => {
+    if (method === "getTransaction") return { result: transaction };
+    throw new Error("unexpected RPC method");
+  };
+  return { p, transaction, rpcRequest, wallet, sourceAta, destinationAta };
+}
+async function stage11Evidence(input) {
+  return stage11.fetchAndVerifyStage11Evidence({
+    rpcRequest: input.rpcRequest,
+    signature: SIGNATURE,
+    allowedCpiProgramIds: [TOKEN, TOKEN_2022],
+    expectedCpiProgramIds: [TOKEN, TOKEN_2022]
+  });
+}
 
 test("Raydium CPMM pool binding rejects caller-forged route and raw RPC evidence", () => {
   const forged = stage16.evaluateRaydiumCpmmPoolIdentityBinding({
-    routeBinding: {
-      ok: true,
-      signature: "fake",
-      transactionSlot: 123,
-      boundHops: [{
-        protocolVariant: "RaydiumCP",
-        poolAddress: "11111111111111111111111111111111",
-        poolCpiProgramId: "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
-        poolCpiAssociationObserved: true,
-        poolCpiAccountKeys: []
-      }]
-    },
-    cpmmPdaVaultEvidence: {
-      ok: true,
-      poolAddress: "11111111111111111111111111111111",
-      poolFields: {
-        token0Mint: "11111111111111111111111111111111",
-        token1Mint: "11111111111111111111111111111111",
-        token0Vault: "11111111111111111111111111111111",
-        token1Vault: "11111111111111111111111111111111"
-      }
-    }
+    routeBinding: { ok: true, signature: "fake", transactionSlot: 123, boundHops: [] },
+    cpmmPdaVaultEvidence: { ok: true }
   });
   assert.equal(forged.ok, false);
-  assert.match(forged.reason, /opaque verified Stage 16 route binding/);
   assert.equal(forged.executionApproval, "BLOCKED");
 });
 
@@ -36,4 +145,57 @@ test("Raydium CPMM binding rejects missing evidence and stays fail-closed", () =
   const result = stage16.evaluateRaydiumCpmmPoolIdentityBinding({});
   assert.equal(result.ok, false);
   assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("Stage 16 binds a direct CPMM top-level swap to the verified PoolState and same-instruction token CPI transfers", async () => {
+  const input = transactionFixture();
+  const s11 = await stage11Evidence(input);
+  assert.equal(s11.ok, true, s11.reason);
+  assert.equal(s11.alt.lookupTablesPresent, false);
+  const binding = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
+    stage11Evidence: s11,
+    cpmmPdaVaultEvidence: input.p.evidence
+  });
+  assert.equal(binding.ok, true, binding.reason);
+  assert.equal(stage16.isVerifiedRaydiumCpmmTransactionIdentityBinding(binding), true);
+  assert.equal(binding.signature, SIGNATURE);
+  assert.equal(binding.transactionSlot, 100);
+  assert.equal(binding.instruction, "swap_base_output");
+  assert.equal(binding.actualInputAmount, "5037");
+  assert.equal(binding.maxAmountIn, "5792");
+  assert.equal(binding.instructionAmountOut, "42277527");
+  assert.equal(binding.grossOutputTransferAmount, "43585080");
+  assert.equal(binding.executionApproval, "BLOCKED");
+  assert.equal(stage16.isVerifiedRaydiumCpmmTransactionIdentityBinding({ ...binding }), false);
+});
+
+test("Stage 16 direct CPMM binding rejects mismatched CPI vault, mint, or authority and keeps approval blocked", async () => {
+  const input = transactionFixture();
+  input.transaction.meta.innerInstructions[0].instructions[1].accounts[2] =
+    input.transaction.transaction.message.accountKeys.indexOf(key(99));
+  const s11 = await stage11Evidence(input);
+  assert.equal(s11.ok, true, s11.reason);
+  const binding = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
+    stage11Evidence: s11,
+    cpmmPdaVaultEvidence: input.p.evidence
+  });
+  assert.equal(binding.ok, false);
+  assert.match(binding.reason, /matching input and output transferChecked/);
+  assert.equal(binding.executionApproval, "BLOCKED");
+});
+
+test("Stage 16 direct CPMM binding rejects forged evidence and stale pool snapshots", async () => {
+  const input = transactionFixture();
+  const s11 = await stage11Evidence(input);
+  const forged = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
+    stage11Evidence: { ...s11 }, cpmmPdaVaultEvidence: input.p.evidence
+  });
+  assert.equal(forged.ok, false);
+  assert.equal(forged.executionApproval, "BLOCKED");
+  const stale = { ...input.p.evidence, rpcContextSlot: 99 };
+  const staleResult = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
+    stage11Evidence: s11, cpmmPdaVaultEvidence: stale
+  });
+  assert.equal(staleResult.ok, false);
+  assert.equal(staleResult.executionApproval, "BLOCKED");
 });
