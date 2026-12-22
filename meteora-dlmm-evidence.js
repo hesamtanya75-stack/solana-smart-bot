@@ -335,6 +335,47 @@ async function verifyMeteoraPoolPda(input = {}) {
   }
 }
 
+async function verifyMeteoraPoolAndReservePdas(input = {}) {
+  try {
+    const [pool, reserves] = await Promise.all([
+      verifyMeteoraPoolPda(input),
+      verifyMeteoraReservePdas(input)
+    ]);
+    if (!pool.ok) throw Error("Meteora pool PDA evidence rejected: " + pool.reason);
+    if (!reserves.ok) throw Error("Meteora reserve PDA evidence rejected: " + reserves.reason);
+    if (pool.accountAddress !== reserves.accountAddress ||
+        pool.tokenXMint !== reserves.tokenXMint ||
+        pool.tokenYMint !== reserves.tokenYMint ||
+        pool.reserveX !== reserves.reserveX ||
+        pool.reserveY !== reserves.reserveY) {
+      throw Error("Meteora pool and reserve PDA proofs do not describe the same immutable LbPair snapshot");
+    }
+    return Object.freeze({
+      ...pool,
+      reason: "Pinned Meteora PairType=2 LbPair snapshot with pool PDA and both reserve PDAs independently re-derived",
+      poolPdaVerified: true,
+      poolPdaBump: pool.poolPdaBump,
+      reservePdasVerified: true,
+      reserveXBump: reserves.reserveXBump,
+      reserveYBump: reserves.reserveYBump,
+      mintAccountsVerified: false,
+      reserveAccountsVerified: false,
+      transactionTimeStateVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return Object.freeze({
+      ok: false,
+      reason: error?.message || "Meteora combined pool/reserve PDA evidence rejected",
+      poolPdaVerified: false,
+      reservePdasVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  }
+}
+
 module.exports = Object.freeze({
   METEORA_DLMM_PROGRAM_ID,
   SOURCE_REPOSITORY,
@@ -345,5 +386,6 @@ module.exports = Object.freeze({
   OFFSETS,
   decodeMeteoraLbPairAccount,
   verifyMeteoraReservePdas,
-  verifyMeteoraPoolPda
+  verifyMeteoraPoolPda,
+  verifyMeteoraPoolAndReservePdas
 });
