@@ -348,3 +348,74 @@ Code/test commit: `29d8fce8372b7f743a0eb0f48e2c62b7d72a07b5` (`test(v29): assert
 - Both workflows completed successfully for the code/test commit. The following documentation-only commit does not change the tested code.
 
 These results verify the explicit rejection boundary only. They do not indicate V2 decoding support or execution readiness.
+
+
+## 13. RoutePlanStepV2 nested schema and account-role review — 2026-12-22
+
+The same pinned first-party IDL from section 11 was parsed again, this time including the nested route-plan types and the exact account-meta flags. This is a schema review only; no runtime decoder or account-binding behavior was changed.
+
+### Nested route-plan structure
+
+The four V2 instructions reference `RoutePlanStepV2`, not the legacy `RoutePlanStep`. The pinned IDL defines each step as:
+
+- `swap`: a tagged `Swap` enum value, with optional variant-specific fields;
+- `bps`: `u16`;
+- `input_index`: `u8`;
+- `output_index`: `u8`.
+
+The `Swap` enum contains protocol-specific variants including `Raydium`, `RaydiumClmm`, `RaydiumCP`, `WhirlpoolSwapV2`, `MeteoraDlmmSwapV2`, and `MeteoraDammV2`, among many others. Some variants carry additional fields. For example, `WhirlpoolSwapV2` has `a_to_b` and optional `remaining_accounts_info`; `MeteoraDlmmSwapV2` has `remaining_accounts_info`. That nested type is a vector of slices, each with `accounts_type: u8` and `length: u8`.
+
+**Decoder implication:** a V2 decoder must parse the V2 enum variant and its variant-specific payloads, plus the V2 step indices and optional remaining-account metadata. Reusing the legacy `RoutePlanStep` parser or treating the route plan as a flat list of AMM labels is not schema-equivalent. This IDL structure alone does not prove the runtime CPI account interpretation for every enum variant.
+
+### Exact top-level account roles and privileges
+
+For both direct V2 variants, the IDL declares these positions:
+
+| Index | Role | Required privilege |
+|---:|---|---|
+| 0 | user transfer authority | signer, readonly |
+| 1 | user source token account | writable |
+| 2 | user destination token account | writable |
+| 3 | source mint | readonly |
+| 4 | destination mint | readonly |
+| 5 | source token program | readonly |
+| 6 | destination token program | readonly |
+| 7 | destination token account | optional, writable when present |
+| 8 | event authority | readonly; pinned address in IDL |
+| 9 | program | readonly |
+
+For both shared-account V2 variants, the IDL declares:
+
+| Index | Role | Required privilege |
+|---:|---|---|
+| 0 | program authority | readonly |
+| 1 | user transfer authority | signer, readonly |
+| 2 | source token account | writable |
+| 3 | program source token account | writable |
+| 4 | program destination token account | writable |
+| 5 | destination token account | writable |
+| 6 | source mint | readonly |
+| 7 | destination mint | readonly |
+| 8 | source token program | readonly |
+| 9 | destination token program | readonly |
+| 10 | event authority | readonly; pinned address in IDL |
+| 11 | program | readonly |
+
+These are IDL-declared metas, not proof that transaction-wide compiled privileges have no escalation. Any future binder must reconcile the declared roles against the compiled message, ALT-resolved key order, and the actual optional-account encoding rules. The shared-account and direct-account layouts are distinct and must not share one positional validator.
+
+### V2 argument-width differences
+
+The pinned IDL confirms the following argument order:
+
+- `route_v2`: `in_amount: u64`, `quoted_out_amount: u64`, `slippage_bps: u16`, `platform_fee_bps: u16`, `positive_slippage_bps: u16`, `route_plan: Vec<RoutePlanStepV2>`.
+- `exact_out_route_v2`: `out_amount: u64`, `quoted_in_amount: u64`, then the same three `u16` basis-point fields, then `route_plan`.
+- `shared_accounts_route_v2`: leading `id: u8`, then the exact-in fields and V2 route plan.
+- `shared_accounts_exact_out_route_v2`: leading `id: u8`, then the exact-out fields and V2 route plan.
+
+In particular, V2 `platform_fee_bps` is `u16` in this IDL, unlike the legacy V6 route layouts that use `u8`. A decoder must preserve the declared widths and order; it must not reuse legacy field offsets.
+
+### Decision
+
+The first-party IDL now provides enough structural detail to design a separate V2 parser and per-variant account-role validators, but it does not establish deployed-program behavior for Token-2022 transfer-fee ordering, the precise minimum-output enforcement point, or the semantics of every nested swap variant. No V2 implementation is promoted by this review. All four variants remain rejected by the current decoder and execution remains BLOCKED.
+
+Source: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/aggregator.json
