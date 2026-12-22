@@ -153,7 +153,7 @@ const entries = [
   {
     name: "Meteora DLMM",
     programId: PROGRAM_IDS.meteoraDlmm,
-    evidenceScope: "pinned-idl-sdk-lbpair-layout-and-reserve-pda-evidence-only",
+    evidenceScope: "pinned-idl-sdk-lbpair-pool-reserve-pda-and-classic-token-mint-reserve-account-evidence",
     implementation: "meteora-dlmm-evidence.js",
     schemaSource: {
       repository: "MeteoraAg/dlmm-sdk",
@@ -177,13 +177,15 @@ const entries = [
     poolPdaVerificationImplemented: true,
     poolPdaSupportedPairTypes: [2],
     reservePdaVerificationImplemented: true,
-    mintPairVerificationImplemented: false,
+    mintPairVerificationImplemented: true,
+    mintAccountOwnerAndInitializationVerificationImplemented: true,
+    reserveAccountMintAndLbPairAuthorityVerificationImplemented: true,
     vaultPdaAndAuthorityVerificationImplemented: false,
     deployedProgramSourceEquivalenceVerified: false,
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "Pool PDA derivation is fixture-tested only for PairType=2 customizable-permissionless pools using the pinned SDK ILM_BASE and sorted mint seeds; PairTypes 0, 1, and 3 remain unsupported and fail-closed. Reserve PDA derivation is fixture-tested against [lb_pair, mint]. Independent mint-account validation, reserve account owner/mint/authority verification, deployed program binary provenance, and transaction-time state proof remain unimplemented. The on-chain program source is not open sourced; remain fail-closed."
+    blocker: "Pool PDA derivation is fixture-tested only for PairType=2 customizable-permissionless pools using the pinned SDK ILM_BASE and sorted mint seeds; PairTypes 0, 1, and 3 remain unsupported and fail-closed. Reserve PDA derivation is fixture-tested against [lb_pair, mint]. Classic SPL mint initialization/owner and reserve mint/LbPair-authority bindings are now validated from one confirmed getMultipleAccounts snapshot; Token-2022 flags/extensions remain fail-closed. Deployed program binary provenance and transaction-time state proof remain unimplemented. The on-chain program source is not open sourced; remain fail-closed."
   },
   {
     name: "Raydium CLMM",
