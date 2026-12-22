@@ -119,3 +119,33 @@ No new V29 stage is introduced. V29 remains closed to execution.
 The pinned CPMM source commit `3d69122790e97cd6aff24e8ba95940793773f58c` defines the swap context with 13 fixed accounts; its Token-2022 `transfer_checked` CPI helpers do not forward dynamic remaining accounts. The source mint-extension allowlist excludes TransferHook. V29 therefore rejects any additional top-level CPMM swap account and rejects Token-2022 mint extension type 14 in its raw CPMM mint evidence parser. This is a verified fail-closed boundary, not TransferHook support. Negative tests cover both rejection cases. See Section 14 of `docs/RAYDIUM_CPMM_EVIDENCE_V29.md`.
 
 The current implementation does not alter the existing blockers: historical PoolState/AmmConfig raw bytes remain unavailable, Audit-to-Live remains 0/14, Jupiter minimum-output/Token-2022 fee semantics remain unverified, and execution approval remains BLOCKED.
+
+
+## Re-audit of current branch HEAD — 2026-12-22
+
+This addendum supersedes the earlier snapshot reference for the current branch HEAD only. It does not authorize execution.
+
+- Current branch HEAD reviewed: `1c6ffe94fec9a2e0713a9039624656016d232c49`.
+- The previous audit snapshot `b1a40dfc7a1eb17cd5d41c45013a8ccaa6590475` is 21 commits behind this HEAD.
+- The GitHub compare lists eight changed paths since that snapshot: the CPMM capture workflow/script/request and capture evidence note; this audit note; the Jupiter route_v2 evidence-boundary note; the historical CPMM verifier; and its tests.
+- Node CI run `51077938990`, job `157715174947`, on this exact HEAD completed successfully. The raw job log reports **284 tests, 284 pass, 0 fail**. This is unit/isolated test evidence only.
+- The same job packaged the isolated V29 snapshot and SHA-256 and uploaded artifact `solana-smart-bot-v29-stage16-route-cpi-guard-isolated`. It is not a production artifact or authorization to deploy.
+- The current `main` ref observed during this review was `0688bc01a0d2b2de20d321c4324e75e7e5759e89`. No write was made to `main`.
+
+### CPMM evidence update
+
+The new read-only forward capture documents transaction `3GHTEVD1pMePA6NocZVanJkixFLqyF2AW3Eg7A6hvZzyYUFkJE3joPr6RzeoFCBFSHDpyiSvdKKLTDDWqm7osGGV` at slot `484609318`. It records before/after raw snapshots for PoolState, AmmConfig, and both vaults; SHA-256 values; canonical owners and byte lengths; and vault raw token amounts that match the transaction's pre/post token-balance metadata. This is forward capture evidence only and is not a substitute for the requested historical state at slot `484262363`.
+
+The historical verifier and artifact builder now cover all four accounts (PoolState 637 bytes, AmmConfig 236 bytes, Token-2022 Vault0 178 bytes, SPL Token Vault1 165 bytes). The artifact builder independently validates each Base64 payload, pinned length, SHA-256, all four historical verification flags, and each last-write cursor, then emits all four raw accounts and decoded fields. The earlier claim that the verifier script/artifact omitted Vault0 and Vault1 is incorrect; the current source does include both vaults. No live Helius historical response has been captured, so this remains **BLOCKED**.
+
+### Reconfirmed blockers at current HEAD
+
+1. **Jupiter V6 route_v2 minimum output:** the decoder exposes `quoted_out_amount` and `slippage_bps`; the helper computes an inspection candidate using ceiling division. Public schema/client documentation and the older audit for legacy `route` variants do not prove the exact deployed `route_v2` processor arithmetic or comparison operand. `minimumOutputVerified=false`.
+2. **Token-2022 fee semantics:** the helper computes fee-aware net output from TransferFeeConfig, TransferFeeAmount and epoch evidence, but no exact deployed Jupiter processor evidence proves whether route_v2's on-chain slippage comparison is gross or net of Token-2022 transfer fees across the supported route/CPI path. `token2022FeeSemanticsVerified=false`.
+3. **CPMM historical raw account evidence:** the live forward capture is at slot `484609318`; required transaction-time historical state is slot `484262363`. Helius historical RPC response for the exact transaction position remains unavailable in the reviewed evidence. Current/latest snapshots are not acceptable substitutes.
+4. **Audit-to-live traceability:** the Proof of Audits result remains 0/14 matched and 14/14 changed. Without audit-firm/protocol-supplied exact reviewed commits, instruction-to-handler scope paths, and a defensible mapping to the POA-rebuilt live source, this cannot be resolved by local repository edits or guessed mappings. Keep BLOCKED; 0/14 is a traceability result, not a count of vulnerabilities.
+5. **Program provenance/approval:** deployed binary and upgrade-authority provenance plus independent execution review remain incomplete. Manifest approval remains false/BLOCKED.
+
+### Current safety gate
+
+Fail-Closed **ON**; Mainnet trading **OFF**; signing **OFF**; submission **OFF**; Execution Approval **BLOCKED**. No PR merge or production deploy. No changes to `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, or Live State. Deno was not run or changed. No V29 stage was added.
