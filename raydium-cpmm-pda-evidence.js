@@ -3,6 +3,7 @@ const { createHash } = require("node:crypto");
 const PROGRAM_ID = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const verifiedCpmmPdaVaultEvidence = new WeakSet();
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const P = (1n << 255n) - 19n;
 const mod = n => ((n % P) + P) % P;
@@ -37,6 +38,9 @@ const v0=parseTokenAccount(vault0Info,f.token0Program,f.token0Mint,auth,"token0 
 if(lpMintInfo?.owner!==TOKEN)throw Error("LP mint must be owned by classic SPL Token Program");const lp=accountBytes(lpMintInfo,"LP mint");if(lp.length!==82||lp[44]!==pool[330]||lp[45]!==1)throw Error("LP mint layout, decimals, or initialized state mismatch");
 if(observationInfo?.owner!==PROGRAM_ID||accountBytes(observationInfo,"observation").length!==4075)throw Error("observation account owner or size mismatch");
 if(expected){for(const [k,v] of Object.entries(expected)){if(f[k]!==v)throw Error("expected "+k+" mismatch");}}
-return Object.freeze({ok:true,source:"solana-json-rpc",commitment:"confirmed",rpcContextSlot,poolAddress,ammConfigAddress,authority:auth,derivedPdas:Object.freeze(Object.fromEntries(Object.entries(derived).map(([k,v])=>[k,Object.freeze(v)]))),poolFields:Object.freeze(f),vaults:Object.freeze({token0:Object.freeze(v0),token1:Object.freeze(v1)}),mints:Object.freeze({token0:Object.freeze(m0),token1:Object.freeze(m1)}),lpMint:Object.freeze({address:f.lpMint,decimals:lp[44]}),observation:f.observation,executionApproved:false});
+const result=Object.freeze({ok:true,source:"solana-json-rpc",commitment:"confirmed",rpcContextSlot,poolAddress,ammConfigAddress,authority:auth,derivedPdas:Object.freeze(Object.fromEntries(Object.entries(derived).map(([k,v])=>[k,Object.freeze(v)]))),poolFields:Object.freeze(f),vaults:Object.freeze({token0:Object.freeze(v0),token1:Object.freeze(v1)}),mints:Object.freeze({token0:Object.freeze(m0),token1:Object.freeze(m1)}),lpMint:Object.freeze({address:f.lpMint,decimals:lp[44]}),observation:f.observation,executionApproved:false});
+verifiedCpmmPdaVaultEvidence.add(result);
+return result;
 }catch(e){return Object.freeze({ok:false,reason:e?.message||"CPMM PDA/vault evidence rejected",executionApproved:false});}}
-module.exports={PROGRAM_ID,TOKEN,TOKEN_2022,findPda,verifyRaydiumCpmmPdaVaultEvidence};
+function isVerifiedRaydiumCpmmPdaVaultEvidence(value){return !!value&&typeof value==="object"&&verifiedCpmmPdaVaultEvidence.has(value);}
+module.exports={PROGRAM_ID,TOKEN,TOKEN_2022,findPda,verifyRaydiumCpmmPdaVaultEvidence,isVerifiedRaydiumCpmmPdaVaultEvidence};
