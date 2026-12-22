@@ -170,3 +170,17 @@ This checkpoint supersedes the earlier CI/branch-head timestamps above. It is do
 - Audit-to-Live remains 0/14 MATCH. No local mapping was fabricated; external reviewed-commit and handler-scope evidence is still required.
 
 Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED; no PR merge or production deploy. `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, and Live State were not touched. Deno was not run or changed. No new V29 stage was added.
+
+
+## Token-2022 fee reference vectors — 2026-12-22
+
+A new isolated test file, `tests/token-2022-sdk-reference-vectors.test.mjs`, adds deterministic reference vectors for SPL Token-2022 transfer-fee arithmetic:
+- ceiling rounding for fractional fees;
+- older/newer fee schedule selection at the epoch boundary;
+- maximum-fee capping;
+- u64 overflow rejection;
+- net-output threshold comparison after fee deduction.
+
+These tests exercise the repository's verified TLV decoder and fee policy. They are arithmetic reference vectors; they do **not** import or execute `@solana/spl-token`, do not fetch live mint/epoch data, and do not prove Jupiter's deployed `route_v2` processor semantics. The user-provided SDK snippet is therefore treated as an independent comparison model, not as a new runtime dependency or an approval signal.
+
+No runtime code, signing boundary, transaction submission path, Worker, secrets, KV, or live state was changed. The V29 evidence flags remain `minimumOutputVerified=false` and `token2022FeeSemanticsVerified=false` pending deployed processor evidence. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
