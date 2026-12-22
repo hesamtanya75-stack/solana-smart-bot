@@ -209,6 +209,12 @@ jobs:
           console.log("CPMM_RAW_POOLSTATE_AMMCONFIG_VALIDATION=PASS");
           NODE
 
+      - name: Derive CPMM PDAs and validate raw vault/mint accounts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/verify-raydium-cpmm-pda-vault.mjs
+
       - name: Checkout exact deployed-source candidate
         shell: bash
         run: |
@@ -286,3 +292,4 @@ jobs:
             raydium-cpmm-raw-rpc-summary.json
             raydium-cpmm-raw-rpc.sha256
             raydium-cpmm-raw-account-validation.json
+            raydium-cpmm-pda-vault-validation.json
