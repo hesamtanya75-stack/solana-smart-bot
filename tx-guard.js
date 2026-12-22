@@ -497,7 +497,7 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
       // In particular, CloseAccount is deliberately not supported: an
       // idempotent ATA create does not prove that the account was new here,
       // nor that closing it cannot return pre-existing user funds.
-      throw new Error("unsupported additional top-level instruction");
+      throw new Error("unsupported additional top-level instructions");
     }
   });
 
