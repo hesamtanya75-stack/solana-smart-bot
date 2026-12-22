@@ -49,7 +49,7 @@ test("binds verified source and destination ATA evidence to the Jupiter route an
     decodedInstruction: { instruction: "route", inAmount: "75" }
   };
   const rpcEvidence = (mint, derivedAta, amount) => rpcAtaEvidence(mint, derivedAta, amount);
-  const sourceEvidence = await rpcEvidence(MINT, sourceAta, "100");
+  const sourceEvidence = await rpcWsolEvidence("100");
   const userDestinationEvidence = await rpcEvidence(outputMint, destinationAta, "0");
   const result = evidence.bindJupiterRouteWalletTokenEvidence({
     routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
@@ -66,7 +66,7 @@ test("binds verified source and destination ATA evidence to the Jupiter route an
   assert.equal(result.executionApproved, false);
   const forged = evidence.bindJupiterRouteWalletTokenEvidence({
     routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
-    sourceEvidence: { ...(await rpcEvidence(MINT, sourceAta, "100")) },
+    sourceEvidence: { ...(await rpcWsolEvidence("100")) },
     userDestinationEvidence: await rpcEvidence(outputMint, destinationAta, "0")
   });
   assert.equal(forged.ok, false);
@@ -85,7 +85,7 @@ test("rejects route token evidence with insufficient source balance, wrong mint,
   const rpcEvidence = (mint, derivedAta, amount, slot=123456) => rpcAtaEvidence(mint, derivedAta, amount, slot);
   const base = {
     routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
-    sourceEvidence: await rpcEvidence(MINT, sourceAta, "74"),
+    sourceEvidence: await rpcWsolEvidence("74"),
     userDestinationEvidence: await rpcEvidence(outputMint, destinationAta, "0")
   };
   let result = evidence.bindJupiterRouteWalletTokenEvidence(base);
@@ -94,7 +94,7 @@ test("rejects route token evidence with insufficient source balance, wrong mint,
 
   result = evidence.bindJupiterRouteWalletTokenEvidence({
     ...base,
-    sourceEvidence: await rpcEvidence(MINT, sourceAta, "100", 123456),
+    sourceEvidence: await rpcWsolEvidence("100", 123456),
     userDestinationEvidence: await rpcEvidence(outputMint, destinationAta, "0", 123457)
   });
   assert.equal(result.ok, false);
@@ -108,7 +108,7 @@ test("rejects route token evidence with insufficient source balance, wrong mint,
   result = evidence.bindJupiterRouteWalletTokenEvidence({
     ...base,
     routeBinding: wrongRouteBinding,
-    sourceEvidence: await rpcEvidence(MINT, sourceAta, "100")
+    sourceEvidence: await rpcWsolEvidence("100")
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /source token account is not verified/);
@@ -173,7 +173,7 @@ test("destination vault parser evidence cannot bind to Jupiter without independe
   };
   const walletTokenEvidence = evidence.bindJupiterRouteWalletTokenEvidence({
     routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
-    sourceEvidence: await rpcAtaEvidence(MINT, sourceAta, "10", 456789),
+    sourceEvidence: await rpcWsolEvidence("10", 456789),
     userDestinationEvidence: await rpcAtaEvidence(outputMint, userDestinationAta, "0", 456789)
   });
   const vaultToken = new Uint8Array(165);
@@ -550,7 +550,7 @@ function wrappedSolFixture(amount = 5000n, reserve = 2039280n, slot = 123456) {
   return { ata, tokenAccountInfo: info, mintAccountInfo: mintInfo, slot };
 }
 
-test("derives and verifies the bot's native WSOL ATA with lamports, reserve and token amount bound", async () => {
+async function rpcWsolEvidence(amount, slot = 123456) {\n  const fixture = wrappedSolFixture(BigInt(amount), 2039280n, slot);\n  return evidence.fetchAndVerifyWrappedSolAtaEvidence({\n    wallet: WALLET,\n    rpcRequest: async () => ({ result: { context: { slot }, value: [fixture.tokenAccountInfo, fixture.mintAccountInfo] } })\n  });\n}\n\ntest("derives and verifies the bot's native WSOL ATA with lamports, reserve and token amount bound", async () => {
   const fixture = wrappedSolFixture();
   assert.equal(await evidence.deriveAssociatedTokenAddress(WALLET, MINT), fixture.ata);
   let request;
@@ -584,7 +584,7 @@ test("fails closed when WSOL native flag, reserve, amount, owner or account pres
   };
   let result = await make(f => {
     const bytes = Buffer.from(f.tokenAccountInfo.data[0], "base64");
-    bytes.writeUInt32LE(0, 109);
+    bytes.writeUInt32LE(0, 109); bytes.fill(0, 113, 121);
     f.tokenAccountInfo.data = [bytes.toString("base64"), "base64"];
   });
   assert.equal(result.ok, false);
