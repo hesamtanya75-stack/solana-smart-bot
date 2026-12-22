@@ -15,6 +15,12 @@ const jupiterRouteV2Decoder = require("./jupiter-v6-route-v2-decoder.js");
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const SYSTEM_PROGRAM_ID = programManifest.PROGRAM_IDS.system;
+const COMPUTE_BUDGET_PROGRAM_ID = "ComputeBudget111111111111111111111111111111";
+const ASSOCIATED_TOKEN_PROGRAM_ID = programManifest.PROGRAM_IDS.associatedToken;
+const CLASSIC_TOKEN_PROGRAM_ID = programManifest.PROGRAM_IDS.classicToken;
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+const DEFAULT_MAX_PRIORITY_FEE_LAMPORTS = 1000000;
+const MAX_COMPUTE_UNIT_LIMIT = 1400000;
 
 function fail(reason) {
   return { ok: false, reason: String(reason || "transaction rejected") };
@@ -109,6 +115,11 @@ function cloneAndFreezeConfig(input) {
   if (!Number.isInteger(maxTransactionBytes) || maxTransactionBytes < 1 || maxTransactionBytes > 1232) {
     throw new Error("maxTransactionBytes must be an integer from 1 to 1232");
   }
+  const maxPriorityFeeLamports = input.maxPriorityFeeLamports === undefined
+    ? DEFAULT_MAX_PRIORITY_FEE_LAMPORTS : input.maxPriorityFeeLamports;
+  if (!Number.isSafeInteger(maxPriorityFeeLamports) || maxPriorityFeeLamports < 0) {
+    throw new Error("maxPriorityFeeLamports must be a non-negative safe integer");
+  }
 
   const addressLookupTables = {};
   if (input.addressLookupTables !== undefined) {
@@ -140,6 +151,7 @@ function cloneAndFreezeConfig(input) {
     expectedSwapAccounts,
     maxInstructions,
     maxTransactionBytes,
+    maxPriorityFeeLamports,
     addressLookupTables
   });
 }
@@ -375,6 +387,137 @@ function inspectSystemInstruction(instruction, keys, privileges, config) {
   return null;
 }
 
+
+/*
+ * Inspection-only allowlist for safe top-level setup around one direct route_v2:
+ * Compute Budget, wallet-owned idempotent ATA creation, and an exact native-SOL
+ * wrap into the route's WSOL source account followed immediately by SyncNative.
+ * Closing token accounts and all other wrapper instructions remain rejected.
+ */
+function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
+  const swapPosition = parsed.instructions.indexOf(swapInstruction);
+  if (parsed.instructions.length === 1) {
+    return {
+      surroundingInstructions: [],
+      priorityFeeLamports: "0",
+      ataAddressDerivationVerified: false,
+      wsolAccountStateVerified: false
+    };
+  }
+  if (swap.instruction !== "route_v2") {
+    throw new Error("additional instructions are supported only around Jupiter route_v2");
+  }
+  const wallet = config.walletPublicKey;
+  const inputs = [swap.sourceTokenAccount, swap.sourceMint, swap.sourceTokenProgram];
+  const outputs = [swap.userDestinationTokenAccount, swap.destinationMint, swap.destinationTokenProgram];
+  const summary = [];
+  const createdAccounts = new Set();
+  let unitLimit = null;
+  let unitPrice = null;
+  let wrapped = false;
+  let pendingSync = null;
+
+  const readUint = bytes => bytes.reduceRight((n, byte) => (n << 8n) | BigInt(byte), 0n);
+  const requirePrivilege = (accountIndex, { signer, writable }, label) => {
+    const actual = parsed.accountPrivileges[accountIndex];
+    if (!actual || actual.signer !== signer || actual.writable !== writable) {
+      throw new Error(label + " signer/writable privilege mismatch");
+    }
+  };
+  const isWrappedSolSource = account => inputs[0] === account &&
+    inputs[1] === WRAPPED_SOL_MINT && inputs[2] === CLASSIC_TOKEN_PROGRAM_ID;
+
+  parsed.instructions.forEach((instruction, position) => {
+    if (instruction === swapInstruction) {
+      if (pendingSync) throw new Error("wrapped SOL transfer must be followed by SyncNative");
+      return;
+    }
+    const programId = parsed.accountKeys[instruction.programIdIndex];
+    const accounts = instruction.accountIndexes.map(index => parsed.accountKeys[index]);
+    const data = instruction.data;
+    const beforeSwap = position < swapPosition;
+
+    if (pendingSync) {
+      if (programId !== CLASSIC_TOKEN_PROGRAM_ID || data.length !== 1 || data[0] !== 17 ||
+          instruction.accountIndexes.length !== 1 || accounts[0] !== pendingSync) {
+        throw new Error("wrapped SOL transfer must be followed by SyncNative");
+      }
+      requirePrivilege(instruction.accountIndexes[0], { signer: false, writable: true }, "SyncNative account");
+      pendingSync = null;
+      summary.push("syncNative");
+    } else if (programId === COMPUTE_BUDGET_PROGRAM_ID && beforeSwap &&
+        instruction.accountIndexes.length === 0) {
+      if (data.length === 5 && data[0] === 2 && unitLimit === null) {
+        unitLimit = readUint(data.subarray(1));
+        if (unitLimit < 1n || unitLimit > BigInt(MAX_COMPUTE_UNIT_LIMIT)) {
+          throw new Error("compute unit limit is outside 1..1400000");
+        }
+        summary.push("setComputeUnitLimit");
+      } else if (data.length === 9 && data[0] === 3 && unitPrice === null) {
+        unitPrice = readUint(data.subarray(1));
+        summary.push("setComputeUnitPrice");
+      } else {
+        throw new Error("unsupported or duplicate Compute Budget instruction");
+      }
+    } else if (programId === ASSOCIATED_TOKEN_PROGRAM_ID && beforeSwap) {
+      if (instruction.accountIndexes.length !== 6 || data.length !== 1 || data[0] !== 1) {
+        throw new Error("only canonical idempotent Associated Token Account creation is supported");
+      }
+      const [funder, account, owner, mint, system, tokenProgram] = accounts;
+      const bound = [inputs, outputs].some(([a, m, p]) =>
+        account === a && mint === m && tokenProgram === p);
+      if (funder !== wallet || owner !== wallet || system !== config.systemProgramId ||
+          !bound || createdAccounts.has(account)) {
+        throw new Error("associated token account creation is not bound to the wallet and swap accounts");
+      }
+      const [funderIndex, accountIndex, ownerIndex, mintIndex, systemIndex, tokenIndex] = instruction.accountIndexes;
+      requirePrivilege(funderIndex, { signer: true, writable: true }, "ATA funder");
+      requirePrivilege(accountIndex, { signer: false, writable: true }, "ATA address");
+      requirePrivilege(ownerIndex, { signer: false, writable: false }, "ATA owner");
+      requirePrivilege(mintIndex, { signer: false, writable: false }, "ATA mint");
+      requirePrivilege(systemIndex, { signer: false, writable: false }, "ATA System Program");
+      requirePrivilege(tokenIndex, { signer: false, writable: false }, "ATA token program");
+      createdAccounts.add(account);
+      summary.push("createAssociatedTokenAccountIdempotent");
+    } else if (programId === config.systemProgramId && beforeSwap) {
+      if (wrapped || data.length !== 12 || readU32LE(data, 0) !== 2 ||
+          instruction.accountIndexes.length !== 2 || accounts[0] !== wallet ||
+          accounts[1] !== swap.sourceTokenAccount || !isWrappedSolSource(accounts[1]) ||
+          readUint(data.subarray(4)) !== BigInt(swap.inAmount)) {
+        throw new Error("System transfer is not an exact wrap of the route_v2 WSOL input amount");
+      }
+      requirePrivilege(instruction.accountIndexes[0], { signer: true, writable: true }, "SOL wrap source");
+      requirePrivilege(instruction.accountIndexes[1], { signer: false, writable: true }, "SOL wrap destination");
+      wrapped = true;
+      pendingSync = accounts[1];
+      summary.push("wrapSol");
+    } else {
+      // In particular, CloseAccount is deliberately not supported: an
+      // idempotent ATA create does not prove that the account was new here,
+      // nor that closing it cannot return pre-existing user funds.
+      throw new Error("unsupported additional top-level instruction");
+    }
+  });
+
+  if (pendingSync) throw new Error("wrapped SOL transfer must be followed by SyncNative");
+  if (unitPrice !== null && unitLimit === null) {
+    throw new Error("compute unit price requires an explicit compute unit limit");
+  }
+  const priorityFee = unitPrice === null ? 0n :
+    (unitLimit * unitPrice + 999999n) / 1000000n;
+  if (priorityFee > BigInt(config.maxPriorityFeeLamports)) {
+    throw new Error("priority fee exceeds configured maximum");
+  }
+  return {
+    surroundingInstructions: summary,
+    priorityFeeLamports: priorityFee.toString(),
+    // The ATA program validates its PDA during execution; this inspection
+    // does not independently derive the address or inspect its account bytes.
+    ataAddressDerivationVerified: false,
+    wsolAccountStateVerified: false
+  };
+}
+
 function decodeJupiterInstructionForInspection(parsed, instruction) {
   const programId = parsed.accountKeys[instruction.programIdIndex];
   const data = instruction.data;
@@ -452,13 +595,12 @@ function inspectJupiterV6Transaction(input) {
     if (jupiterInstructions.length !== 1) {
       throw new Error("exactly one pinned Jupiter V6 instruction is required");
     }
-    if (parsed.instructions.length !== 1) {
-      throw new Error("unsupported additional top-level instructions prevent Jupiter-only inspection");
-    }
     const ix = jupiterInstructions[0];
     const decoded = decodeJupiterInstructionForInspection(parsed, ix);
     if (!decoded.ok) throw new Error("Jupiter V6 instruction decode rejected: " + decoded.reason);
+    const surrounding = inspectSurroundingInstructions(parsed, ix, decoded, safeConfig);
     return {
+      ...surrounding,
       ok: true,
       reason: "Jupiter V6 instruction decoded for inspection only; execution remains blocked",
       instructionDecoded: true,
@@ -576,15 +718,17 @@ function guardJupiterTransaction(input) {
       parsed.accountKeys[instruction.programIdIndex] === jupiterDecoder.JUPITER_V6_PROGRAM_ID
     );
     if (jupiterInstructions.length > 0) {
-      if (jupiterInstructions.length !== 1 || parsed.instructions.length !== 1) {
-        throw new Error("Jupiter inspection requires exactly one top-level instruction and no additional instructions");
+      if (jupiterInstructions.length !== 1) {
+        throw new Error("Jupiter inspection requires exactly one Jupiter instruction");
       }
       const instruction = jupiterInstructions[0];
       const decoded = decodeJupiterInstructionForInspection(parsed, instruction);
       if (!decoded.ok) {
         throw new Error("Jupiter V6 instruction decode rejected: " + decoded.reason);
       }
+      const surrounding = inspectSurroundingInstructions(parsed, instruction, decoded, safeConfig);
       return {
+        ...surrounding,
         ...fail("Jupiter V6 instruction decoded by Transaction Guard, but execution remains blocked pending complete V29 evidence"),
         instructionDecoded: true,
         programIdentityVerified: decoded.programIdentityVerified === true,
