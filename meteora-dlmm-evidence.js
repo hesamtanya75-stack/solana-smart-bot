@@ -376,6 +376,120 @@ async function verifyMeteoraPoolAndReservePdas(input = {}) {
   }
 }
 
+
+const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+function decodeClassicTokenAccount(accountInfo, label, expectedLength) {
+  if (!accountInfo || accountInfo.owner !== TOKEN_PROGRAM_ID ||
+      accountInfo.executable !== false ||
+      !Number.isSafeInteger(accountInfo.lamports) || accountInfo.lamports <= 0) {
+    throw Error(label + " classic Token Program owner or metadata invalid");
+  }
+  const bytes = decodeBase64(accountInfo.data);
+  if (bytes.length !== expectedLength) throw Error(label + " account length unsupported");
+  return bytes;
+}
+
+async function verifyMeteoraMintAndReserveAccounts({
+  accountAddress, accountInfo, rpcRequest, minimumContextSlot
+} = {}) {
+  try {
+    if (typeof rpcRequest !== "function") throw Error("read-only Solana RPC request function required");
+    if (minimumContextSlot !== undefined &&
+        (!Number.isSafeInteger(minimumContextSlot) || minimumContextSlot <= 0)) {
+      throw Error("minimum RPC context slot invalid");
+    }
+
+    const pdaEvidence = await verifyMeteoraPoolAndReservePdas({ accountAddress, accountInfo });
+    if (!pdaEvidence.ok || !pdaEvidence.poolPdaVerified || !pdaEvidence.reservePdasVerified) {
+      throw Error("Meteora pool/reserve PDA evidence required: " + (pdaEvidence.reason || "incomplete"));
+    }
+
+    // The pinned LbPair token-program flags are not yet mapped to a verified
+    // Token-2022 extension policy. Only flag 0 (classic SPL Token) is accepted.
+    if (pdaEvidence.tokenMintXProgramFlag !== 0 || pdaEvidence.tokenMintYProgramFlag !== 0) {
+      throw Error("Meteora Token-2022 mint program flag unsupported; fail-closed");
+    }
+
+    const config = {
+      encoding: "base64",
+      commitment: "confirmed",
+      ...(minimumContextSlot ? { minContextSlot: minimumContextSlot } : {})
+    };
+    const response = await rpcRequest("getMultipleAccounts", [[
+      accountAddress, pdaEvidence.tokenXMint, pdaEvidence.tokenYMint,
+      pdaEvidence.reserveX, pdaEvidence.reserveY
+    ], config]);
+    const result = response?.result;
+    const slot = result?.context?.slot;
+    if (!Number.isSafeInteger(slot) || slot <= 0 ||
+        !Array.isArray(result.value) || result.value.length !== 5 ||
+        result.value.some(value => !value)) {
+      throw Error("Meteora pool, mint, or reserve account snapshot incomplete");
+    }
+    if (minimumContextSlot && slot < minimumContextSlot) {
+      throw Error("Meteora account RPC context is older than the required transaction slot");
+    }
+
+    const [poolSnapshot, mintXInfo, mintYInfo, reserveXInfo, reserveYInfo] = result.value;
+    const pinnedPool = decodeBase64(accountInfo.data);
+    const fetchedPool = decodeClassicTokenAccount; // keep pool-owner validation separate from token accounts
+    if (!poolSnapshot || poolSnapshot.owner !== METEORA_DLMM_PROGRAM_ID ||
+        poolSnapshot.executable !== false ||
+        !Number.isSafeInteger(poolSnapshot.lamports) || poolSnapshot.lamports <= 0) {
+      throw Error("Meteora LbPair snapshot owner or metadata invalid");
+    }
+    const fetchedPoolBytes = decodeBase64(poolSnapshot.data);
+    if (fetchedPoolBytes.length !== pinnedPool.length ||
+        fetchedPoolBytes.some((byte, index) => byte !== pinnedPool[index])) {
+      throw Error("Meteora LbPair changed between PDA and token-account reads; snapshot rejected");
+    }
+
+    const mintXBytes = decodeClassicTokenAccount(mintXInfo, "Meteora token X mint", 82);
+    const mintYBytes = decodeClassicTokenAccount(mintYInfo, "Meteora token Y mint", 82);
+    if (mintXBytes[45] !== 1 || mintYBytes[45] !== 1) {
+      throw Error("Meteora mint account is not initialized");
+    }
+
+    function validateReserve(info, expectedMint, label) {
+      const bytes = decodeClassicTokenAccount(info, label, 165);
+      if (readKey(bytes, 0) !== expectedMint) throw Error(label + " mint mismatch");
+      if (readKey(bytes, 32) !== accountAddress) throw Error(label + " authority is not the LbPair");
+      if (bytes[108] !== 1) throw Error(label + " token account is not initialized and unfrozen");
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      if (view.getUint32(72, true) !== 0) throw Error(label + " delegated token account unsupported");
+      if (view.getUint32(129, true) !== 0) throw Error(label + " close-authority token account unsupported");
+      return view.getBigUint64(64, true).toString();
+    }
+
+    const reserveAmountX = validateReserve(reserveXInfo, pdaEvidence.tokenXMint, "Meteora reserve X");
+    const reserveAmountY = validateReserve(reserveYInfo, pdaEvidence.tokenYMint, "Meteora reserve Y");
+    return Object.freeze({
+      ...pdaEvidence,
+      reason: "Meteora PairType=2 pool/reserve PDAs plus classic SPL mint owners, initialized mint layouts, reserve mint bindings, LbPair authority, and one confirmed RPC snapshot validated; Token-2022 remains fail-closed",
+      mintAccountsVerified: true,
+      reserveAccountsVerified: true,
+      reserveAmountX,
+      reserveAmountY,
+      accountRpcContextSlot: slot,
+      accountCommitment: "confirmed",
+      poolAndMintAndReserveSameSnapshotVerified: true,
+      transactionTimeStateVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  } catch (error) {
+    return Object.freeze({
+      ok: false,
+      reason: error?.message || "Meteora mint/reserve account evidence rejected",
+      mintAccountsVerified: false,
+      reserveAccountsVerified: false,
+      poolIdentityVerified: false,
+      executionApproval: "BLOCKED"
+    });
+  }
+}
+
 module.exports = Object.freeze({
   METEORA_DLMM_PROGRAM_ID,
   SOURCE_REPOSITORY,
@@ -387,5 +501,6 @@ module.exports = Object.freeze({
   decodeMeteoraLbPairAccount,
   verifyMeteoraReservePdas,
   verifyMeteoraPoolPda,
-  verifyMeteoraPoolAndReservePdas
+  verifyMeteoraPoolAndReservePdas,
+  verifyMeteoraMintAndReserveAccounts
 });
