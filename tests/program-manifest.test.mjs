@@ -39,7 +39,10 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(entry.schemaSource.commit, "b3187ae53a1b95a201f855a59024a12ca8f5b51a");
   assert.equal(entry.transactionPoolIdentityVerified, true);
   assert.equal(entry.poolStateDecodedFromExplorer, true);
-  assert.equal(entry.poolStateRawRpcVerified, false);
+  assert.equal(entry.poolStateRawRpcVerified, true);
+  assert.equal(entry.ammConfigRawRpcVerified, true);
+  assert.equal(entry.rawAccountEvidenceImplementation, "verifyRaydiumCpmmRawAccountEvidence");
+  assert.equal(entry.rawAccountEvidenceWorkflowRunId, 50981203527);
   assert.equal(entry.deploymentSourceCommit, "3d69122790e97cd6aff24e8ba95940793773f58c");
   assert.equal(entry.externalBuildHashMatchObserved, true);
   assert.equal(entry.externalRebuildEvidence.provider, "Proof of Audits");
@@ -83,7 +86,7 @@ test("Raydium CPMM explorer observations cannot be promoted to raw-RPC or execut
   assert.equal(entry.executionApproved, false);
   assert.equal(manifest.isExecutionApprovedProgram(entry.programId), false);
   assert.match(entry.blocker, /0\/14 instructions matched/);
-  assert.match(entry.blocker, /No CPMM runtime verifier or raw RPC account\/TLV validation is implemented/);
+  assert.match(entry.blocker, /vault token-account TLV\/authority validation/);
 });
 
 test("Meteora DLMM evidence is pinned and extended but remains fail-closed", () => {
