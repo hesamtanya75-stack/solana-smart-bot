@@ -83,9 +83,20 @@ function fixture() {
   config[9] = 0;
   config.writeUInt16LE(11, 10);
 
+  const vault0 = Buffer.alloc(178);
+  decode58("61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4").copy(vault0, 0);
+  vault0.writeBigUInt64LE(123456789n, 64);
+  vault0[108] = 1;
+  const vault1 = Buffer.alloc(165);
+  decode58("A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS").copy(vault1, 0);
+  vault1.writeBigUInt64LE(987654321n, 64);
+  vault1[108] = 1;
+
   return {
     poolAccountInfo: account(PROGRAM_ID, pool),
-    ammConfigAccountInfo: account(PROGRAM_ID, config)
+    ammConfigAccountInfo: account(PROGRAM_ID, config),
+    vault0AccountInfo: account("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", vault0),
+    vault1AccountInfo: account("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", vault1)
   };
 }
 
@@ -94,8 +105,12 @@ function rpcFixture({
   transactionIndex = 42,
   poolAccountInfo,
   ammConfigAccountInfo,
+  vault0AccountInfo,
+  vault1AccountInfo,
   poolValue,
   configValue,
+  vault0Value,
+  vault1Value,
   transactionData = [{
     signature: TRANSACTION_SIGNATURE,
     slot: HISTORICAL_SLOT,
@@ -122,6 +137,8 @@ function rpcFixture({
     }
     const address = params[0];
     const value = address === POOL_ADDRESS ? (poolValue === undefined ? pool : poolValue)
+      : address === "26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1" ? (vault0Value === undefined ? vault0 : vault0Value)
+      : address === "7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ" ? (vault1Value === undefined ? vault1 : vault1Value)
       : (configValue === undefined ? config : configValue);
     return {
       jsonrpc: "2.0",
@@ -142,6 +159,12 @@ test("fetches raw account bytes immediately after the exact finalized transactio
   assert.equal(result.historicalPosition, "immediately-after-transaction");
   assert.equal(result.poolStateRaw.byteLength, 637);
   assert.equal(result.ammConfigRaw.byteLength, 236);
+  assert.equal(result.vault0Raw.byteLength, 178);
+  assert.equal(result.vault1Raw.byteLength, 165);
+  assert.equal(result.vault0Fields.amount, "123456789");
+  assert.equal(result.vault1Fields.amount, "987654321");
+  assert.equal(result.historicalVault0Verified, true);
+  assert.equal(result.historicalVault1Verified, true);
   assert.match(result.poolStateRaw.sha256, /^[a-f0-9]{64}$/);
   assert.match(result.ammConfigRaw.sha256, /^[a-f0-9]{64}$/);
   assert.equal(result.poolFields.ammConfig, AMM_CONFIG_ADDRESS);
@@ -153,7 +176,7 @@ test("fetches raw account bytes immediately after the exact finalized transactio
   assert.equal(result.submissionAllowed, false);
   assert.equal(isVerifiedHistoricalRaydiumCpmmRawAccountEvidence(result), true);
   assert.equal(isVerifiedHistoricalRaydiumCpmmRawAccountEvidence({ ...result }), false);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 5);
   assert.equal(calls[0].method, "getTransactionsForAddress");
   assert.equal(calls[0].params[0], POOL_ADDRESS);
   assert.deepEqual(calls[0].params[1], {
@@ -167,6 +190,12 @@ test("fetches raw account bytes immediately after the exact finalized transactio
       status: "succeeded"
     }
   });
+  assert.deepEqual(calls.slice(1).map((call) => call.params[0]), [
+    POOL_ADDRESS,
+    AMM_CONFIG_ADDRESS,
+    EXPECTED.token0Vault,
+    EXPECTED.token1Vault
+  ]);
   for (const call of calls.slice(1)) {
     assert.equal(call.method, "getHistoricalAccountInfo");
     assert.deepEqual(call.params[1], { slot: HISTORICAL_SLOT, transactionIndex: 42 });
@@ -220,7 +249,10 @@ test("rejects missing historical accounts and historical RPC errors", async () =
         return { result: { data: [{ signature: TRANSACTION_SIGNATURE, slot: HISTORICAL_SLOT, transactionIndex: 42, err: null }] } };
       }
       if (params[0] === POOL_ADDRESS) return { error: { code: -32020, message: "history unavailable" } };
-      return { result: { context: { slot: HISTORICAL_SLOT + 1 }, value: fixture().ammConfigAccountInfo } };
+      const a = fixture();
+      const value = params[0] === AMM_CONFIG_ADDRESS ? a.ammConfigAccountInfo
+        : params[0] === EXPECTED.token0Vault ? a.vault0AccountInfo : a.vault1AccountInfo;
+      return { result: { context: { slot: HISTORICAL_SLOT + 1 }, value } };
     }
   });
   assert.equal(failedAccount.ok, false);
@@ -276,4 +308,41 @@ test("rejects incorrect owner, discriminator, and PoolState-to-AmmConfig identit
   });
   assert.equal(mismatchResult.ok, false);
   assert.match(mismatchResult.reason, /AmmConfig key/);
+});
+
+
+test("rejects historical vault owner, mint, uninitialized state, and post-transaction writes", async () => {
+  const base = fixture();
+  const wrongOwner = { ...base.vault0AccountInfo, owner: PROGRAM_ID };
+  const ownerResult = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: rpcFixture({ vault0AccountInfo: wrongOwner }).rpcRequest
+  });
+  assert.equal(ownerResult.ok, false);
+  assert.match(ownerResult.reason, /Vault0 owner/);
+
+  const wrongMintBytes = Buffer.from(base.vault0AccountInfo.data[0], "base64");
+  decode58("A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS").copy(wrongMintBytes, 0);
+  const mintResult = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: rpcFixture({ vault0AccountInfo: account(base.vault0AccountInfo.owner, wrongMintBytes) }).rpcRequest
+  });
+  assert.equal(mintResult.ok, false);
+  assert.match(mintResult.reason, /Vault0 mint/);
+
+  const uninitializedBytes = Buffer.from(base.vault1AccountInfo.data[0], "base64");
+  uninitializedBytes[108] = 0;
+  const stateResult = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: rpcFixture({ vault1AccountInfo: account(base.vault1AccountInfo.owner, uninitializedBytes) }).rpcRequest
+  });
+  assert.equal(stateResult.ok, false);
+  assert.match(stateResult.reason, /Vault1 token account is not initialized/);
+
+  const future = account(base.vault1AccountInfo.owner, Buffer.from(base.vault1AccountInfo.data[0], "base64"), {
+    slot: HISTORICAL_SLOT,
+    transactionIndex: 43
+  });
+  const temporalResult = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: rpcFixture({ vault1AccountInfo: future, transactionIndex: 42 }).rpcRequest
+  });
+  assert.equal(temporalResult.ok, false);
+  assert.match(temporalResult.reason, /Vault1 lastUpdatedAt is after/);
 });
