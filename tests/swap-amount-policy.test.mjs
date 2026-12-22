@@ -227,13 +227,15 @@ test("route_v2 Token-2022 output evidence binds the exact wallet, mint, ATA, and
     ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true,
     feePayer: outputEvidence.wallet, destinationMint: outputEvidence.mint,
     userDestinationTokenAccount: outputEvidence.derivedAta,
-    destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID
+    destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID,
+    quotedOutAmount: "10000", slippageBps: 50
   };
   const result = policy.bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.outputAtaMintEpochEvidenceBound, true);
   assert.equal(result.outputBalanceBefore, "42");
   assert.equal(result.outputTransferFeeAmountBefore, "3");
+  assert.equal(result.minimumOutputCandidate, "9950");
   assert.equal(result.minimumOutputVerified, false);
   assert.equal(result.token2022FeeSemanticsVerified, false);
   assert.equal(result.executionApproval, "BLOCKED");
