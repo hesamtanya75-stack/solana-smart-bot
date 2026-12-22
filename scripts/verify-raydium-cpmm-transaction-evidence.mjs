@@ -80,7 +80,7 @@ async function main() {
       encoding: "json",
       transactionDetails: "full",
       rewards: false,
-      maxSupportedTransactionVersion: 0
+      maxSupportedTransactionVersion: 1
     }
   ]);
   const blockTransactions = blockResponse?.result?.transactions;
