@@ -362,6 +362,9 @@ function evaluateRouteTokenAccountBinding({
       sourceBalanceCoversInput: result.sourceBalanceCoversInput,
       sharedRpcContextSlot: result.sharedRpcContextSlot,
       inputAmount: result.inputAmount,
+      wsolAccountStateVerified: result.wsolAccountStateVerified === true,
+      wsolLamports: result.wsolLamports ?? null,
+      wsolRentExemptReserveLamports: result.wsolRentExemptReserveLamports ?? null,
       walletPublicKey,
       inputMint: expectedInputMint,
       outputMint: expectedOutputMint,
@@ -752,6 +755,10 @@ function createWalletTokenTransactionEvidence({
         routeTokenBinding.walletTokenEvidenceBound !== true) {
       throw new Error("genuine opaque wallet source/destination ATA and amount binding is required");
     }
+    if (routeTokenBinding.inputMint === accountEvidence.WRAPPED_SOL_MINT &&
+        routeTokenBinding.wsolAccountStateVerified !== true) {
+      throw new Error("native WSOL account evidence is required for a wrapped SOL input route");
+    }
     const hasRaydiumCpmmHop = routeBinding.boundHops.some(hop => normalizedLabel(hop.protocolVariant) === "raydiumcp");
     if (hasRaydiumCpmmHop && (!cpmmPoolIdentityBinding ||
         !verifiedRaydiumCpmmPoolBindings.has(cpmmPoolIdentityBinding) ||
@@ -795,6 +802,9 @@ function createWalletTokenTransactionEvidence({
       routeBindingVerified: true,
       routeAccountBindingVerified: true,
       walletTokenEvidenceBound: true,
+      wsolAccountStateVerified: routeTokenBinding.wsolAccountStateVerified === true,
+      wsolLamports: routeTokenBinding.wsolLamports ?? null,
+      wsolRentExemptReserveLamports: routeTokenBinding.wsolRentExemptReserveLamports ?? null,
       destinationVaultEvidenceBound: false,
       inputAmount: decodedAmount,
       quotedOutAmount: routeTokenBinding.quotedOutAmount,
