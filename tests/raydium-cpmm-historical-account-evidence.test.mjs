@@ -18,7 +18,7 @@ const EXPECTED = {
   poolCreator: "5CEbueQnq1Ym2uSSx2xXds3jQAqT1BDnkA59RZobSPAG",
   token0Vault: "26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1",
   token1Vault: "7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ",
-  lpMint: "2HP36F4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1"
+  lpMint: "2HP36ZxoXu2WysGmYJUVo7P9ZDNNoJgovxbcwVNmUf6h"
 };
 
 function decode58(value) {
@@ -59,7 +59,7 @@ function fixture() {
     "5CEbueQnq1Ym2uSSx2xXds3jQAqT1BDnkA59RZobSPAG",
     "26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1",
     "7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ",
-    "2HP36F4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1",
+    "2HP36ZxoXu2WysGmYJUVo7P9ZDNNoJgovxbcwVNmUf6h",
     "61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4",
     "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
     "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
