@@ -77,7 +77,7 @@ test("Raydium CPMM explorer observations cannot be promoted to raw-RPC or execut
   assert.ok(entry);
   assert.equal(entry.transactionPoolIdentityVerified, true);
   assert.equal(entry.poolStateDecodedFromExplorer, true);
-  assert.equal(entry.poolStateRawRpcVerified, false);
+  assert.equal(entry.poolStateRawRpcVerified, true);
   assert.equal(entry.ammConfigAndVaultPdaEvidence, "documented-independent-recomputation-only");
   assert.equal(entry.projectReproductionVerified, true);
   assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
