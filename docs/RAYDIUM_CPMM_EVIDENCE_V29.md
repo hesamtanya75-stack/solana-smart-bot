@@ -147,6 +147,21 @@ The public Solscan Data tab was inspected read-only for the identified PoolState
 
 The explorer's PoolState JSON decode and the independently recomputed PDAs agree on the PoolState, AmmConfig, mint ordering, both vaults, LP mint, observation account, and authority bump. This is strong current-account identity/layout evidence. The PoolState raw Hex view was subsequently captured at offset 00000000: `f7 ed e3 f5 d7 c3 de 46` (`f7ede3f5d7c3de46`). It matches the Anchor discriminator computed as the first 8 bytes of SHA-256(`account:PoolState`). The AmmConfig discriminator `daf42168cbcb2b6f` likewise matches the first 8 bytes of SHA-256(`account:AmmConfig`).
 
+
+
+### Transaction-time vault token balances — Solscan transaction metadata view (slot 484262363)
+
+A read-only fetch of the Solscan transaction page for `4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg` exposed its Token Balance Change table. The table reports the following per-transaction pre/post token balances for the two pool vaults:
+
+| Vault | Mint | Pre-transaction | Post-transaction | Delta |
+|---|---|---:|---:|---:|
+| ZEC input vault `7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ` | `A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS` | 40.81418739 ZEC | 40.81423776 ZEC | +0.00005037 ZEC (+5,037 raw units) |
+| ZOGE output vault `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1` | `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4` | 35,755,894.237794 ZOGE | 35,755,850.652714 ZOGE | -43.585080 ZOGE (-43,585,080 raw units) |
+
+Evidence classification: **explorer-rendered transaction balance metadata**, tied to the confirmed transaction and its slot. It supports the vault token-balance transition across this transaction, consistent with the already recorded input/output transfer amounts. It is not a raw historical `getAccountInfo` response and does not expose the vault account's full bytes, Token-2022 TLV state, or the PoolState/AmmConfig bytes. It also does not establish the state after every other transaction in the same slot. Preserve the raw historical account-state gate as BLOCKED.
+
+Source: https://solscan.io/tx/4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg
+
 ### Token-2022 ZOGE vault public account-page inspection
 
 Read-only inspection of the Solscan public account page for ZOGE vault `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1` found:
