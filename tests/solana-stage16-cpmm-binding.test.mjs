@@ -98,6 +98,7 @@ function transactionFixture({ cpmmSlot = 200 } = {}) {
       signatures: [SIGNATURE],
       message: {
         accountKeys,
+        header: { numRequiredSignatures: 1, numReadonlySignedAccounts: 0, numReadonlyUnsignedAccounts: 1 },
         instructions: [{
           programIdIndex: index(cpmm.PROGRAM_ID),
           accounts: roles.map(index),
