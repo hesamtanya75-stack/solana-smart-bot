@@ -1,0 +1,35 @@
+name: Read-only ATA check
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - v29-completion-isolated
+    paths:
+      - "scripts/verify-ata-readonly.mjs"
+      - "tests/verify-ata-readonly.test.mjs"
+      - "solana-account-evidence.js"
+      - ".github/workflows/ata-readonly.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ata-readonly-v29-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run read-only ATA verifier tests
+        run: node --test tests/verify-ata-readonly.test.mjs
+      - name: Inspect wrapped SOL ATA (read-only; no signing or submission)
+        run: node scripts/verify-ata-readonly.mjs
