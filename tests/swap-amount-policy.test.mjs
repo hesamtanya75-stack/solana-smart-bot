@@ -224,7 +224,7 @@ test("route_v2 Token-2022 output evidence binds the exact wallet, mint, ATA, and
   assert.equal(outputEvidence.ok, true, outputEvidence.reason);
   assert.equal(outputEvidence.transferFeeAmount, "3");
   const inspection = {
-    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true,
+    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true, remainingAccountsBound: true,
     feePayer: outputEvidence.wallet, destinationMint: outputEvidence.mint,
     userDestinationTokenAccount: outputEvidence.derivedAta,
     destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID,
@@ -244,7 +244,7 @@ test("route_v2 Token-2022 output evidence binds the exact wallet, mint, ATA, and
 test("route_v2 Token-2022 output evidence rejects wrong instruction, ATA, mint, and cloned RPC evidence", async () => {
   const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true });
   const inspection = {
-    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true,
+    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true, remainingAccountsBound: true,
     feePayer: outputEvidence.wallet, destinationMint: outputEvidence.mint,
     userDestinationTokenAccount: outputEvidence.derivedAta,
     destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID
@@ -267,7 +267,7 @@ test("route_v2 Token-2022 output binding rejects missing destination TransferFee
   const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true, includeTransferFeeAmount: false });
   assert.equal(outputEvidence.ok, true, outputEvidence.reason);
   const inspection = {
-    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true,
+    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true, remainingAccountsBound: true,
     feePayer: outputEvidence.wallet, destinationMint: outputEvidence.mint,
     userDestinationTokenAccount: outputEvidence.derivedAta,
     destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID
