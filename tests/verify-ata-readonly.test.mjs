@@ -74,7 +74,22 @@ test("reports VERIFIED only for the shared V29 same-slot WSOL evidence", async (
   ]);
 });
 
-test("fails closed when WSOL account is absent", async () => {
+test("reports ABSENT when the ATA is missing but the canonical mint is valid", async () => {
+  const f = fixture();
+  const report = await inspectAta({
+    wallet: WALLET,
+    rpcRequest: async () => ({
+      result: { context: { slot: f.slot }, value: [null, f.mintAccountInfo] }
+    })
+  });
+  assert.equal(report.status, "ABSENT");
+  assert.equal(report.ata, f.ata);
+  assert.equal(report.slot, f.slot);
+  assert.equal(report.commitment, "confirmed");
+  assert.equal(report.executionApproved, false);
+});
+
+test("rejects an absent ATA when the canonical mint is also missing", async () => {
   const report = await inspectAta({
     wallet: WALLET,
     rpcRequest: async () => ({
@@ -82,7 +97,7 @@ test("fails closed when WSOL account is absent", async () => {
     })
   });
   assert.equal(report.status, "REJECTED");
-  assert.match(report.reason, /both WSOL ATA and canonical mint/);
+  assert.match(report.reason, /canonical WSOL mint account/);
 });
 
 test("fails closed when lamports and token amount disagree", async () => {
