@@ -204,3 +204,22 @@ test("Stage 16 direct CPMM binding rejects forged evidence and stale pool snapsh
   assert.match(staleResult.reason, /snapshot must be at or after/);
   assert.equal(staleResult.executionApproval, "BLOCKED");
 });
+
+
+test("Stage 16 direct CPMM binding rejects unverified remaining accounts and stays fail-closed", async () => {
+  const input = transactionFixture();
+  const extraAccount = key(99);
+  input.transaction.transaction.message.accountKeys.push(extraAccount);
+  input.transaction.transaction.message.instructions[0].accounts.push(
+    input.transaction.transaction.message.accountKeys.length - 1
+  );
+  const s11 = await stage11Evidence(input);
+  assert.equal(s11.ok, true, s11.reason);
+  const binding = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
+    stage11Evidence: s11,
+    cpmmPdaVaultEvidence: input.p.evidence
+  });
+  assert.equal(binding.ok, false);
+  assert.match(binding.reason, /remaining accounts are BLOCKED/);
+  assert.equal(binding.executionApproval, "BLOCKED");
+});
