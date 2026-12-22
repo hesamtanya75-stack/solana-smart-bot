@@ -1,4 +1,6 @@
 "use strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 const fs = require("node:fs");
 const { verifyRaydiumCpmmPdaVaultEvidence } = require("../raydium-cpmm-pda-evidence.js");
 const response = JSON.parse(fs.readFileSync("raydium-cpmm-accounts-response.json", "utf8"));
