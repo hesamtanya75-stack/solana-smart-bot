@@ -92,7 +92,6 @@ function verifyRaydiumCpmmRawAccountEvidence(input) {
     if (config[9] > 1) throw new Error("AmmConfig disable_create_pool boolean is invalid");
 
     const fieldMap = {
-      poolAddress: poolAddress,
       ammConfig: ammConfigAddress,
       poolCreator: poolFields.poolCreator,
       token0Vault: poolFields.token0Vault,
