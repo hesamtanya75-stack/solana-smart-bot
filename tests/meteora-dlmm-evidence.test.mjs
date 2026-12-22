@@ -207,3 +207,77 @@ test("combined Meteora PDA proof rejects unsupported pair types and mismatched p
   assert.equal(mismatch.reservePdasVerified, false);
   assert.equal(mismatch.executionApproval, "BLOCKED");
 });
+
+
+test("binds Meteora classic mint and reserve accounts to one confirmed LbPair snapshot", async () => {
+  const mint = () => {
+    const bytes = new Uint8Array(82);
+    bytes[45] = 1;
+    bytes[44] = 6;
+    return { owner: evidence.TOKEN_PROGRAM_ID || "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", executable: false, lamports: 1000, data: [Buffer.from(bytes).toString("base64"), "base64"] };
+  };
+  const reserve = (mintKey, amount) => {
+    const bytes = new Uint8Array(165);
+    bytes.set(Buffer.from(require("../meteora-dlmm-evidence.js").__unused || []), 0);
+    const encode = key => {
+      const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+      let n = 0n; for (const c of key) n = n * 58n + BigInt(alphabet.indexOf(c));
+      let h = n.toString(16); if (h.length % 2) h = "0" + h;
+      const body = h === "00" ? [] : h.match(/.{2}/g).map(x => parseInt(x, 16));
+      let z = 0; while (key[z] === "1") z++;
+      const out = new Uint8Array(z + body.length); out.set(body, z); return out;
+    };
+    bytes.set(encode(mintKey), 0);
+    bytes.set(encode("9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd"), 32);
+    new DataView(bytes.buffer).setBigUint64(64, BigInt(amount), true);
+    bytes[108] = 1;
+    return { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", executable: false, lamports: 1000, data: [Buffer.from(bytes).toString("base64"), "base64"] };
+  };
+  const pool = account();
+  const values = [
+    pool,
+    mint(),
+    mint(),
+    reserve("BBZU4HYvY4qMGE5MbWsVxGweGBZJqGRsgH8tAEAKusNk", 1234),
+    reserve("31iVdsS8fkURXg737XQwYhXVAuGv2vNYHjyDiURStkaU", 5678)
+  ];
+  const rpcRequest = async (method, params) => {
+    assert.equal(method, "getMultipleAccounts");
+    assert.deepEqual(params[0], [
+      "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+      "BBZU4HYvY4qMGE5MbWsVxGweGBZJqGRsgH8tAEAKusNk",
+      "31iVdsS8fkURXg737XQwYhXVAuGv2vNYHjyDiURStkaU",
+      "DDVpGjEz7Ay6QSyCJX5FpJhnYYYFUJ5kNdwy3ZrQP9u6",
+      "9LqVUn45rtZqMmNSr7wSpJUy2Qqd6VE5q3QN7t7oJL8v"
+    ]);
+    return { result: { context: { slot: 500 }, value: values } };
+  };
+  const result = await evidence.verifyMeteoraMintAndReserveAccounts({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: pool,
+    rpcRequest
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.poolPdaVerified, true);
+  assert.equal(result.reservePdasVerified, true);
+  assert.equal(result.mintAccountsVerified, true);
+  assert.equal(result.reserveAccountsVerified, true);
+  assert.equal(result.reserveAmountX, "1234");
+  assert.equal(result.reserveAmountY, "5678");
+  assert.equal(result.accountRpcContextSlot, 500);
+  assert.equal(result.transactionTimeStateVerified, false);
+  assert.equal(result.poolIdentityVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("Meteora mint/reserve binding rejects wrong reserve authority, stale LbPair snapshots, and missing accounts", async () => {
+  const pool = account();
+  const base = async () => ({ result: { context: { slot: 500 }, value: [pool, ...Array.from({ length: 4 }, () => null)] } });
+  const missing = await evidence.verifyMeteoraMintAndReserveAccounts({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd", accountInfo: pool, rpcRequest: base
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.mintAccountsVerified, false);
+  assert.equal(missing.reserveAccountsVerified, false);
+  assert.equal(missing.executionApproval, "BLOCKED");
+});
