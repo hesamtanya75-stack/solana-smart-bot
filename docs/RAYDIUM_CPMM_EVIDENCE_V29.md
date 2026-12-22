@@ -574,3 +574,42 @@ Status:
 - `executionApproval=BLOCKED`; mainnet signing, submission, and trading remain OFF.
 
 No paid Helius, Alchemy, or other archive subscription is assumed by this partial evidence. Do not promote this result to a full Historical Pool State PASS.
+
+## 10. Finalized block transaction index and transaction-local vault deltas — workflow run 50995167012
+
+The isolated V29 workflow now retrieves the finalized block for the verified transaction slot using getBlock, scans the full transaction list, and requires exactly one first-signature match. The transaction index is the zero-based position in the RPC block's ordered transactions array.
+
+- Transaction signature: 4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg.
+- Slot: 484262363.
+- **Transaction index: 136 (zero-based).**
+- Finalized block transaction count returned by RPC: 630.
+- Target instruction index: 2 (zero-based), swap_base_output.
+- The finalized block scan found exactly one matching transaction signature.
+- The transaction's PoolState, AmmConfig, input vault, and output vault addresses were all present in the resolved account-key list. The scan of all 630 transactions found no other transaction in this block referencing any of those four addresses; each account's only same-block touch was transaction index 136.
+
+### Transaction-local pre/post token balances from finalized block metadata
+
+The getBlock transaction metadata contains pre/post token balances indexed against the transaction's resolved account keys. The workflow matched the vault addresses to those indices and required both pre and post records with the same mint.
+
+| Account | Mint | Pre amount (raw) | Post amount (raw) | Delta (raw) |
+|---|---|---:|---:|---:|
+| Input vault (ZEC) | A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS | 4,081,418,739 | 4,081,423,776 | +5,037 |
+| Output vault (ZOGE) | 61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4 | 35,755,894,237,794 | 35,755,850,652,714 | -43,585,080 |
+
+- Input vault decimals: 8; its increase of 5,037 raw units matches the transaction's actual ZEC input transfer amount.
+- Output vault decimals: 6; its decrease of 43,585,080 raw units matches the gross ZOGE output transfer amount.
+- Both vault entries report vault authority GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL.
+- The gross output transfer amount of 43,585,080 and the separate instruction amount_out of 42,277,527 remain distinct. The latter matches the user's net receipt after the reported Token-2022 transfer fee; do not conflate these values.
+
+### Evidence boundary
+
+This establishes transaction ordering and transaction-local pre/post token balances for both vaults from the finalized block's transaction metadata. It is stronger than a later current-account read for the vault balance deltas, but it is not a historical raw-account snapshot:
+
+- Solana getBlock transaction metadata does not provide arbitrary pre/post account data bytes for PoolState or AmmConfig.
+- The same-block scan establishes that no other transaction in this block referenced those four accounts; it does not reconstruct their state from earlier slots.
+- PoolState and AmmConfig historical bytes, including fee counters and config fields immediately before/after transaction index 136, remain **BLOCKED**.
+- The latest separate current-state getMultipleAccounts evidence was observed at context slot 484508108, later than transaction slot 484262363; it must not be represented as historical transaction-time state.
+
+Workflow run 50995167012 completed successfully on isolated branch commit 2775262c37d22c3c4bfa576f24069fad2d051309; artifact raydium-cpmm-transaction-evidence ID 17520805535 contains the machine-readable result. Node CI run 50995166630 also completed successfully with 268/268 tests passing and 0 failures.
+
+**Result update:** transactionIndex is now established as 136 (zero-based); transaction-local pre/post balances for both vaults are established from finalized block metadata; no same-block competing account touches were found. Historical PoolState/AmmConfig raw state remains BLOCKED. Fail-Closed and all execution restrictions remain unchanged.
