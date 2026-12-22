@@ -382,6 +382,16 @@ function evaluateRouteTokenAccountBinding({
 }
 
 
+function encodeBase58Bytes(bytes) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const byte of bytes) n = (n << 8n) + BigInt(byte);
+  let out = "";
+  while (n > 0n) { const remainder = Number(n % 58n); n /= 58n; out = alphabet[remainder] + out; }
+  let zeroes = 0;
+  while (zeroes < bytes.length && bytes[zeroes] === 0) zeroes++;
+  return "1".repeat(zeroes) + out;
+}
 function decodeBase58Bytes(value) {
   if (typeof value !== "string" || value.length < 1 || value.length > 128) throw new Error("instruction data is not valid base58");
   const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -396,7 +406,9 @@ function decodeBase58Bytes(value) {
   const body = hex === "00" ? Buffer.alloc(0) : Buffer.from(hex, "hex");
   let zeroes = 0;
   while (zeroes < value.length && value[zeroes] === "1") zeroes++;
-  return Buffer.concat([Buffer.alloc(zeroes), body]);
+  const bytes = Buffer.concat([Buffer.alloc(zeroes), body]);
+  if (encodeBase58Bytes(bytes) !== value) throw new Error("instruction data base58 encoding is non-canonical");
+  return bytes;
 }
 
 function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPdaVaultEvidence } = {}) {
@@ -417,6 +429,16 @@ function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPd
     const message = transaction.transaction?.message;
     if (!message || !Array.isArray(message.accountKeys) || !Array.isArray(message.instructions)) {
       throw new Error("confirmed CPMM transaction message is incomplete");
+    }
+    if (stage11Evidence.source !== "solana-json-rpc" || stage11Evidence.commitment !== "confirmed") {
+      throw new Error("confirmed Solana JSON-RPC Stage 11 provenance is required");
+    }
+    const header = message.header;
+    if (!header || !Number.isInteger(header.numRequiredSignatures) ||
+        !Number.isInteger(header.numReadonlySignedAccounts) ||
+        header.numRequiredSignatures < 1 || header.numReadonlySignedAccounts < 0 ||
+        header.numReadonlySignedAccounts >= header.numRequiredSignatures) {
+      throw new Error("transaction signer privilege header is missing or invalid");
     }
     const loaded = transaction.meta?.loadedAddresses || { writable: [], readonly: [] };
     if (!Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly)) {
@@ -447,7 +469,11 @@ function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPd
       }
       return accountKeys[index];
     });
-    const pool = cpmmPdaVaultEvidence.poolFields;
+    const signerWritableLimit = header.numRequiredSignatures - header.numReadonlySignedAccounts;
+    if (ix.accounts[0] >= signerWritableLimit || roles[0] !== keyString(message.accountKeys[0])) {
+      throw new Error("CPMM payer/user authority must be the transaction's writable fee-payer signer");
+    }
+    const pool = cpmmEvidence.poolFields;
     const inputMint = roles[10], outputMint = roles[11];
     const forward = inputMint === pool.token0Mint && outputMint === pool.token1Mint;
     const reverse = inputMint === pool.token1Mint && outputMint === pool.token0Mint;
