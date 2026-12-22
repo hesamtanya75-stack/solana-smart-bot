@@ -1,3 +1,4 @@
+// Synthetic, read-only fixtures: never sign or submit transactions.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getJupiterOrder, EXPECTED_BOT_WALLET, SOL_MINT } from "../live-trading.mjs";
