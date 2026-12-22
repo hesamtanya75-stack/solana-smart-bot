@@ -545,6 +545,13 @@ test("Stage 16 Route Account and CPI evidence bind opaquely to Transaction Guard
   assert.equal(routeAccountBinding.ok, true, routeAccountBinding.reason);
   const routeBinding = stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: routeQuote() });
   assert.equal(routeBinding.ok, true, routeBinding.reason);
+  const withoutTimeMetadata = stage16.createTransactionGuardEvidence({
+    stage11Evidence: evidence, routeBinding, routeAccountBinding
+  });
+  assert.equal(withoutTimeMetadata.ok, true, withoutTimeMetadata.reason);
+  assert.equal(withoutTimeMetadata.transactionBlockTimeMetadataBound, false);
+  assert.equal(withoutTimeMetadata.historicalPoolStateVerified, false);
+
   const blockTimeEvidence = await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
     stage11Evidence: evidence, routeBinding, rpcRequest: transactionFixture.rpcRequest
   });
@@ -629,6 +636,17 @@ test("Stage 16 transaction blockTime binding rejects forged evidence, null times
 
   assert.equal((await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
     stage11Evidence: { ...stage11Evidence }, routeBinding, rpcRequest: input.rpcRequest
+  })).ok, false);
+
+  const otherSignature = "2".repeat(64);
+  const otherInput = fixture({ signature: otherSignature, jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3] });
+  const otherStage11 = await verify(otherInput, { signature: otherSignature });
+  const otherRoute = stage16.evaluateRouteBinding({
+    stage11Evidence: otherStage11, routeQuote: routeQuote({ signature: otherSignature })
+  });
+  assert.equal(otherRoute.ok, true, otherRoute.reason);
+  assert.equal((await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
+    stage11Evidence, routeBinding: otherRoute, rpcRequest: input.rpcRequest
   })).ok, false);
   assert.equal((await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
     stage11Evidence, routeBinding: { ...routeBinding }, rpcRequest: input.rpcRequest
