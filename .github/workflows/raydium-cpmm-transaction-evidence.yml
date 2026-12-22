@@ -43,6 +43,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: raydium-cpmm-transaction-evidence
-          path: raydium-cpmm-transaction-evidence.json
+          path: |
+            raydium-cpmm-transaction-evidence.json
+            tx.json
           if-no-files-found: warn
           retention-days: 30
