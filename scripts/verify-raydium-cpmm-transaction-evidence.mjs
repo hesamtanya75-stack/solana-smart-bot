@@ -1,5 +1,7 @@
 "use strict";
 
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 const fs = require("node:fs");
 const cpmm = require("../raydium-cpmm-pda-evidence.js");
 const stage11 = require("../solana-stage11-binding.js");
