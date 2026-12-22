@@ -353,3 +353,10 @@ Primary provider references:
 The existing mocked tests validate the adapter's request shape, transaction index, before/after ordering, provider context semantics, raw layouts, owner/identity checks, TLV, hashes, and fail-closed artifact provenance. They do not grant access to the paid provider endpoint or prove live historical data.
 
 Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED. No PR merge, production deployment, main-branch write, or live-state modification.
+
+## CI after Historical Account API documentation refresh
+
+- Documentation commit: `b9c5ec25bf58ed103d6831d17130081efba25b50`.
+- Node tests workflow run `51131133839`: SUCCESS; **361 PASS / 0 FAIL**. Safety tests and isolated V29 ZIP/SHA-256 packaging/upload steps also completed successfully.
+- This commit changes the audit document only; it does not change executable code, transaction guards, signing boundaries, or live configuration.
+- CPMM Source Equivalence run `51129367373` remains separately in progress at the pinned Raydium CPMM binary rebuild step; its final rebuilt-hash comparison has not yet completed.
