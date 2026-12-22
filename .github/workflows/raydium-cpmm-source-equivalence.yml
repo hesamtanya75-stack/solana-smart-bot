@@ -163,6 +163,52 @@ jobs:
           PY
           sha256sum raydium-cpmm-accounts-response.json raydium-cpmm-programdata-response.json > raydium-cpmm-raw-rpc.sha256
 
+      - name: Decode and validate raw CPMM PoolState and AmmConfig account bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require("node:fs");
+          const { verifyRaydiumCpmmRawAccountEvidence, RAYDIUM_CPMM_PROGRAM_ID } = require("./raydium-cpmm-account-evidence.js");
+          const response = JSON.parse(fs.readFileSync("raydium-cpmm-accounts-response.json", "utf8"));
+          const values = response?.result?.value;
+          if (!Array.isArray(values) || values.length !== 9) throw new Error("raw CPMM RPC response account vector is incomplete");
+          const result = verifyRaydiumCpmmRawAccountEvidence({
+            programId: RAYDIUM_CPMM_PROGRAM_ID,
+            poolAddress: "uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye",
+            ammConfigAddress: "CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ",
+            poolAccountInfo: values[1],
+            ammConfigAccountInfo: values[2],
+            expected: {
+              ammConfig: "CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ",
+              poolCreator: "5CEbueQnq1Ym2uSSx2xXds3jQAqT1BDnkA59RZobSPAG",
+              token0Vault: "26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1",
+              token1Vault: "7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ",
+              lpMint: "2HP36ZxoXu2WysGmYJUVo7P9ZDNNoJgovxbcwVNmUf6h",
+              token0Mint: "61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4",
+              token1Mint: "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+              token0Program: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+              token1Program: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              observation: "6PZzXCQX33vAM8zD5ZdLapVTZyMMVHpiNDptpsTPSvAd"
+            }
+          });
+          if (result.ok !== true) throw new Error(result.reason);
+          const summary = {
+            result: "PASS",
+            scope: "current confirmed raw RPC PoolState and AmmConfig bytes; not historical transaction-time state",
+            rpcContextSlot: response.result.context.slot,
+            poolAddress: result.poolAddress,
+            ammConfigAddress: result.ammConfigAddress,
+            poolStateLength: result.poolStateLength,
+            ammConfigLength: result.ammConfigLength,
+            poolFields: result.poolFields,
+            configFields: result.configFields,
+            executionApproved: false
+          };
+          fs.writeFileSync("raydium-cpmm-raw-account-validation.json", JSON.stringify(summary, null, 2) + "\\n");
+          console.log("CPMM_RAW_POOLSTATE_AMMCONFIG_VALIDATION=PASS");
+          NODE
+
       - name: Checkout exact deployed-source candidate
         shell: bash
         run: |
@@ -239,3 +285,4 @@ jobs:
             raydium-cpmm-programdata-response.json
             raydium-cpmm-raw-rpc-summary.json
             raydium-cpmm-raw-rpc.sha256
+            raydium-cpmm-raw-account-validation.json
