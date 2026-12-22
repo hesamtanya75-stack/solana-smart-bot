@@ -43,6 +43,25 @@ test("decodes TransferFeeConfig and chooses the newer schedule at its epoch", ()
   assert.equal(after.netAmount, "9700");
 });
 
+test("ZOGE-sized 3% Token-2022 fee reconciles gross output to net output", () => {
+  const raw = accountData(1, tlv(1, feeConfig({
+    oldEpoch: 0n, oldBps: 100, oldMax: 1000000000000000n,
+    newEpoch: 10n, newBps: 300, newMax: 1000000000000000n
+  })));
+  const decoded = token2022.decodeToken2022Account({ owner: OWNER, data: raw, kind: "mint" });
+  assert.equal(decoded.ok, true, decoded.reason);
+
+  const result = token2022.calculateTransferFee({
+    amount: "43585080",
+    epoch: "10",
+    config: decoded.transferFeeConfig
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.feeAmount, "1307553");
+  assert.equal(result.netAmount, "42277527");
+  assert.equal(result.appliedEpoch, "10");
+});
+
 test("rounds transfer fee upward and respects maximum fee", () => {
   const raw = accountData(1, tlv(1, feeConfig({
     oldEpoch: 0n, oldBps: 1, oldMax: 7n,
