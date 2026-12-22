@@ -524,13 +524,14 @@ test("Stage 16 Route Account and CPI evidence bind opaquely to Transaction Guard
   const MINT = "Vote111111111111111111111111111111111111111";
   const EVENT = "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf";
   const staticAccountKeys = [SYSTEM, WALLET, FEE, TOKEN, SOURCE, DESTINATION, VAULT, MINT, EVENT, JUPITER];
-  const evidence = await verify(fixture({
+  const transactionFixture = fixture({
     jupiterInstruction: jupiterRouteInstruction(),
     cpiAccounts: [10],
     staticAccountKeys,
     jupiterAccounts: [3, 1, 4, 5, 6, 7, 2, 8, 9],
     messageHeader: { numRequiredSignatures: 2, numReadonlySignedAccounts: 1, numReadonlyUnsignedAccounts: 7 }
-  }));
+  });
+  const evidence = await verify(transactionFixture);
   assert.equal(evidence.ok, true, evidence.reason);
   const expected = {
     walletPublicKey: WALLET,
@@ -544,10 +545,18 @@ test("Stage 16 Route Account and CPI evidence bind opaquely to Transaction Guard
   assert.equal(routeAccountBinding.ok, true, routeAccountBinding.reason);
   const routeBinding = stage16.evaluateRouteBinding({ stage11Evidence: evidence, routeQuote: routeQuote() });
   assert.equal(routeBinding.ok, true, routeBinding.reason);
+  const blockTimeEvidence = await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
+    stage11Evidence: evidence, routeBinding, rpcRequest: transactionFixture.rpcRequest
+  });
+  assert.equal(blockTimeEvidence.ok, true, blockTimeEvidence.reason);
   const guardEvidence = stage16.createTransactionGuardEvidence({
-    stage11Evidence: evidence, routeBinding, routeAccountBinding
+    stage11Evidence: evidence, routeBinding, routeAccountBinding,
+    transactionBlockTimeEvidence: blockTimeEvidence
   });
   assert.equal(stage16.isVerifiedTransactionGuardEvidence(guardEvidence), true);
+  assert.equal(guardEvidence.transactionBlockTimeMetadataBound, true);
+  assert.equal(guardEvidence.transactionBlockTimeUnixSeconds, 1700000000);
+  assert.equal(guardEvidence.historicalPoolStateVerified, false);
   assert.equal(guardEvidence.signature, SIGNATURE);
   assert.equal(guardEvidence.transactionSlot, 10);
   assert.equal(guardEvidence.cpiEvidenceVerified, true);
@@ -580,6 +589,13 @@ test("Stage 16 Route Account and CPI evidence bind opaquely to Transaction Guard
   });
   assert.equal(mismatched.ok, false);
   assert.equal(mismatched.executionApproval, "BLOCKED");
+
+  const forgedTime = stage16.createTransactionGuardEvidence({
+    stage11Evidence: evidence, routeBinding, routeAccountBinding,
+    transactionBlockTimeEvidence: { ...blockTimeEvidence }
+  });
+  assert.equal(forgedTime.ok, false);
+  assert.equal(forgedTime.executionApproval, "BLOCKED");
 });
 
 
