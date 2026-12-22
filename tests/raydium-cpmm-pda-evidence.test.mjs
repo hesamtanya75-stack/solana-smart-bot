@@ -11,8 +11,9 @@ function key(i){const b=Buffer.alloc(32);b[31]=i;return b58e(b);}
 function info(owner,bytes,executable=false){return {owner,executable,lamports:1000000,data:[bytes.toString('base64'),'base64']};}
 function tokenAccount(mint,auth,token2022=false){const b=Buffer.alloc(token2022?178:165);b58d(mint).copy(b,0);b58d(auth).copy(b,32);b.writeBigUInt64LE(123n,64);b[108]=1;if(token2022){b[165]=2;b.writeUInt16LE(2,166);b.writeUInt16LE(8,168);b.writeBigUInt64LE(5n,170);}return b;}
 function fixture(){
- const configKey=key(1),mint0=key(2),mint1=key(3);
+ const mint0=key(2),mint1=key(3);
  const amm=findPda([Buffer.from('amm_config'),Buffer.from([0,11])]);
+ const configKey=amm.address;
  const auth=findPda([Buffer.from('vault_and_lp_mint_auth_seed')]);
  const pool=findPda([Buffer.from('pool'),b58d(configKey),b58d(mint0),b58d(mint1)]);
  const v0=findPda([Buffer.from('pool_vault'),b58d(pool.address),b58d(mint0)]);
