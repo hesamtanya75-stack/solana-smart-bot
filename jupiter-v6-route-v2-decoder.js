@@ -124,6 +124,79 @@ function decodeRoutePlanStepV2(bytes, state) {
   if (bps < 1 || bps > 10000) throw new Error("Jupiter route_v2 step bps is outside 1..10000");
   return { swap, bps, inputIndex, outputIndex };
 }
+function validateJupiterV6RouteV2AccountBindings({
+  programId, feePayer, accountKeys, accountIndexes, accountPrivileges
+} = {}) {
+  try {
+    if (programId !== JUPITER_V6_PROGRAM_ID) throw new Error("compiled program identity is not pinned Jupiter V6");
+    if (typeof feePayer !== "string" || !Array.isArray(accountKeys) ||
+        !Array.isArray(accountIndexes) || accountIndexes.length < 10 ||
+        accountIndexes.length > 256 || !Array.isArray(accountPrivileges) ||
+        accountPrivileges.length !== accountKeys.length) {
+      throw new Error("route_v2 compiled account and privilege evidence is incomplete");
+    }
+    const resolved = accountIndexes.map((index) => {
+      if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
+        throw new Error("route_v2 compiled account index is out of range");
+      }
+      return accountKeys[index];
+    });
+    const privilege = accountIndexes.map(index => accountPrivileges[index]);
+    if (resolved[0] !== feePayer || !privilege[0]?.signer || !privilege[0]?.writable) {
+      throw new Error("route_v2 user transfer authority must be the writable fee-payer signer");
+    }
+    if (resolved[8] !== EVENT_AUTHORITY || resolved[9] !== programId) {
+      throw new Error("route_v2 event authority or program account does not match the pinned IDL");
+    }
+    const supportedTokenPrograms = new Set([
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+    ]);
+    if (!supportedTokenPrograms.has(resolved[5]) || !supportedTokenPrograms.has(resolved[6])) {
+      throw new Error("route_v2 source or destination token program is not a supported canonical SPL Token program");
+    }
+    if (resolved[3] === resolved[4] || resolved[1] === resolved[2]) {
+      throw new Error("route_v2 source/destination mint or token account aliases");
+    }
+    const expectedWritable = [true, true, true, false, false, false, false, null, false, false];
+    for (let i = 0; i < 10; i++) {
+      const p = privilege[i];
+      if (!p || typeof p.signer !== "boolean" || typeof p.writable !== "boolean") {
+        throw new Error("route_v2 base account privilege evidence is malformed");
+      }
+      if (i > 0 && p.signer) throw new Error("route_v2 unexpected signer privilege on base account role " + i);
+      if (expectedWritable[i] === null) {
+        const absent = resolved[i] === programId;
+        if (p.writable !== !absent) throw new Error("route_v2 optional destination token account privilege mismatch");
+      } else if (p.writable !== expectedWritable[i]) {
+        throw new Error("route_v2 writable privilege mismatch on base account role " + i);
+      }
+    }
+    for (let i = 10; i < privilege.length; i++) {
+      if (!privilege[i] || privilege[i].signer !== false) {
+        throw new Error("route_v2 remaining account must not carry signer privilege");
+      }
+    }
+    return Object.freeze({
+      ok: true,
+      baseAccountBindingsVerified: true,
+      remainingAccountSignerPrivilegesRejected: true,
+      remainingAccountsBound: false,
+      resolvedBaseAccounts: Object.freeze(resolved.slice(0, 10)),
+      remainingAccounts: Object.freeze(resolved.slice(10)),
+      sourceTokenProgram: resolved[5],
+      destinationTokenProgram: resolved[6],
+      sourceMint: resolved[3],
+      destinationMint: resolved[4],
+      sourceTokenAccount: resolved[1],
+      userDestinationTokenAccount: resolved[2],
+      optionalDestinationTokenAccount: resolved[7] === programId ? null : resolved[7]
+    });
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Jupiter route_v2 account binding rejected" };
+  }
+}
+
 function decodeJupiterV6RouteV2Instruction({ programId, compiledProgramId, data, accountCount } = {}) {
   try {
     if (programId !== JUPITER_V6_PROGRAM_ID || compiledProgramId !== programId) {
@@ -200,5 +273,6 @@ function decodeJupiterV6RouteV2Instruction({ programId, compiledProgramId, data,
 module.exports = {
   JUPITER_V6_PROGRAM_ID,
   ROUTE_V2_DISCRIMINATOR,
-  decodeJupiterV6RouteV2Instruction
+  decodeJupiterV6RouteV2Instruction,
+  validateJupiterV6RouteV2AccountBindings
 };
