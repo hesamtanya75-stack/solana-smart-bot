@@ -35,6 +35,8 @@ function validateEvidence(evidence, label) {
     }
   } else if (evidence.tokenProgramId !== TOKEN_PROGRAM_ID) {
     throw new Error(label + " token program is not a supported canonical SPL Token program");
+  } else if (!accountEvidencePolicy.isVerifiedWalletAtaEvidence(evidence)) {
+    throw new Error(label + " classic SPL evidence lacks opaque RPC provenance");
   }
   if (typeof evidence.wallet !== "string" || typeof evidence.mint !== "string" ||
       typeof evidence.derivedAta !== "string") {
