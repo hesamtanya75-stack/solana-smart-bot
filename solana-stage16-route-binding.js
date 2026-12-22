@@ -418,7 +418,7 @@ function evaluateRouteDestinationVaultBinding({
 }
 
 
-function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAccountBinding } = {}) {
+function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAccountBinding, transactionBlockTimeEvidence } = {}) {
   try {
     if (!stage11.isVerifiedStage11Evidence(stage11Evidence)) {
       throw new Error("genuine opaque Stage 11 evidence is required for Transaction Guard binding");
@@ -436,6 +436,19 @@ function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAc
         routeAccountBinding.signature !== signature || routeAccountBinding.transactionSlot !== transactionSlot) {
       throw new Error("route and route-account evidence do not share the exact Stage 11 signature and slot");
     }
+    let transactionBlockTimeMetadataBound = false;
+    let transactionBlockTimeUnixSeconds = null;
+    if (transactionBlockTimeEvidence !== undefined && transactionBlockTimeEvidence !== null) {
+      const timeEvidence = require("./solana-transaction-time-evidence.js");
+      if (!timeEvidence.isVerifiedTransactionBlockTimeEvidence(transactionBlockTimeEvidence) ||
+          transactionBlockTimeEvidence.signature !== signature ||
+          transactionBlockTimeEvidence.transactionSlot !== transactionSlot ||
+          transactionBlockTimeEvidence.transactionBlockTimeVerified !== true) {
+        throw new Error("authentic transaction blockTime evidence for the same signature and slot is required");
+      }
+      transactionBlockTimeMetadataBound = true;
+      transactionBlockTimeUnixSeconds = transactionBlockTimeEvidence.blockTimeUnixSeconds;
+    }
     const cpi = stage11Evidence.cpi;
     if (stage11Evidence.source !== "solana-json-rpc" || stage11Evidence.commitment !== "confirmed" ||
         !cpi || !Number.isInteger(cpi.innerInstructionCount) || cpi.innerInstructionCount < 1 ||
@@ -451,6 +464,9 @@ function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAc
       routeBindingVerified: true,
       routeAccountBindingVerified: true,
       cpiEvidenceVerified: true,
+      transactionBlockTimeMetadataBound,
+      transactionBlockTimeUnixSeconds,
+      historicalPoolStateVerified: false,
       executionApproval: "BLOCKED"
     });
     verifiedTransactionGuardEvidence.add(evidence);
