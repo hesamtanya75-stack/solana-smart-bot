@@ -102,7 +102,7 @@ test("route_v2 account binder accepts only the pinned base roles and non-signer 
   const keys = [
     "wallet", "source-token-account", "destination-token-account",
     "source-mint", "destination-mint", "classic-token-program",
-    "token-2022-program", PROGRAM, "event-authority", PROGRAM, "remaining-account"
+    "token-2022-program", PROGRAM, "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", PROGRAM, "remaining-account"
   ];
   const privileges = [
     { signer: true, writable: true },
@@ -135,7 +135,7 @@ test("route_v2 account binder accepts only the pinned base roles and non-signer 
   });
   assert.equal(noRemaining.ok, true, noRemaining.reason);
   assert.equal(noRemaining.remainingAccountsBound, true);
-  assert.equal(noRemaining.remainingAccountBindingStatus, undefined);
+  assert.equal(noRemaining.remainingAccountsBindingStatus, "no-remaining-accounts-present");
 });
 
 test("route_v2 account binder rejects fee-payer mismatch, mint/account aliases, writable escalation and remaining signers", () => {
