@@ -746,6 +746,11 @@ function inspectJupiterWithWalletTokenEvidence(input) {
       walletAtaAmountBound: evidence.walletTokenEvidenceBound,
       destinationVaultBound: false,
       ammPoolIdentityVerified: evidence.ammPoolIdentityVerified,
+      cpmmPoolEvidenceBound: evidence.cpmmPoolEvidenceBound === true,
+      cpmmPoolAddress: evidence.cpmmPoolAddress ?? null,
+      cpmmVaultAddresses: evidence.cpmmVaultAddresses ?? [],
+      cpmmAccountEvidenceSlot: evidence.cpmmAccountEvidenceSlot ?? null,
+      historicalPoolStateVerified: evidence.historicalPoolStateVerified === true,
       executionApproval: "BLOCKED",
       signingAllowed: false,
       submissionAllowed: false
