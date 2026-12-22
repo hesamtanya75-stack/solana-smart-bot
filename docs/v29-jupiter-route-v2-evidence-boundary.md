@@ -96,3 +96,23 @@ Primary references:
 
 V29's decoder parses quoted_out_amount and slippage_bps from the route_v2 instruction, and the current candidate calculation is ceil(quoted_out_amount * (10000 - slippage_bps) / 10000). The API documentation confirms the broad concept of a slippage-adjusted minimum, but does not normatively specify the deployed route_v2 processor's integer rounding, comparison operand, or whether Token-2022 transfer fees are accounted before or after the processor's slippage check. API response semantics cannot substitute for deployed processor semantics. Therefore minimumOutputVerified remains false and token2022FeeSemanticsVerified remains false. No arithmetic or approval flag was changed by this documentation update.
 
+
+
+## SPL Token-2022 fee arithmetic source cross-check — 2026-12-22
+
+The local `token-2022-extension-policy.js` fee calculation was compared with the published SPL interface implementation, `spl-token-2022-interface 3.0.0`:
+
+- `TransferFee::calculate_fee` returns zero for zero amount or zero basis points; otherwise it computes ceiling division of `pre_fee_amount * basis_points / 10,000`, then applies the configured maximum fee cap.
+- `TransferFeeConfig::get_epoch_fee` selects the newer schedule when `current_epoch >= newer_transfer_fee.epoch`, otherwise the older schedule.
+- `calculate_post_fee_amount` subtracts the calculated fee from the pre-fee amount.
+- The account-side `TransferFeeAmount` extension stores withheld fees separately.
+
+Primary source: https://docs.rs/spl-token-2022-interface/3.0.0/src/spl_token_2022_interface/extension/transfer_fee/mod.rs.html (especially source lines 127–158, 233–250, and 256–275).
+
+The V29 helper's ceiling division, epoch selection, and maximum-fee cap match those SPL interface semantics. This closes the **fee arithmetic implementation cross-check only**; it does not prove Jupiter's deployed `route_v2` processor's transfer ordering or whether its slippage comparison is gross- or net-denominated. Therefore `token2022FeeSemanticsVerified=false` remains required for the Jupiter route path, and `minimumOutputVerified=false` remains unchanged.
+
+The generated `jupiter-solana-client` `route_v2` file confirms the instruction argument schema and the ten base account roles, but is generated client code, not the deployed processor: https://docs.rs/jupiter-solana-client/latest/src/jupiter_solana_client/generated/instructions/route_v2.rs.html. The Jupiter V6 program is listed as unverified by the independent ProgramWatch catalog; this is a secondary status source, not a first-party declaration: https://programwatch.dev/protocols/jupiter.
+
+Latest isolated-branch CI checkpoint before this note: Node tests **317/317 PASS, 0 FAIL**, workflow run https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51100139709, commit `deadb9075941ce79cfc6764536ea3c8381318b0c`. This test result does not upgrade any on-chain evidence status.
+
+Fail-Closed remains ON. Execution Approval remains BLOCKED. Signing and submission remain OFF. No mainnet activity, merge, or production deployment is authorized.
