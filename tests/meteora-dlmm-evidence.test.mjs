@@ -167,3 +167,43 @@ test("decoder is fail-closed and never throws for missing or malformed input", (
     });
   }
 });
+
+test("composes Meteora PairType=2 pool PDA and both reserve PDA proofs from one pinned LbPair snapshot", async () => {
+  const result = await evidence.verifyMeteoraPoolAndReservePdas({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: account()
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.poolPdaVerified, true);
+  assert.equal(result.reservePdasVerified, true);
+  assert.equal(Number.isInteger(result.poolPdaBump), true);
+  assert.equal(Number.isInteger(result.reserveXBump), true);
+  assert.equal(Number.isInteger(result.reserveYBump), true);
+  assert.equal(result.mintAccountsVerified, false);
+  assert.equal(result.reserveAccountsVerified, false);
+  assert.equal(result.transactionTimeStateVerified, false);
+  assert.equal(result.poolIdentityVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("combined Meteora PDA proof rejects unsupported pair types and mismatched pool addresses", async () => {
+  const bytes = Buffer.from(fixtureBase64, "base64");
+  bytes[evidence.OFFSETS.pairType] = 0;
+  const unsupported = await evidence.verifyMeteoraPoolAndReservePdas({
+    accountAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+    accountInfo: account(evidence.METEORA_DLMM_PROGRAM_ID, bytes.toString("base64"))
+  });
+  assert.equal(unsupported.ok, false);
+  assert.equal(unsupported.poolPdaVerified, false);
+  assert.equal(unsupported.reservePdasVerified, false);
+  assert.equal(unsupported.executionApproval, "BLOCKED");
+
+  const mismatch = await evidence.verifyMeteoraPoolAndReservePdas({
+    accountAddress: "11111111111111111111111111111111",
+    accountInfo: account()
+  });
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.poolPdaVerified, false);
+  assert.equal(mismatch.reservePdasVerified, false);
+  assert.equal(mismatch.executionApproval, "BLOCKED");
+});
