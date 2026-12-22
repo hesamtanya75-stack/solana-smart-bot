@@ -87,6 +87,10 @@ function fixture() {
   decode58("61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4").copy(vault0, 0);
   vault0.writeBigUInt64LE(123456789n, 64);
   vault0[108] = 1;
+  vault0[165] = 2; // Token-2022 AccountType::Account
+  vault0.writeUInt16LE(2, 166); // ExtensionType::TransferFeeAmount
+  vault0.writeUInt16LE(8, 168);
+  vault0.writeBigUInt64LE(42n, 170); // withheld transfer fee amount
   const vault1 = Buffer.alloc(165);
   decode58("A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS").copy(vault1, 0);
   vault1.writeBigUInt64LE(987654321n, 64);
@@ -164,6 +168,11 @@ test("fetches raw account bytes immediately after the exact finalized transactio
   assert.equal(result.vault0Raw.byteLength, 178);
   assert.equal(result.vault1Raw.byteLength, 165);
   assert.equal(result.vault0Fields.amount, "123456789");
+  assert.deepEqual(result.vault0Fields.transferFeeAmount, {
+    extensionType: 2,
+    withheldAmount: "42"
+  });
+  assert.equal(result.vault1Fields.transferFeeAmount, null);
   assert.equal(result.vault1Fields.amount, "987654321");
   assert.equal(result.historicalVault0Verified, true);
   assert.equal(result.historicalVault1Verified, true);
@@ -347,4 +356,43 @@ test("rejects historical vault owner, mint, uninitialized state, and post-transa
   });
   assert.equal(temporalResult.ok, false);
   assert.match(temporalResult.reason, /Vault1 lastUpdatedAt is after/);
+});
+
+
+test("rejects malformed or unsupported Token-2022 vault TransferFeeAmount TLV", async () => {
+  const base = fixture();
+  const cases = [
+    {
+      label: "wrong account type",
+      mutate(bytes) { bytes[165] = 1; },
+      expected: /account type is not Account/
+    },
+    {
+      label: "missing TransferFeeAmount extension",
+      mutate(bytes) { bytes.writeUInt16LE(0, 166); },
+      expected: /extension .* missing or unsupported/
+    },
+    {
+      label: "wrong extension length",
+      mutate(bytes) { bytes.writeUInt16LE(7, 168); },
+      expected: /TLV length or trailing extensions/
+    },
+    {
+      label: "unsupported trailing extension bytes",
+      mutate(bytes) { bytes[177] = 0; bytes = Buffer.concat([bytes, Buffer.from([1])]); return bytes; },
+      expected: /pinned length/
+    }
+  ];
+
+  for (const item of cases) {
+    let bytes = Buffer.from(base.vault0AccountInfo.data[0], "base64");
+    const changed = item.mutate(bytes) || bytes;
+    const badVault = account(base.vault0AccountInfo.owner, changed);
+    const result = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+      rpcRequest: rpcFixture({ vault0AccountInfo: badVault }).rpcRequest
+    });
+    assert.equal(result.ok, false, item.label);
+    assert.match(result.reason, item.expected, item.label);
+    assert.equal(result.historicalVault0Verified, false, item.label);
+  }
 });
