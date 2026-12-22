@@ -41,8 +41,18 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(entry.poolStateDecodedFromExplorer, true);
   assert.equal(entry.poolStateRawRpcVerified, true);
   assert.equal(entry.ammConfigRawRpcVerified, true);
-  assert.equal(entry.rawAccountEvidenceImplementation, "verifyRaydiumCpmmRawAccountEvidence");
-  assert.equal(entry.rawAccountEvidenceWorkflowRunId, 50981203527);
+  assert.equal(entry.rawAccountEvidenceImplementation, "verifyRaydiumCpmmPdaVaultEvidence");
+  assert.equal(entry.rawAccountEvidenceWorkflowRunId, 50988316140);
+  assert.equal(entry.ammConfigAndVaultPdaEvidence, "runtime-PDA-and-vault-TLV-validated-from-current-confirmed-RPC-snapshot");
+  assert.equal(entry.directTransactionEvidenceImplementation, "evaluateRaydiumCpmmTransactionIdentityBinding");
+  assert.equal(entry.directTransactionEvidence.workflowRunId, 50988316140);
+  assert.equal(entry.directTransactionEvidence.artifactId, 17517775689);
+  assert.equal(entry.directTransactionEvidence.result, "PASS");
+  assert.equal(entry.directTransactionEvidence.transactionSlot, 484262363);
+  assert.equal(entry.directTransactionEvidence.accountSnapshotSlot, 484496324);
+  assert.equal(entry.directTransactionEvidence.lookupTablesPresent, false);
+  assert.equal(entry.directTransactionEvidence.jupiterV6Route, false);
+  assert.equal(entry.directTransactionEvidence.historicalPoolStateVerified, false);
   assert.equal(entry.deploymentSourceCommit, "3d69122790e97cd6aff24e8ba95940793773f58c");
   assert.equal(entry.externalBuildHashMatchObserved, true);
   assert.equal(entry.externalRebuildEvidence.provider, "Proof of Audits");
@@ -51,13 +61,13 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(entry.externalRebuildEvidence.result, "EXTERNAL_REBUILD_HASH_MATCH");
   assert.equal(entry.projectReproductionVerified, true);
   assert.equal(entry.projectReproductionWorkflow, ".github/workflows/raydium-cpmm-source-equivalence.yml");
-  assert.equal(entry.projectReproductionEvidence.runId, 50852790538);
-  assert.equal(entry.projectReproductionEvidence.runCommit, "0ea34eea9a4b45e1107ea7b18b0bae3d4e4ee76d");
+  assert.equal(entry.projectReproductionEvidence.runId, 50985034520);
+  assert.equal(entry.projectReproductionEvidence.runCommit, "ae1c3b04acf3f69525087bbb2b22ccdcdc40a76a");
   assert.equal(entry.projectReproductionEvidence.sourceCommit, "3d69122790e97cd6aff24e8ba95940793773f58c");
   assert.equal(entry.projectReproductionEvidence.expectedExecutableHash, entry.projectReproductionEvidence.rebuiltExecutableHash);
   assert.equal(entry.projectReproductionEvidence.rebuiltRawElfSha256, "2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de");
-  assert.equal(entry.projectReproductionEvidence.artifactId, 17460057622);
-  assert.equal(entry.projectReproductionEvidence.artifactSha256, "fa2f956775c208158d06c490cc14a81a113805140b6cedcfb79c545349209cac");
+  assert.equal(entry.projectReproductionEvidence.artifactId, 17516651562);
+  assert.equal(entry.projectReproductionEvidence.artifactSha256, "b309ad3a128494cdf8532b74a058bc3440395efae9d7d22bf61d3ed1758892ac");
   assert.equal(entry.projectReproductionEvidence.result, "PASS");
   assert.equal(entry.swapHandlerSourceComparison.fromCommit, "b3187ae53a1b95a201f855a59024a12ca8f5b51a");
   assert.equal(entry.swapHandlerSourceComparison.toCommit, "3d69122790e97cd6aff24e8ba95940793773f58c");
@@ -78,7 +88,7 @@ test("Raydium CPMM explorer observations cannot be promoted to raw-RPC or execut
   assert.equal(entry.transactionPoolIdentityVerified, true);
   assert.equal(entry.poolStateDecodedFromExplorer, true);
   assert.equal(entry.poolStateRawRpcVerified, true);
-  assert.equal(entry.ammConfigAndVaultPdaEvidence, "documented-independent-recomputation-only");
+  assert.equal(entry.ammConfigAndVaultPdaEvidence, "runtime-PDA-and-vault-TLV-validated-from-current-confirmed-RPC-snapshot");
   assert.equal(entry.projectReproductionVerified, true);
   assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
   assert.equal(entry.transactionTimeStateVerified, false);
@@ -86,7 +96,9 @@ test("Raydium CPMM explorer observations cannot be promoted to raw-RPC or execut
   assert.equal(entry.executionApproved, false);
   assert.equal(manifest.isExecutionApprovedProgram(entry.programId), false);
   assert.match(entry.blocker, /0\/14 instructions matched/);
-  assert.match(entry.blocker, /vault token-account TLV\/authority validation/);
+  assert.match(entry.blocker, /historical transaction-time PoolState\/vault bytes/);
+  assert.match(entry.blocker, /0\/14 instructions matched/);
+  assert.match(entry.blocker, /not a Jupiter V6 route/);
 });
 
 test("Meteora DLMM evidence is pinned and extended but remains fail-closed", () => {
