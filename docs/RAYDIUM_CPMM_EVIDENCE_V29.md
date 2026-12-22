@@ -336,3 +336,15 @@ A focused negative test was added to `tests/tx-guard.test.mjs`: all four first-p
 **Still BLOCKED:** the four `route_v2` variants need a separate V2 decoder and complete account/privilege binding profile, plus authoritative deployed-program semantics or audited fixtures proving Token-2022 transfer-fee ordering and the enforced minimum output. The first-party IDL supplies the instruction structure, not that economic/security proof. Do not map the old V6 decoder's fields onto the V2 schema or enable Token-2022 execution based on this IDL alone.
 
 Reference: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/aggregator.json.
+
+
+## 12. Verification record for route_v2 fail-closed regression — 2026-12-22
+
+Code/test commit: `29d8fce8372b7f743a0eb0f48e2c62b7d72a07b5` (`test(v29): assert Jupiter route v2 remains fail-closed`).
+
+- Isolated V29 Transaction Guard workflow run `50963925571`: **181/181 PASS, 0 FAIL**. The added route_v2 negative test is test 181 and passed.
+- Node tests workflow run `50963925712`: **207/207 PASS, 0 FAIL**.
+- V29 snapshot artifact ID `17507264194`; ZIP SHA-256: `44999ff5b0ae641434365133b7b56e1dc90386d7e20467428188236a53fcbae2`.
+- Both workflows completed successfully for the code/test commit. The following documentation-only commit does not change the tested code.
+
+These results verify the explicit rejection boundary only. They do not indicate V2 decoding support or execution readiness.
