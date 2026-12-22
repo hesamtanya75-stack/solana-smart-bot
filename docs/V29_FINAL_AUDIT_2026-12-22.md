@@ -187,3 +187,32 @@ No runtime code, signing boundary, transaction submission path, Worker, secrets,
 
 
 - Follow-up: the reference-vector test title was clarified in commit `077b9f57228c5c7881442b0a2a3f901023c26436`; this changed only the test description, not assertions or runtime code. The immediately preceding Node CI run `51097665420` on parent `6b6930012accdd1d5244a86e0a2a29eeccc5d8bf` completed SUCCESS, including the added reference-vector tests. A fresh CI run on the final documentation checkpoint is still required before reporting final-head test status.
+
+
+## Final continuation checkpoint — 2026-12-22 (WSOL read-only inspection)
+
+This documentation-only checkpoint records the current isolated branch state after the WSOL ATA inspection changes. It does not alter runtime code or relax any V29 gate.
+
+- Branch code HEAD before this note: `fd43d17902b855d2986a8b8d0c8bf9f6ff78c949`.
+- Node full suite run `51111801585`: **350/350 PASS, 0 FAIL**.
+- Isolated Transaction Guard run `51111801554`: **279/279 PASS, 0 FAIL**.
+- WSOL ATA read-only workflow run `51111610333`: **5/5 PASS, 0 FAIL**. The live confirmed RPC inspection returned **ABSENT** at slot `484668654`; the ATA was not present. This is a successful read-only inspection, not proof of an existing or verified WSOL ATA.
+- The Node workflow packaged an isolated test artifact (artifact ID `17567294687`, SHA-256 `e682651adcb8c1d627ce0dbdbd60503f7995155d77f856ae794463b592acb304`). It is not a production artifact or execution authorization.
+
+### Remaining external evidence — no local code change can manufacture it
+
+1. **Historical CPMM account state at slot `484262363`, immediately after transaction `4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg`:** the existing verifier is ready for Helius `getHistoricalAccountInfo`, but no live historical response is available. Alchemy documents historical `getAccountInfo` parameters as paid-plan-only; its free tier does not support them. Corvus Labs documents historical `getAccountInfo({slot})` through genesis, but returns state at the **end of the slot**, not a transaction-index position; its published Starter plan is $160/month. A Corvus slot-end response must not be substituted for the requested immediately-after-transaction state unless the block is independently checked and no later transaction can write any of the four target accounts. No provider endpoint, credential, or live response was supplied in this checkpoint. References: https://www.alchemy.com/docs/solana/account-archive ; https://docs.corvus-labs.io/solana-rpc/historical-accounts ; https://docs.corvus-labs.io/platform/pricing
+2. **Audit-to-Live 0/14:** the public Proof of Audits Raydium CPMM page still records 0/14 report-named handler files, 0/14 reviewed commits tied to the running code, and 14 known differences. The page lists Mad Shield's reviewed commit `8f10f25` and Sec3's `f361e34`, but no instruction-to-handler scope paths. Resolving this requires the audit firms/protocol to provide exact reviewed source commits, instruction-to-handler paths, scope and exclusions, and a defensible mapping to the POA-rebuilt deployed source. This cannot be truthfully fixed by guessing paths or editing local documentation. Reference: https://proofofaudits.com/explorer/solana/protocols/raydium-cpmm
+3. **Jupiter route_v2 minimum output and Token-2022 fee semantics:** quote/API fields and historical V1 audit material do not prove the deployed route_v2 processor's exact minimum-output comparison and fee ordering. The current evidence flags remain `minimumOutputVerified=false` and `token2022FeeSemanticsVerified=false`. A first-party deployed-processor specification or independently reproducible transaction/source evidence is still required.
+4. **Program provenance and independent approval:** upgrade-authority/deployed-binary provenance and independent review remain incomplete. All manifest entries remain `executionApproved=false`.
+
+### Current decision and safety gates
+
+**V29 remains BLOCKED — NOT APPROVED FOR LIVE EXECUTION.** Passing CI validates the code/tests only; it does not close the external evidence gates.
+
+- Fail-Closed: **ON**.
+- Mainnet trading, signing, submission: **OFF**.
+- Execution Approval: **BLOCKED**.
+- PR merge and production deploy: **NOT PERFORMED**.
+- `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, and Live State: **NOT TOUCHED**.
+- No Deno changes or deployment; no new V29 stage.
