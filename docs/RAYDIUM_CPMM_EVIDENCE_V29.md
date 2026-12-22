@@ -546,3 +546,31 @@ The isolated V29 workflow `50988001976` fetched the confirmed transaction and cu
 Latest workflow result: `RAYDIUM_CPMM_TRANSACTION_EVIDENCE=PASS` in run `50988316140`. Latest artifact ID: `17517775689`; summary SHA-256: `8971e77736091394a8aad434d330731b54414c08295eb36fbb8073af225ad9b7`. Latest confirmed account snapshot slot: `484496324`. Node tests: `267/267 PASS`; isolated Transaction Guard tests: `201/201 PASS` on the latest code line.
 
 The direct CPMM evidence is deliberately separate from Jupiter V6 route binding: this transaction is a top-level Raydium CPMM swap, not a Jupiter route. It is audit evidence only; it does not bind a candidate unsigned transaction to the signing boundary and does not authorize execution. `historicalPoolStateVerified=false` and `executionApproval=BLOCKED` remain mandatory.
+
+
+## 6. Historical transaction-event reconciliation — partial, no paid archive dependency
+
+This section records the strongest historical evidence available from the already captured confirmed transaction. It does not claim a historical PoolState account snapshot.
+
+Target transaction: `4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg`, slot `484262363`.
+
+The transaction's Raydium CPMM swap event reports:
+- input amount: `5037` base units;
+- gross output amount: `43585080` base units;
+- output Token-2022 transfer fee: `1307553` base units;
+- instruction `amount_out`: `42277527` base units.
+
+Arithmetic cross-check:
+`43585080 - 1307553 = 42277527`.
+
+Therefore the event-reported gross output less the event-reported Token-2022 transfer fee equals the instruction's `amount_out`. This is a useful transaction-time output reconciliation for this specific swap. It is **not** an independent recomputation of the fee from historical raw mint TLV bytes, and it does not establish the full pre/post PoolState, reserves, fee counters, or every account byte at slot `484262363`.
+
+The already recorded current PoolState/vault snapshot is later than the swap slot and must not be substituted for historical state. Standard Solana RPC transaction metadata can establish transaction status, slot, logs, and pre/post balance deltas, but does not return arbitrary historical account data bytes. Exact historical PoolState bytes still require a historical account archive, a previously recorded account-update stream, or deterministic ledger replay from a trusted prior state. See the Solana historical-state distinction in the official RPC model and archive-provider documentation.
+
+Status:
+- `historicalTransactionIdentityVerified=true` — transaction/pool identity evidence remains PASS.
+- `historicalOutputEventReconciliation=PARTIAL` — arithmetic agrees for the event-reported gross output, fee, and instruction amount.
+- `historicalPoolStateVerified=false` — full historical PoolState bytes and state fields remain BLOCKED.
+- `executionApproval=BLOCKED`; mainnet signing, submission, and trading remain OFF.
+
+No paid Helius, Alchemy, or other archive subscription is assumed by this partial evidence. Do not promote this result to a full Historical Pool State PASS.
