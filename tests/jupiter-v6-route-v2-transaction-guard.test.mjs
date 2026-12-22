@@ -58,7 +58,7 @@ function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHOR
     ...shortVec(data.length), ...data
   ];
   const message = [
-    1, 0, readonlyUnsigned, ...shortVec(keys.length),
+    1, 0, 5, ...shortVec(keys.length),
     ...keys.flatMap(decode58), ...new Array(32).fill(7),
     ...shortVec(1), ...instruction
   ];
