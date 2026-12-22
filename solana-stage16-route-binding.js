@@ -473,7 +473,7 @@ function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPd
     if (ix.accounts[0] >= signerWritableLimit || roles[0] !== keyString(message.accountKeys[0])) {
       throw new Error("CPMM payer/user authority must be the transaction's writable fee-payer signer");
     }
-    const pool = cpmmEvidence.poolFields;
+    const pool = cpmmPdaVaultEvidence.poolFields;
     const inputMint = roles[10], outputMint = roles[11];
     const forward = inputMint === pool.token0Mint && outputMint === pool.token1Mint;
     const reverse = inputMint === pool.token1Mint && outputMint === pool.token0Mint;
