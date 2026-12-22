@@ -732,7 +732,7 @@ function inspectJupiterWithWalletTokenEvidence(input) {
     }
     return {
       ok: true,
-      reason: evidence.ammPoolIdentityVerified
+      reason: evidence.ammPoolIdentityVerified || evidence.cpmmPoolEvidenceBound
         ? "Jupiter instruction amount matches composed V29 evidence; execution remains blocked"
         : "Jupiter instruction amount matches composed V29 evidence; AMM pool identity remains unverified and execution is blocked",
       instructionDecoded: true,
