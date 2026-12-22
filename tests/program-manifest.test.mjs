@@ -112,6 +112,9 @@ test("Orca Whirlpool evidence is registered and remains fail-closed", () => {
   assert.equal(entry.name, "Orca Whirlpool");
   assert.equal(entry.schemaSource.repository, "orca-so/whirlpools");
   assert.equal(entry.schemaSource.commit, "044d08286c12eff1948b78f8cb692bb9e05ebdcd");
+  assert.equal(entry.configSource.repository, "orca-so/whirlpools");
+  assert.equal(entry.configSource.path, "programs/whirlpool/src/state/config.rs");
+  assert.equal(entry.configSource.commit, "044d08286c12eff1948b78f8cb692bb9e05ebdcd");
   assert.equal(entry.implementation, "orca-whirlpool-evidence.js");
   assert.equal(entry.poolPdaVerificationImplemented, true);
   assert.equal(entry.configDiscriminatorVerificationImplemented, true);
