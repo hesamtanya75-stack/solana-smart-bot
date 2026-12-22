@@ -6,6 +6,8 @@
  * The dedicated wallet address is pinned in code; it cannot be overridden
  * through a dashboard request or an arbitrary environment value.
  */
+import txGuard from "./tx-guard.js";
+
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -286,6 +288,31 @@ function freezeJupiterRoutePlan(routePlan) {
   return Object.freeze(frozen);
 }
 
+
+// Inspection only: the guard verdict is recorded with the order. Whatever it
+// says, this module never marks an order as approved, signable or submittable.
+function inspectOrderWithTxGuard(transactionBase64) {
+  const systemProgramId = "11111111111111111111111111111111";
+  const verdict = txGuard.guardJupiterTransaction({
+    transactionBase64,
+    config: {
+      walletPublicKey: EXPECTED_BOT_WALLET,
+      systemProgramId,
+      allowedProgramIds: [systemProgramId],
+      expectedSwapAccounts: []
+    }
+  });
+  return Object.freeze({
+    ok: verdict.ok === true,
+    reason: String(verdict.reason || "no guard reason"),
+    instructionDecoded: verdict.instructionDecoded === true,
+    instruction: verdict.instruction ?? null,
+    executionApproval: "BLOCKED",
+    signingAllowed: false,
+    submissionAllowed: false
+  });
+}
+
 async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLamports, fetchImpl = fetch }) {
   const policy = readLivePolicy(env);
   if (!policy.enabled) throw new Error(policy.reason || "Live trading is disabled");
@@ -346,6 +373,7 @@ async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLa
     outputAmount: String(order.outAmount),
     router: order.router,
     routePlan,
+    guard: inspectOrderWithTxGuard(order.transaction),
     transactionVersion: order.transactionVersion ?? 0,
     feeBps: Number.isFinite(Number(order.feeBps)) ? Number(order.feeBps) : null
   });
