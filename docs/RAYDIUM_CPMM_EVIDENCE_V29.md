@@ -720,3 +720,29 @@ The following details were supplied by the user as the result of a Solscan progr
 **V29: NOT CLOSED.** Fail-Closed remains active. Live trading remains **DISABLED**. Execution approval remains **BLOCKED**. Mainnet signing and submission remain **OFF**. The EmTX93 program review decision is **NOT APPROVED**.
 
 This section supersedes the earlier Section 12 closure wording for the overall V29 status. It does not change or promote any historical PoolState/AmmConfig result, and it does not authorize execution. No code, runtime, worker, Cloudflare state, secrets, or production configuration was changed.
+
+
+## 14. CPMM swap account contract and Token-2022 TransferHook boundary — 2026-12-22
+
+The pinned Raydium CPMM source candidate used by the source-equivalence workflow is commit `3d69122790e97cd6aff24e8ba95940793773f58c`.
+
+Source inspection of that exact revision establishes:
+
+- `programs/cp-swap/src/instructions/swap_base_input.rs` defines the shared `Swap` account context with exactly 13 named accounts. `swap_base_output.rs` reuses that same context.
+- `programs/cp-swap/src/utils/token.rs` invokes Token-2022 `transfer_checked` through CPI contexts containing only the four standard transfer accounts. These CPMM swap transfer helpers do not forward a dynamic `remaining_accounts` slice.
+- The source's `is_supported_mint` allowlist permits only `TransferFeeConfig`, `MetadataPointer`, `TokenMetadata`, `InterestBearingConfig`, and `ScaledUiAmount` extensions (unless a separate initialized support-mint association applies). TransferHook is not in that allowlist.
+- SPL TransferHook documentation defines a per-mint `ExtraAccountMetaList` PDA and requires extra accounts for the hook CPI. That mechanism does not create a supported dynamic-account interface in this pinned CPMM swap context.
+
+V29 implementation decision:
+
+- The Stage 16 direct CPMM binder accepts exactly the 13 source-defined top-level accounts. Any additional account is rejected; it is not treated as an inferred hook account.
+- The CPMM raw mint evidence parser now applies the pinned source extension allowlist to Token-2022 mints. Unknown extension types, including TransferHook type 14, fail closed.
+- Negative coverage explicitly verifies that an added top-level account and a Token-2022 TransferHook mint are rejected.
+- This is a fail-closed compatibility boundary, not support for TransferHook swaps. A future source version that adds a verified remaining-account CPI interface would require new source evidence and tests within the existing V29 scope; none is inferred here.
+
+Validation on branch `v29-completion-isolated`, commit `dbd37d9824bf60a0231573a48a6f9bbe13f16a74`:
+- Node tests: PASS.
+- Isolated transaction guard tests: PASS.
+- CPMM transaction evidence workflow: PASS.
+- CPMM source-equivalence workflow: pending at the time of this record; no source-equivalence PASS is claimed.
+- Execution approval remains BLOCKED. Mainnet trading, signing, and submission remain OFF.
