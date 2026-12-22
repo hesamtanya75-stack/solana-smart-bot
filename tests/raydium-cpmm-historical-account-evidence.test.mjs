@@ -85,6 +85,7 @@ function fixture() {
 
   const vault0 = Buffer.alloc(178);
   decode58("61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4").copy(vault0, 0);
+  decode58("GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL").copy(vault0, 32);
   vault0.writeBigUInt64LE(123456789n, 64);
   vault0[108] = 1;
   vault0[165] = 2; // Token-2022 AccountType::Account
@@ -93,6 +94,7 @@ function fixture() {
   vault0.writeBigUInt64LE(42n, 170); // withheld transfer fee amount
   const vault1 = Buffer.alloc(165);
   decode58("A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS").copy(vault1, 0);
+  decode58("GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL").copy(vault1, 32);
   vault1.writeBigUInt64LE(987654321n, 64);
   vault1[108] = 1;
 
@@ -168,6 +170,8 @@ test("fetches raw account bytes immediately after the exact finalized transactio
   assert.equal(result.vault0Raw.byteLength, 178);
   assert.equal(result.vault1Raw.byteLength, 165);
   assert.equal(result.vault0Fields.amount, "123456789");
+  assert.equal(result.vault0Fields.authority, "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL");
+  assert.equal(result.vault1Fields.authority, "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL");
   assert.deepEqual(result.vault0Fields.transferFeeAmount, {
     extensionType: 2,
     withheldAmount: "42"
@@ -395,4 +399,30 @@ test("rejects malformed or unsupported Token-2022 vault TransferFeeAmount TLV", 
     assert.match(result.reason, item.expected, item.label);
     assert.equal(result.historicalVault0Verified, false, item.label);
   }
+});
+
+
+test("rejects historical vault authority and PoolState authority-bump mismatches", async () => {
+  const base = fixture();
+
+  const wrongAuthorityBytes = Buffer.from(base.vault0AccountInfo.data[0], "base64");
+  decode58("11111111111111111111111111111111").copy(wrongAuthorityBytes, 32);
+  const authorityResult = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: rpcFixture({
+      vault0AccountInfo: account(base.vault0AccountInfo.owner, wrongAuthorityBytes)
+    }).rpcRequest
+  });
+  assert.equal(authorityResult.ok, false);
+  assert.match(authorityResult.reason, /Vault0 authority does not match/);
+  assert.equal(authorityResult.historicalVault0Verified, false);
+
+  const badPoolBytes = Buffer.from(base.poolAccountInfo.data[0], "base64");
+  badPoolBytes[328] = 252;
+  const bumpResult = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: rpcFixture({
+      poolAccountInfo: account(PROGRAM_ID, badPoolBytes)
+    }).rpcRequest
+  });
+  assert.equal(bumpResult.ok, false);
+  assert.match(bumpResult.reason, /authority bump does not match/);
 });
