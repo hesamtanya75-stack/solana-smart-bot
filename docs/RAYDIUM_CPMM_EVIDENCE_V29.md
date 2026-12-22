@@ -314,3 +314,25 @@ The pinned `jup-ag/instruction-parser` IDL snapshot at commit `e6f77951377847c57
 The current official Build documentation confirms that `/swap/v2/build` returns a `swapInstruction` (program ID, account metas, base64 data), along with quote fields including `outAmount`, `otherAmountThreshold`, and `slippageBps`. It documents how to assemble, simulate, and send the transaction, but the reviewed API guide does not specify the exact compiled-instruction calculation/order for Token-2022 transfer fees versus Jupiter's slippage minimum. Reference: https://developers.jup.ag/docs/swap/build.
 
 **Conclusion / guard boundary:** this review corrects the version terminology but does not close the proof gap. The current V29 Jupiter V6 decoder and account-binding profile are not verified for the exact `/swap/v2/build` emitted instruction layout and Token-2022 gross-to-net minimum semantics. Do not infer the compiled instruction from the HTTP API version label, and do not infer the on-chain minimum from `otherAmountThreshold` alone. A pinned emitted-instruction fixture (or equivalent authoritative exact instruction schema), plus authoritative program semantics for transfer-fee ordering and the enforced minimum, is still required before adding a V2-specific decoder/account-binding profile. Until then, V2 Token-2022 remains unsupported and Fail-Closed; no code execution path, signing, or submission is enabled.
+
+
+## 11. First-party Jupiter Aggregator route_v2 IDL and explicit V29 rejection test — 2026-12-22
+
+A first-party Jupiter repository now provides a newer, directly inspectable instruction schema for the V2 instruction family: `jup-ag/rfq-v2-sdk`, pinned commit `f3f30ff2af48f63c11f326a486b8b0eb9611714f`, file `fill-decoder/idls/aggregator.json`. The file was fetched and parsed read-only. Its four V2 instructions are:
+
+| Instruction | Discriminator (decimal bytes) | Account count from IDL |
+|---|---|---:|
+| `route_v2` | `[187,100,250,204,49,196,175,20]` | 10 |
+| `exact_out_route_v2` | `[157,138,184,82,21,244,243,36]` | 10 |
+| `shared_accounts_route_v2` | `[209,152,83,147,124,254,216,233]` | 12 |
+| `shared_accounts_exact_out_route_v2` | `[53,96,229,202,216,187,250,24]` | 12 |
+
+The direct `route_v2` account profile explicitly separates `source_mint`, `destination_mint`, `source_token_program`, and `destination_token_program`; it also has an optional writable `destination_token_account`, the transfer-authority signer, event authority, and program account. The shared-account profile includes program authority, user transfer authority, source/program-source/program-destination/destination token accounts, both mints, both token programs, event authority, and program. This confirms that the classic single-token-program legacy route binding is not an adequate V2 account-binding profile.
+
+The V2 argument schema also differs: exact-in `route_v2` includes `in_amount`, `quoted_out_amount`, `slippage_bps`, `platform_fee_bps`, `positive_slippage_bps`, and `route_plan`; exact-out has `out_amount`, `quoted_in_amount`, and the same fee/slippage fields. The IDL describes a return value of `u64`. This is sufficient to pin the structural decode inputs, but it is not by itself proof of how the deployed program applies Token-2022 transfer fees relative to its output minimum or what the returned value represents in every route case.
+
+A focused negative test was added to `tests/tx-guard.test.mjs`: all four first-party V2 discriminators are passed to the current V29 V6 decoder and must return `ok=false` with the unsupported-discriminator rejection. This makes the existing fail-closed boundary executable and regression-tested; it does **not** add V2 support.
+
+**Still BLOCKED:** the four `route_v2` variants need a separate V2 decoder and complete account/privilege binding profile, plus authoritative deployed-program semantics or audited fixtures proving Token-2022 transfer-fee ordering and the enforced minimum output. The first-party IDL supplies the instruction structure, not that economic/security proof. Do not map the old V6 decoder's fields onto the V2 schema or enable Token-2022 execution based on this IDL alone.
+
+Reference: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/aggregator.json.
