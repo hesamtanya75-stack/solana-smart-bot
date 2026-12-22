@@ -236,6 +236,9 @@ const entries = [
     configPdaVerificationImplemented: true,
     mintPairVerificationImplemented: true,
     vaultPdaAndAuthorityVerificationImplemented: true,
+    routeHopCpiProgramAssociationImplemented: true,
+    routeHopPoolMintPairBindingImplemented: true,
+    routeHopEvidenceImplementation: "verifyRaydiumClmmRouteHopEvidence",
     deployedProgramSourceEquivalenceVerified: true,
     sourceEquivalenceEvidence: Object.freeze({
       workflow: "Raydium CLMM source equivalence (isolated)",
