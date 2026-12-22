@@ -419,3 +419,47 @@ In particular, V2 `platform_fee_bps` is `u16` in this IDL, unlike the legacy V6 
 The first-party IDL now provides enough structural detail to design a separate V2 parser and per-variant account-role validators, but it does not establish deployed-program behavior for Token-2022 transfer-fee ordering, the precise minimum-output enforcement point, or the semantics of every nested swap variant. No V2 implementation is promoted by this review. All four variants remain rejected by the current decoder and execution remains BLOCKED.
 
 Source: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/aggregator.json
+
+
+## 14. First-party RFQ V2 fixture: nested route payload and remaining accounts — 2026-12-22
+
+The pinned `jup-ag/rfq-v2-sdk` commit also contains a Rust `maker_safety.rs` example and the matching `rfq_v2.json` IDL. These were inspected read-only to determine how one concrete V2 route-plan variant is serialized. This evidence is specific to the `JupiterRfqV2` route-plan variant; it is not a universal account layout for all AMM variants.
+
+### Concrete `JupiterRfqV2` route-plan encoding
+
+The first-party example encodes a `route_v2` step as:
+
+- `route_v2` discriminator (8 bytes);
+- `in_amount: u64`;
+- `quoted_out_amount: u64`;
+- `slippage_bps: u16`;
+- `platform_fee_bps: u16`;
+- `positive_slippage_bps: u16`;
+- Borsh vector length for `route_plan`;
+- `Swap::JupiterRfqV2` enum tag 120;
+- the RFQ `Side` enum value;
+- length-prefixed `fill_data` bytes;
+- `bps: u16`, `input_index: u8`, and `output_index: u8`.
+
+The embedded `fill_exact_in` payload has its own discriminator and data layout. Its 11 IDL accounts are: user signer; fill-authority signer; user base and quote token accounts; maker base and quote token accounts; base and quote mints; base and quote token programs; instructions sysvar.
+
+### Remaining-account and optional-account observation
+
+The first-party example places the fixed `route_v2` accounts first, then appends the RFQ program ID followed by the 11 `fill_exact_in` accounts as remaining accounts for the CPI step. In that concrete example, the optional `destination_token_account` is omitted; consequently the event-authority and program entries appear immediately after the two token-program entries in the actual account-meta vector.
+
+This is a concrete warning for the direct V2 binder: the IDL's optional destination account cannot be treated as an always-present positional slot. The binder must implement the exact optional-account encoding/omission rule and then validate the event-authority and program positions. The nested CPI remaining-account block must be parsed separately from the fixed top-level accounts. The RFQ example does not establish how remaining accounts are partitioned for every other `Swap` enum variant.
+
+### RFQ signer and exclusivity evidence
+
+The matching pinned `rfq_v2.json` declares both `user` and `fill_authority` as signers for `fill_exact_in`. It also declares error 6005, `MakerAppearsInOtherInstruction`, with the message that the maker authority appears in other instructions. The first-party example describes this as an on-chain guard against using maker authority/accounts in an unrelated transaction instruction; the SDK's off-chain validation helper mirrors the exclusivity check.
+
+This is protocol-specific RFQ protection, not proof of the Jupiter Aggregator's Token-2022 output-fee ordering or minimum-output calculation. The example itself is a constructed decode/safety fixture and does not demonstrate successful on-chain execution or establish a generic AMM V2 invariant.
+
+### Decision
+
+The V2 structural review now has a first-party concrete serialization example for one nested RFQ route step, including a real optional-account omission case and remaining-account composition. This narrows the parser design requirements but does not close the deployed-program economic-semantics gap. No decoder or binder was enabled; the four V2 instructions remain rejected by the current V29 decoder.
+
+Pinned sources:
+- https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/rust-sdk/examples/maker_safety.rs
+- https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/rfq_v2.json
+- https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/src/validation.rs
