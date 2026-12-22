@@ -620,3 +620,25 @@ test("composed V29 wallet-token inspection rejects missing evidence", () => {
   assert.equal(result.submissionAllowed, false);
 });
 
+
+
+test("V29 Jupiter V6 decoder fails closed on all four Jupiter Aggregator route_v2 discriminators", () => {
+  // Pinned first-party Jupiter RFQ SDK IDL adds these V2 instruction variants.
+  // This V29 decoder is intentionally limited to the legacy V6 instruction profile.
+  const v2Discriminators = [
+    [187, 100, 250, 204, 49, 196, 175, 20], // route_v2
+    [157, 138, 184, 82, 21, 244, 243, 36], // exact_out_route_v2
+    [209, 152, 83, 147, 124, 254, 216, 233], // shared_accounts_route_v2
+    [53, 96, 229, 202, 216, 187, 250, 24] // shared_accounts_exact_out_route_v2
+  ];
+  for (const discriminator of v2Discriminators) {
+    const result = jupiterDecoder.decodeJupiterV6Instruction({
+      programId: jupiterDecoder.JUPITER_V6_PROGRAM_ID,
+      compiledProgramId: jupiterDecoder.JUPITER_V6_PROGRAM_ID,
+      data: Uint8Array.from(discriminator),
+      accountCount: 12
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /unknown or unsupported Jupiter v6 instruction discriminator/);
+  }
+});
