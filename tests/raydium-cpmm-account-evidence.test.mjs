@@ -68,3 +68,10 @@ test("Raydium CPMM rejects missing independent identity expectations",()=>{
  const {input}=fixture();
  assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,expected:{...input.expected,observation:undefined}}).reason,/observation/);
 });
+
+test("Raydium CPMM rejects non-canonical public-key strings in addresses and expected identities",()=>{
+ const {input}=fixture();
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,poolAddress:"not-a-public-key"}).reason,/canonical 32-byte public key/);
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,ammConfigAddress:"111"}).reason,/canonical 32-byte public key/);
+ assert.match(verifyRaydiumCpmmRawAccountEvidence({...input,expected:{...input.expected,token1Vault:"not-a-public-key"}}).reason,/canonical 32-byte public key/);
+});
