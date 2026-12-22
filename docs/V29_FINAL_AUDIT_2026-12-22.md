@@ -2,7 +2,7 @@
 Date: 2026-12-22
 Repository: hesamtanya75-stack/solana-smart-bot
 Audited branch: v29-completion-isolated
-Audited code and manifest snapshot: a7a6b202ccd23a59262496844a44d884492f9382
+Audited code and manifest snapshot: 2a1b3b2845d1ffd0bc7b6b0cf0dc1c1dd9552895
 
 ## Decision
 
@@ -20,10 +20,9 @@ This is an evidence-based review of the isolated V29 branch. It does not authori
 
 ## CI evidence for the audited HEAD
 
-- Node tests workflow run `51042896658` on code/manifest commit `a7a6b202ccd23a59262496844a44d884492f9382`: SUCCESS; **278/278 PASS, 0 FAIL**.
-- Isolated V29 Transaction Guard workflow run `51042896566` on the same commit: SUCCESS; **227/227 PASS, 0 FAIL**.
-- Snapshot ZIP artifact ID: `17538594316`; SHA-256: `8070cdce7cece233603974a70abe09662ac5a00cbe0a509a72747be5d3bec74a`.
-- Both workflow runs are GitHub Actions test/evidence jobs, not deployment checks.
+- Node tests workflow run `51044079577` on code commit `2a1b3b2845d1ffd0bc7b6b0cf0dc1c1dd9552895`: SUCCESS; **279/279 PASS, 0 FAIL**.
+- Isolated V29 Transaction Guard workflow run `51044079532` on the same code commit: SUCCESS; **228/228 PASS, 0 FAIL**.
+- Both workflow runs are GitHub Actions test/evidence jobs, not deployment checks. They are not deployment or signing checks.
 - The earlier Deno deployment status was reported as failed because the organization was suspended for billing. No deployment was performed by this review.
 
 ## Historical RPC adapter correction — evidence boundary
@@ -33,6 +32,14 @@ The previous adapter incorrectly called standard `getAccountInfo` with a `slot` 
 The corrected implementation first resolves the target transaction's zero-based index with `getTransactionsForAddress`, then requests both accounts at `{ slot: 484262363, transactionIndex }` through `getHistoricalAccountInfo`. The method returns state immediately after that transaction. Unit tests cover the request schema, transaction-index binding, newer provider context slots, `lastUpdatedAt` ordering, missing/error responses, account owners, discriminators, identity, lengths, and hashes.
 
 This is a **code and mocked-test correction**, not a live historical-data PASS. Helius documents Historical Accounts as available on Business plans and above. The live historical response, raw historical PoolState/AmmConfig bytes, and historical vault/TLV state remain BLOCKED until provider data is actually retrieved and independently checked.
+
+## Jupiter route_v2 remaining-account hardening — code commit 2a1b3b2
+
+The route_v2 base-account validator now distinguishes the empty-remaining-account case from routes carrying additional accounts. It sets `remainingAccountsBound=true` only when the compiled instruction has exactly the 10 pinned base account roles; if any additional account is present, it reports `false` and a status of `unbound-remaining-accounts-present`.
+
+The Token-2022 output-evidence binder now requires this condition. It rejects route_v2 instructions carrying unbound remaining accounts before calculating the slippage-adjusted gross candidate or fee-adjusted net output. This is fail-closed hardening, not general remaining-account binding. It does not establish the semantics of any nested AMM/RFQ account slice or deployed Jupiter processor.
+
+Regression coverage includes the no-remaining-account case, the extra-account rejection, and the existing Token-2022 fee/minimum-net-output checks. The new code commit passed the isolated Guard and full Node CI workflows listed above.
 
 ## Token-2022 fee-aware net output — updated evidence
 
@@ -52,7 +59,7 @@ This is a **code and mocked-test correction**, not a live historical-data PASS. 
 
 1. **Historical CPMM account bytes:** the transaction's explorer-rendered token-balance metadata supplies per-transaction pre/post balances for both vaults at slot `484262363` (ZEC vault 40.81418739 → 40.81423776; ZOGE vault 35,755,894.237794 → 35,755,850.652714). This is partial transaction-level vault-balance evidence only. The historical adapter has been corrected to resolve the exact `transactionIndex` using Helius `getTransactionsForAddress`, then request PoolState (637 bytes) and AmmConfig (236 bytes) through `getHistoricalAccountInfo` immediately after the target transaction. It validates `lastUpdatedAt`, owner/layout, byte lengths, and SHA-256. However, no live historical response has been obtained: Helius Historical Accounts requires a Business plan or higher, and the available account bytes at the current snapshot slot cannot substitute for transaction-time state. Historical vault account bytes/TLV and full historical reserves/fee counters also remain unproven.
 2. **Audit-to-live traceability:** Proof of Audits currently reports 0/14 matched and 14 changed. Its own proof-chain counters show 14/14 decoded and 14/14 live-code rebuild, but 0/14 have a report-named handler file, 0/14 print the reviewed commit, and 0/14 establish that reviewed code is the live code. Therefore 0/14 is an unresolved audit-to-live traceability/version-linkage result, not a finding of 14 vulnerabilities. GitHub source comparisons show the reviewed commits are not identical to the POA live-source commit; see the detailed interpretation below. This remains BLOCKED and must not be represented as a pass.
-3. **Jupiter route completeness:** `remainingAccountsBound=false`; nested AMM/RFQ remaining-account semantics and other route variants are not generally verified. Unsupported exact-out/shared-account variants must continue to be rejected.
+3. **Jupiter route completeness:** the route_v2 decoder now reports `remainingAccountsBound=true` only when the instruction has exactly the 10 pinned base accounts and no remaining accounts. Any present remaining account remains unbound (`false`), and the Token-2022 net-output evidence binder rejects that route rather than calculating output from incomplete account evidence. This does not bind nested AMM/RFQ remaining-account semantics or other route variants; unsupported exact-out/shared-account variants must continue to be rejected.
 4. **CPMM identity / vault authority derivation:** the supplied independent derivation report records MATCH for AmmConfig (index 11, bump 254), PoolState (bump 254), Vault authority (bump 253), ZOGE token0 vault (bump 255), ZEC token1 vault (bump 253), and LP mint (bump 253), for CPMM program `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`. Record this as **reported PDA-derivation PASS** for the identified CPMM pool. The abbreviated addresses and derivation inputs/seeds are not included in the supplied note, so this report does not independently recompute the PDAs. This does not prove transaction-time account bytes/balances, historical pool state, or all other AMM route identities.
 5. **Program provenance and approval:** deployed binary/upgrade-authority provenance and independent execution review are incomplete. Every program manifest entry remains `executionApproved=false`.
 
@@ -68,10 +75,12 @@ The current Proof of Audits program page reports:
 
 POA separately reports that it rebuilt upstream commit `3d69122790e97cd6aff24e8ba95940793773f58c` and that the resulting executable hash matches the Mainnet executable hash. That supports source-to-binary equivalence for this commit as reported by POA; it does not prove that the audit reports reviewed this exact commit or these exact handlers.
 
-Read-only GitHub compare results against POA's live-source commit `3d69122790e97cd6aff24e8ba95940793773f58c`:
-- Mad Shield checked version `8f10f25`: 39 commits behind the live-source commit; all 14 listed instruction handler files differ in the compare result.
-- Sec3 checked version `f361e34`: compare status diverged (9 commits ahead and 1 behind); among the 14 listed instruction handler files, 10 differ and 4 are unchanged.
-- These are source-file diff statistics, not a semantic audit, vulnerability count, or proof that any particular unchanged handler was actually in the report's review scope.
+Latest public POA program page read during this review:
+- Mad Shield checked version `8f10f25`: POA reports **41 files changed** since review.
+- Sec3 checked version `f361e34`: POA labels this **Other commit, no recorded diff**; it does not establish byte/source identity with the running commit.
+- Both reports show no handler scope paths; the page therefore records 0/14 report-named handlers and 0/14 instruction-level review-scope links. The page separately reports 0/14 reviewed-commit-to-handler links and 0/14 reviewed-code-is-live links.
+- Do not infer Sec3 coverage or equivalence from the fact that its report reviewed a PR/commit. The published POA page currently does not provide a report-path mapping for these 14 instructions.
+- These are provenance/coverage facts, not a semantic audit, vulnerability count, or proof that any particular handler is safe.
 
 Required closure evidence: the audit firm/protocol must identify each report's exact reviewed commit, map each instruction to the reviewed handler file(s), state scope/exclusions, and demonstrate whether that reviewed source corresponds to the POA-rebuilt live-source commit. Until that provenance mapping is independently verified, retain the 0/14 gate as BLOCKED.
 
