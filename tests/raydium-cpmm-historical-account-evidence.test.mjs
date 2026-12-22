@@ -122,6 +122,8 @@ function rpcFixture({
   const accounts = fixture();
   const pool = poolAccountInfo ?? accounts.poolAccountInfo;
   const config = ammConfigAccountInfo ?? accounts.ammConfigAccountInfo;
+  const vault0 = vault0AccountInfo ?? accounts.vault0AccountInfo;
+  const vault1 = vault1AccountInfo ?? accounts.vault1AccountInfo;
   const calls = [];
   const rpcRequest = async (method, params) => {
     calls.push({ method, params });
