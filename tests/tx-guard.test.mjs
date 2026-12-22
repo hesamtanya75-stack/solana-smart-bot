@@ -4,6 +4,7 @@ import txGuard from "../tx-guard.js";
 import jupiterDecoder from "../jupiter-v6-instruction-decoder.js";
 import accountEvidenceModule from "../solana-account-evidence.js";
 import { classicEvidence } from "./fixtures/classic-evidence.mjs";
+// Account evidence in guard tests is created by the opaque read-only RPC verifier.
 
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
