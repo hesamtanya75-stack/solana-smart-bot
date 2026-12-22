@@ -48,12 +48,11 @@ function routeV2Data({ discriminator = routeV2Decoder.ROUTE_V2_DISCRIMINATOR, in
   ]);
 }
 function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHORITY,
-  programAccount = PROGRAM, readonlyUnsigned = 5, data = routeV2Data(), optionalDestination = key(27),
+  programAccountIndex = 5, readonlyUnsigned = 5, data = routeV2Data(), optionalDestination = key(27),
   extraAccount = key(28), tokenProgram = TOKEN_2022 } = {}) {
   const keys = [payer, key(20), key(21), optionalDestination, extraAccount,
     PROGRAM, key(22), key(23), tokenProgram, eventAuthority];
-  const accountIndexes = [0, 1, 2, 6, 7, 8, 8, 3, 9, 5, 4];
-  if (programAccount !== PROGRAM) keys[5] = programAccount;
+  const accountIndexes = [0, 1, 2, 6, 7, 8, 8, 3, 9, programAccountIndex, 4];
   const instruction = [
     1, ...shortVec(accountIndexes.length), ...accountIndexes,
     ...shortVec(data.length), ...data
@@ -145,7 +144,7 @@ test("route_v2 rejects unsupported token programs and a mismatched program accou
   assert.match(unsupported.reason, /supported canonical SPL Token program/);
 
   const wrongProgram = txGuard.inspectJupiterV6Transaction({
-    transactionBase64: buildRouteV2Transaction({ payer: wallet, programAccount: key(32) }),
+    transactionBase64: buildRouteV2Transaction({ payer: wallet, programAccountIndex: 6 }),
     config: guardConfig(wallet)
   });
   assert.equal(wrongProgram.ok, false);
