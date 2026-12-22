@@ -505,6 +505,42 @@ function inspectJupiterV6Transaction(input) {
   }
 }
 
+function inspectJupiterV6RouteV2WithToken2022OutputEvidence(input) {
+  try {
+    if (!input || typeof input !== "object") throw new Error("route_v2 output evidence inspection input is required");
+    const inspection = inspectJupiterV6Transaction({
+      transactionBase64: input.transactionBase64,
+      config: input.config
+    });
+    if (!inspection.ok) throw new Error(inspection.reason || "Jupiter V6 transaction inspection rejected");
+    const outputEvidence = amountPolicy.bindJupiterRouteV2Token2022OutputEvidence({
+      inspection,
+      outputEvidence: input.outputEvidence
+    });
+    if (!outputEvidence.ok) throw new Error(outputEvidence.reason);
+    return Object.freeze({
+      ok: true,
+      reason: "Jupiter route_v2 output ATA/mint/epoch evidence bound for inspection only; minimum output and execution remain blocked",
+      instructionDecoded: true,
+      instruction: inspection.instruction,
+      routeV2BaseAccountBindingsVerified: inspection.routeV2BaseAccountBindingsVerified,
+      outputEvidence,
+      minimumOutputVerified: false,
+      token2022FeeSemanticsVerified: false,
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    });
+  } catch (error) {
+    return {
+      ...fail(error?.message || "Jupiter route_v2 output evidence inspection rejected"),
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    };
+  }
+}
+
 function guardJupiterTransaction(input) {
   try {
     const transactionBase64 = input?.transactionBase64;
@@ -728,6 +764,7 @@ module.exports = {
   createTxGuardConfig,
   guardJupiterTransaction,
   inspectJupiterV6Transaction,
+  inspectJupiterV6RouteV2WithToken2022OutputEvidence,
   inspectJupiterWithWalletTokenEvidence,
   guardJupiterTransactionWithEvidence,
   guardJupiterTransactionWithRouteEvidence
