@@ -154,3 +154,19 @@ Fail-Closed **ON**; Mainnet trading **OFF**; signing **OFF**; submission **OFF**
 ### CI and deployment-status clarification
 
 The latest Node CI check for branch HEAD `92d3eb6b63ee084d7acb7a1e6d6b20e31e4b82e9` is **SUCCESS** (288/288). A separate pre-existing Deno Deploy commit status reports `Organization suspended - resolve billing to deploy`. No Deno command, Deno workflow, deployment, or Deno configuration was run or changed as part of this V29 review; no deployment occurred. This status is recorded for transparency and is not treated as a V29 code-test result.
+
+
+## Latest branch-head verification — 2026-12-22
+
+This checkpoint supersedes the earlier CI/branch-head timestamps above. It is documentation-only and does not change the audited runtime code.
+
+- Isolated branch HEAD: `6c79a56c0826a74bcd80b1f9dba846c8dfedd71a`.
+- Its parent is `92d3eb6b63ee084d7acb7a1e6d6b20e31e4b82e9`; the latest commit changes only `docs/V29_FINAL_AUDIT_2026-12-22.md`. The previously reviewed code HEAD remains `1c6ffe94fec9a2e0713a9039624656016d232c49`.
+- Latest Node CI run `51093311431`, job `157768765910`, on branch HEAD `6c79a56`: **SUCCESS; 288 tests, 288 pass, 0 fail**. The raw log confirms the test totals and successful isolated-artifact packaging/upload.
+- CI artifact: `solana-smart-bot-v29-stage16-route-cpi-guard-isolated.zip`; artifact ID `17561941259`; uploaded ZIP SHA-256 `bb69cc6b2aa9aca896babb38ecfcd504e43dbffac2fefee993da2f2d4deb81d6`. This is a test snapshot, not a deployment or execution approval.
+- Current `main` remains `0688bc01a0d2b2de20d321c4324e75e7e5759e89`; no write was made to `main`. The branch comparison is divergent (600 commits ahead, 11 behind); do not merge or rebase as part of this V29 isolated audit.
+- Review of current source reconfirms that Jupiter `route_v2` inspection is diagnostic-only, `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, and routes with unbound remaining accounts are rejected. The 288 passing tests do not change those evidence flags.
+- Historical CPMM adapter and artifact builder include PoolState, AmmConfig, Vault0, and Vault1. No live Helius historical response for exact slot `484262363` and transaction index has been obtained; this remains BLOCKED.
+- Audit-to-Live remains 0/14 MATCH. No local mapping was fabricated; external reviewed-commit and handler-scope evidence is still required.
+
+Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED; no PR merge or production deploy. `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, and Live State were not touched. Deno was not run or changed. No new V29 stage was added.
