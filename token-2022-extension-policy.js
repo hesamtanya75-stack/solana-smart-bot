@@ -45,6 +45,8 @@ function parseTlv(bytes, kind) {
   if (kind !== "mint" && kind !== "account") throw new Error("kind must be mint or account");
   if (bytes.length < minimum) throw new Error("account data is shorter than its base layout");
   if (bytes.length === minimum) return [];
+  // Upstream Token-2022 reserves this length (Multisig::LEN), never a mint or token account.
+  if (bytes.length === 355) throw new Error("multisig-sized data is not a Token-2022 mint or token account");
   if (bytes.length < TLV_OFFSET) throw new Error("extended Token-2022 account data is shorter than the base/type header");
   if (kind === "mint") {
     for (let i = BASE_MINT_LEN; i < ACCOUNT_TYPE_OFFSET; i++) {
