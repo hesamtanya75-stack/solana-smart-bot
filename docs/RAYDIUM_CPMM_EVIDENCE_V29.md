@@ -484,3 +484,32 @@ The inspected RFQ decoder code does not provide a Token-2022 transfer-fee calcul
 **V29 decision:** use the pinned SDK only as corroborating evidence for V2 RFQ serialization and test-fixture design. Do not import its lenient deserializer or byte-scan fallback as a security validator. The current V29 decoder remains unchanged and continues to reject all four V2 variants.
 
 Source: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/src/aggregator.rs
+
+
+## 16. Quote threshold is not transaction-bound evidence — 2026-12-22
+
+A further first-party API contract review was performed against the official `jup-ag/jupiter-quote-api-node` repository, `swagger.yaml`, current `main` snapshot (blob SHA `80c7c58c183057cd7c2b66be6d7444bceb5dba4e`), and the official Jupiter custom-swap guide.
+
+### Exact API contract finding
+
+The official QuoteResponse schema describes:
+
+- `outAmount` as the routing engine's calculated output, including platform and DEX fees but excluding slippage.
+- `otherAmountThreshold` as the calculated minimum output after applying `slippageBps` to `outAmount`.
+- Explicitly: `otherAmountThreshold` is **not used by the `/swap` endpoint to build the transaction**.
+- `instructionVersion` is a QuoteResponse field whose values are `V1` and `V2`; it identifies the swap-program instruction version selected by that API path.
+
+The official custom-swap guide separately documents the legacy Swap V1 quote flow with `instructionVersion=V2` for native SOL output, Token-2022 fees, and future features. This API parameter is not the same concept as Solana transaction serialization version, nor should it be conflated with the four on-chain Aggregator V6 `route_v2` instruction discriminators documented in section 11.
+
+### V29 security consequence
+
+The API's `otherAmountThreshold` is quote metadata. It is not an authenticated field inside the compiled transaction merely because it appears in the API response. A transaction guard must decode and validate the actual compiled instruction data and account/message context. It must not substitute the quote response's `otherAmountThreshold` for an on-chain enforced minimum-output value.
+
+For the on-chain V6 `route_v2` family, the pinned IDL exposes `quoted_out_amount` and `slippage_bps`, but the inspected first-party IDL and RFQ SDK do not establish the deployed program's precise V2 calculation order when Token-2022 transfer fees and platform/positive-slippage fees interact. The 2024 audit describes historical V1 behavior only and is not proof for the newer V2 instructions.
+
+**Decision:** this closes one ambiguity in the evidence model, not the implementation blocker. Do not bind `otherAmountThreshold` as if it were compiled instruction evidence. Keep the four V2 variants rejected until the deployed V2 enforcement semantics and the exact net-output boundary are independently proven. No code, tests, execution paths, or runtime settings were changed by this documentation update.
+
+Pinned/source references:
+- Official API schema: https://github.com/jup-ag/jupiter-quote-api-node/blob/main/swagger.yaml (blob SHA `80c7c58c183057cd7c2b66be6d7444bceb5dba4e` at inspection).
+- Official custom-swap guide: https://developers.jup.ag/docs/guides/how-to-build-a-custom-swap-with-metis
+- Official V2 Aggregator IDL pinned snapshot: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/aggregator.json
