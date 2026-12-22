@@ -463,3 +463,24 @@ Pinned sources:
 - https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/rust-sdk/examples/maker_safety.rs
 - https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/rfq_v2.json
 - https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/src/validation.rs
+
+
+## 15. First-party SDK route_v2 parser boundary — 2026-12-22
+
+The pinned SDK's `fill-decoder/src/aggregator.rs` was inspected to distinguish its RFQ extraction helper from a complete transaction-security decoder.
+
+Confirmed from the pinned source:
+
+- It recognizes all four V2 route discriminators and distinguishes direct/shared and exact-in/exact-out layouts.
+- It parses V2 route arguments using a V2-specific Borsh structure; `platform_fee_bps` is read as `u16`.
+- It reads `RoutePlanStepV2` and extracts `JupiterRfqV2` steps using `bps`, `input_index`, and `output_index`.
+- For a first-leg RFQ step (`input_index == 0`), its analysis helper estimates that leg's input as route input multiplied by step basis points and divided by 10,000. For other input indexes it does not claim a statically known leg input.
+- The helper intentionally uses lenient Borsh deserialization because the route data may have trailing `RemainingAccountsInfo`; the SDK's RFQ extraction path does not constitute strict validation of the complete trailing payload or every AMM variant.
+
+The same source includes a byte-scan fallback for locating the `JupiterRfqV2` enum tag when normal route-plan decoding does not return a fill. That is useful for an RFQ inspection utility, but it is not an acceptable substitute for a strict, bounded, discriminator-led parser at the V29 Transaction Guard boundary: scanning arbitrary bytes for a one-byte enum tag can produce ambiguous candidates and does not validate the full instruction structure.
+
+The inspected RFQ decoder code does not provide a Token-2022 transfer-fee calculation or establish the Aggregator program's final net-output minimum enforcement. Its documented scope is decoding and analysis of embedded RFQ `fill_exact_in` instructions.
+
+**V29 decision:** use the pinned SDK only as corroborating evidence for V2 RFQ serialization and test-fixture design. Do not import its lenient deserializer or byte-scan fallback as a security validator. The current V29 decoder remains unchanged and continues to reject all four V2 variants.
+
+Source: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/src/aggregator.rs
