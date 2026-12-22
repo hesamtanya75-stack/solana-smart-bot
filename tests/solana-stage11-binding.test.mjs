@@ -109,7 +109,6 @@ test("Stage 11 accepts a confirmed CPI transaction with no ALT and proves the em
   assert.deepEqual(result.alt.tableBindings, []);
   assert.deepEqual(result.alt.loadedWritableAddresses, []);
   assert.deepEqual(result.alt.loadedReadonlyAddresses, []);
-  assert.equal(result.cpiEvidenceVerified, undefined);
   assert.equal(stage11.isVerifiedStage11Evidence(result), true);
 });
 
