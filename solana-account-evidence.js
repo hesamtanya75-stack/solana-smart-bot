@@ -2,6 +2,7 @@
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 const token2022Policy = require("./token-2022-extension-policy.js");
 const TOKEN_2022_PROGRAM_ID = token2022Policy.TOKEN_2022_PROGRAM_ID;
 const verifiedToken2022AtaEvidence = new WeakSet();
