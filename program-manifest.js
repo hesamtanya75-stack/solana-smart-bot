@@ -18,7 +18,8 @@ const PROGRAM_IDS = Object.freeze({
   addressLookupTable: "AddressLookupTab1e1111111111111111111111111",
   raydiumClmm: "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
   raydiumCpmm: "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
-  meteoraDlmm: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo"
+  meteoraDlmm: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+  orcaWhirlpool: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
 });
 
 const entries = [
@@ -189,6 +190,36 @@ const entries = [
     poolIdentityVerified: false,
     executionApproved: false,
     blocker: "Pool PDA derivation is fixture-tested only for PairType=2 customizable-permissionless pools using the pinned SDK ILM_BASE and sorted mint seeds; PairTypes 0, 1, and 3 remain unsupported and fail-closed. Reserve PDA derivation is fixture-tested against [lb_pair, mint]. Classic SPL mint initialization/owner and reserve mint/LbPair-authority bindings are now validated from one confirmed getMultipleAccounts snapshot; Token-2022 flags/extensions remain fail-closed. Deployed program binary provenance and transaction-time state proof remain unimplemented. The on-chain program source is not open sourced; remain fail-closed."
+  },
+  {
+    name: "Orca Whirlpool",
+    programId: PROGRAM_IDS.orcaWhirlpool,
+    evidenceScope: "pinned-source-whirlpool-state-pda-config-classic-mint-and-vault-account-evidence",
+    implementation: "orca-whirlpool-evidence.js",
+    schemaSource: {
+      repository: "orca-so/whirlpools",
+      path: "programs/whirlpool/src/state/whirlpool.rs",
+      commit: "044d08286c12eff1948b78f8cb692bb9e05ebdcd"
+    },
+    configSource: {
+      repository: "orca-so/whirlpools",
+      path: "programs/whirlpool/src/state/config.rs",
+      commit: "044d08286c12eff1948b78f8cb692bb9e05ebdcd"
+    },
+    poolStateDecoded: true,
+    poolPdaVerificationImplemented: true,
+    configDiscriminatorVerificationImplemented: true,
+    mintPairVerificationImplemented: true,
+    vaultMintAndAuthorityVerificationImplemented: true,
+    routeHopCpiProgramAssociationImplemented: true,
+    routeHopPoolMintPairBindingImplemented: true,
+    routeHopEvidenceImplementation: "verifyOrcaWhirlpoolRouteHopEvidence",
+    classicTokenOnly: true,
+    token2022Supported: false,
+    transactionTimeStateVerified: false,
+    poolIdentityVerified: false,
+    executionApproved: false,
+    blocker: "Whirlpool account, stored fee-tier-index PDA bump, WhirlpoolsConfig discriminator, canonical mint pair, and classic SPL mint/vault authority bindings are verified from one confirmed RPC snapshot. Token-2022, tick-array and oracle evidence, historical transaction-time state, deployed binary provenance, and execution approval remain unsupported and fail-closed."
   },
   {
     name: "Raydium CLMM",
