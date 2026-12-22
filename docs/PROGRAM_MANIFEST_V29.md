@@ -18,7 +18,9 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 | Token-2022 Program | Canonical Token-2022 Program ID | Read-only raw RPC ATA/mint evidence; TransferFeeConfig/TransferFeeAmount TLV; opaque source balance evidence bound to the pre-sign guard | Not approved |
 | Associated Token Account Program | Canonical ATA Program ID | ATA derivation only | Not approved |
 | Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only | Not approved |
-| Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/PDA, mint pair, vault PDA and classic SPL vault evidence; executable-hash source equivalence PASS; AmmConfig PDA check and historical state proof still absent | Not approved |\n| Meteora DLMM | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo` | Official IDL/SDK schema pinned; source not open-sourced; no pool decoder/PDA/vault/route proof | Not approved |
+| Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/PDA, mint pair, vault PDA and classic SPL vault evidence; executable-hash source equivalence PASS; AmmConfig PDA check and historical state proof still absent | Not approved |
+| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | Reproducible source hash PASS; current raw PoolState/AmmConfig and PDA/vault/TLV validation; direct confirmed swap instruction and same-instruction token CPI evidence PASS; historical pool state and Jupiter signing-guard binding remain blocked | Not approved |
+| Meteora DLMM | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo` | Official IDL/SDK schema pinned; source not open-sourced; no pool decoder/PDA/vault/route proof | Not approved |
 
 
 ## Token-2022 evidence scope
@@ -91,3 +93,19 @@ No Worker, KV, Secret, Namespace, Durable Object, or Live State changes are perm
 - Transaction Guard tests: **162 PASS / 0 FAIL** (run `50834478415`, code commit `c09650cbe75d5a25944a78222038781f275eb3c0`).
 - Isolated snapshot artifact: `solana-smart-bot-v29-stage16-route-cpi-guard-isolated`, SHA-256 `8f79dae295ee50721978daaf4f2de6a89964cc9ff477c29ebe6c342d0e3616bd`.
 - Both workflows ran on `v29-completion-isolated`; no execution approval was granted.
+
+
+## Raydium CPMM direct evidence update — 2026-12-22
+
+The isolated branch now has a separate read-only direct-CPMM evidence path. It validates the confirmed transaction's top-level `swap_base_output` instruction, exact 13-account role layout, writable fee-payer signer, and same-instruction classic SPL Token / Token-2022 `transferChecked` CPI transfers against a separately verified current PoolState/AmmConfig/vault snapshot.
+
+- Evidence workflow: `50988316140`; artifact: `17517775689`.
+- Transaction slot: `484262363`; current account snapshot slot: `484496324`.
+- Pool: `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
+- The transaction has no ALT references and is a direct Raydium CPMM instruction, not a Jupiter V6 route.
+- Stage 11 now verifies an empty ALT lookup set when no tables are present, while still requiring a confirmed CPI trace.
+- The current snapshot verifies the PoolState AmmConfig key against the independently derived AmmConfig PDA and verifies the CPMM authority, vault/LP/observation PDAs, vault mint/authority state, and only the explicitly supported Token-2022 vault extension.
+
+This does **not** prove historical transaction-time pool bytes. The Token-2022 mint's MetadataPointer/TokenMetadata extensions and fee-aware net-output calculation remain unsupported; gross output transfer and instruction minimum output are not treated as equivalent. The direct transaction proof is not a Jupiter V6 signing-boundary proof. The manifest remains `BLOCKED_REVIEW_REQUIRED`, all program entries remain `executionApproved=false`, and no signing, submission, deploy, or merge is authorized.
+
+Latest code-line checks: Node tests **267/267 PASS** and isolated Transaction Guard tests **201/201 PASS**. Direct CPMM transaction evidence workflow **PASS**. The separate Deno deployment status remains failed because the organization is suspended for billing; no deployment was attempted.
