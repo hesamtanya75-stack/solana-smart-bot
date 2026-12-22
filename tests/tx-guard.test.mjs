@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import txGuard from "../tx-guard.js";
 import jupiterDecoder from "../jupiter-v6-instruction-decoder.js";
 import accountEvidenceModule from "../solana-account-evidence.js";
+import { classicEvidence } from "./fixtures/classic-evidence.mjs";
 
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -551,36 +552,36 @@ test("evidence-bound transaction guard rejects missing source account evidence",
   assert.match(result.reason, /account amount evidence rejected/);
 });
 
-test("evidence-bound transaction guard rejects insufficient source token balance before parsing transaction", () => {
+test("evidence-bound transaction guard rejects insufficient source token balance before parsing transaction", async () => {
   const wallet = "11111111111111111111111111111111";
   const mint = "So11111111111111111111111111111111111111112";
   const result = txGuard.guardJupiterTransactionWithEvidence({
     walletPublicKey: wallet, inputMint: mint, inAmount: "501",
-    accountEvidence: sourceEvidence("500"),
+    accountEvidence: await classicEvidence({ wallet, mint, amount: "500" }),
     transactionBase64: "not-base64", config: config(key(1), key(2))
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /below Jupiter inAmount/);
 });
 
-test("evidence-bound transaction guard rejects wallet or input mint mismatch", () => {
+test("evidence-bound transaction guard rejects wallet or input mint mismatch", async () => {
   const wallet = "11111111111111111111111111111111";
   const mint = "So11111111111111111111111111111111111111112";
   const result = txGuard.guardJupiterTransactionWithEvidence({
     walletPublicKey: key(1), inputMint: mint, inAmount: "1",
-    accountEvidence: sourceEvidence("500"),
+    accountEvidence: await classicEvidence({ wallet, mint, amount: "500" }),
     transactionBase64: "not-base64", config: config(key(1), key(2))
   });
   assert.equal(result.ok, false);
   assert.match(result.reason, /wallet or mint does not match/);
 });
 
-test("valid amount evidence proceeds to the transaction decoder, which remains fail-closed", () => {
+test("valid amount evidence proceeds to the transaction decoder, which remains fail-closed", async () => {
   const wallet = "11111111111111111111111111111111";
   const mint = "So11111111111111111111111111111111111111112";
   const result = txGuard.guardJupiterTransactionWithEvidence({
     walletPublicKey: wallet, inputMint: mint, inAmount: "500",
-    accountEvidence: sourceEvidence("500"),
+    accountEvidence: await classicEvidence({ wallet, mint, amount: "500" }),
     transactionBase64: "not-base64",
     config: config(key(1), key(2))
   });
