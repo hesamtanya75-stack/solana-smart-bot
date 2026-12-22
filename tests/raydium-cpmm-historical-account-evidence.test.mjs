@@ -12,6 +12,7 @@ const {
   fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence,
   isVerifiedHistoricalRaydiumCpmmRawAccountEvidence
 } = require("../raydium-cpmm-historical-account-evidence.js");
+const { buildHistoricalArtifact } = require("../raydium-cpmm-historical-artifact.js");
 
 const PROGRAM_ID = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -191,6 +192,16 @@ test("fetches raw account bytes immediately after the exact finalized transactio
   assert.equal(result.submissionAllowed, false);
   assert.equal(isVerifiedHistoricalRaydiumCpmmRawAccountEvidence(result), true);
   assert.equal(isVerifiedHistoricalRaydiumCpmmRawAccountEvidence({ ...result }), false);
+  const artifact = buildHistoricalArtifact(result);
+  assert.equal(artifact.result, "PASS");
+  assert.equal(artifact.historicalSlot, HISTORICAL_SLOT);
+  assert.equal(artifact.transactionIndex, 42);
+  assert.equal(artifact.poolStateRaw.sha256, result.poolStateRaw.sha256);
+  assert.equal(artifact.vault0Raw.sha256, result.vault0Raw.sha256);
+  assert.equal(artifact.executionApproval, "BLOCKED");
+  assert.equal(artifact.signingAllowed, false);
+  assert.equal(artifact.submissionAllowed, false);
+  assert.throws(() => buildHistoricalArtifact({ ...result }), /must originate from the verified historical RPC adapter/);
   assert.equal(calls.length, 5);
   assert.equal(calls[0].method, "getTransactionsForAddress");
   assert.equal(calls[0].params[0], POOL_ADDRESS);
