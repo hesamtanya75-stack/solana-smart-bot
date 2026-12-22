@@ -453,6 +453,9 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
   });
   assert.equal(walletBound.ok, true, walletBound.reason);
   assert.equal(walletBound.sourceBalanceCoversInput, true);
+  assert.equal(walletBound.wsolAccountStateVerified, true);
+  assert.equal(walletBound.wsolLamports, "2040280");
+  assert.equal(walletBound.wsolRentExemptReserveLamports, "2039280");
   assert.equal(walletBound.sharedRpcContextSlot, 11);
 
   const insufficientSource = await accountEvidence.fetchAndVerifyWrappedSolAtaEvidence({
