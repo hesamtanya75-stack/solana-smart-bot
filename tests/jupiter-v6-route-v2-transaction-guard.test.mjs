@@ -51,19 +51,27 @@ function routeV2Data({ discriminator = routeV2Decoder.ROUTE_V2_DISCRIMINATOR, in
 function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHORITY,
   programAccountIndex = 5, sourceMintIndex = 6, data = routeV2Data(), optionalDestination = key(27),
   destinationAta = key(21), destinationMint = key(23), extraAccount = key(28), tokenProgram = TOKEN_2022,
-  includeRemainingAccount = true } = {}) {
+  includeRemainingAccount = true, extraProgramId = null, extraInstructionData = [2, 0, 0, 0] } = {}) {
   const keys = [payer, key(20), destinationAta, optionalDestination, extraAccount,
     PROGRAM, key(22), destinationMint, tokenProgram, eventAuthority];
+  if (extraProgramId) keys.push(extraProgramId);
   const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 3, 9, programAccountIndex];
   if (includeRemainingAccount) accountIndexes.push(4);
   const instruction = [
     5, ...shortVec(accountIndexes.length), ...accountIndexes,
     ...shortVec(data.length), ...data
   ];
+  const instructions = [instruction];
+  if (extraProgramId) {
+    const extraIndex = keys.length - 1;
+    instructions.push([
+      extraIndex, ...shortVec(0), ...shortVec(extraInstructionData.length), ...extraInstructionData
+    ]);
+  }
   const message = [
-    1, 0, 5, ...shortVec(keys.length),
+    1, 0, keys.length - 5, ...shortVec(keys.length),
     ...keys.flatMap(decode58), ...new Array(32).fill(7),
-    ...shortVec(1), ...instruction
+    ...shortVec(instructions.length), ...instructions.flat()
   ];
   return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
 }
@@ -296,4 +304,26 @@ test("Transaction Guard enforces the minimum net output after the Token-2022 fee
   assert.match(tooHigh.reason, /below the supplied minimum net-output threshold/);
   assert.equal(run(undefined).ok, false);
   assert.equal(run(netOutput.grossAmount).signingAllowed, false);
+});
+
+
+test("route_v2 rejects every unbound top-level wrapper instruction", () => {
+  const wallet = key(1);
+  const cases = [
+    ["Compute Budget", "ComputeBudget111111111111111111111111111111"],
+    ["Associated Token Account", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"],
+    ["System Program (including wrapped-SOL setup)", SYSTEM_PROGRAM],
+    ["unknown wrapper", key(32)]
+  ];
+  for (const [label, programId] of cases) {
+    const result = txGuard.inspectJupiterV6Transaction({
+      transactionBase64: buildRouteV2Transaction({ payer: wallet, extraProgramId: programId }),
+      config: guardConfig(wallet)
+    });
+    assert.equal(result.ok, false, label);
+    assert.match(result.reason, /unsupported additional top-level instructions/);
+    assert.equal(result.executionApproval, "BLOCKED");
+    assert.equal(result.signingAllowed, false);
+    assert.equal(result.submissionAllowed, false);
+  }
 });
