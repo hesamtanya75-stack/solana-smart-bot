@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
 const {
   HISTORICAL_SLOT,
+  TRANSACTION_SIGNATURE,
   POOL_ADDRESS,
   AMM_CONFIG_ADDRESS,
   fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence,
@@ -42,12 +43,13 @@ function discriminator(name) {
   return createHash("sha256").update("account:" + name).digest().subarray(0, 8);
 }
 
-function account(owner, bytes) {
+function account(owner, bytes, lastUpdatedAt = { slot: HISTORICAL_SLOT - 10, transactionIndex: 2 }) {
   return {
     owner,
     executable: false,
     lamports: 1_000_000,
-    data: [bytes.toString("base64"), "base64"]
+    data: [bytes.toString("base64"), "base64"],
+    lastUpdatedAt
   };
 }
 
@@ -87,25 +89,57 @@ function fixture() {
   };
 }
 
-function rpcFixture({ slot = HISTORICAL_SLOT, poolAccountInfo, ammConfigAccountInfo } = {}) {
+function rpcFixture({
+  contextSlot = HISTORICAL_SLOT + 100,
+  transactionIndex = 42,
+  poolAccountInfo,
+  ammConfigAccountInfo,
+  poolValue,
+  configValue,
+  transactionData = [{
+    signature: TRANSACTION_SIGNATURE,
+    slot: HISTORICAL_SLOT,
+    transactionIndex,
+    err: null
+  }],
+  paginationToken = null
+} = {}) {
   const accounts = fixture();
   const pool = poolAccountInfo ?? accounts.poolAccountInfo;
   const config = ammConfigAccountInfo ?? accounts.ammConfigAccountInfo;
   const calls = [];
   const rpcRequest = async (method, params) => {
     calls.push({ method, params });
+    if (method === "getTransactionsForAddress") {
+      return {
+        jsonrpc: "2.0",
+        id: calls.length,
+        result: { data: transactionData, paginationToken }
+      };
+    }
+    if (method !== "getHistoricalAccountInfo") {
+      return { error: { code: -32601, message: "unexpected RPC method" } };
+    }
     const address = params[0];
-    const value = address === POOL_ADDRESS ? pool : config;
-    return { jsonrpc: "2.0", id: calls.length, result: { context: { slot }, value } };
+    const value = address === POOL_ADDRESS ? (poolValue === undefined ? pool : poolValue)
+      : (configValue === undefined ? config : configValue);
+    return {
+      jsonrpc: "2.0",
+      id: calls.length,
+      result: { context: { slot: contextSlot }, value }
+    };
   };
   return { rpcRequest, calls, ...accounts };
 }
 
-test("fetches and verifies historical PoolState and AmmConfig raw bytes at the exact finalized slot", async () => {
+test("fetches raw account bytes immediately after the exact finalized transaction using Helius historical RPC", async () => {
   const { rpcRequest, calls } = rpcFixture();
   const result = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({ rpcRequest });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.historicalSlot, HISTORICAL_SLOT);
+  assert.equal(result.transactionSignature, TRANSACTION_SIGNATURE);
+  assert.equal(result.transactionIndex, 42);
+  assert.equal(result.historicalPosition, "immediately-after-transaction");
   assert.equal(result.poolStateRaw.byteLength, 637);
   assert.equal(result.ammConfigRaw.byteLength, 236);
   assert.match(result.poolStateRaw.sha256, /^[a-f0-9]{64}$/);
@@ -119,39 +153,98 @@ test("fetches and verifies historical PoolState and AmmConfig raw bytes at the e
   assert.equal(result.submissionAllowed, false);
   assert.equal(isVerifiedHistoricalRaydiumCpmmRawAccountEvidence(result), true);
   assert.equal(isVerifiedHistoricalRaydiumCpmmRawAccountEvidence({ ...result }), false);
-  assert.equal(calls.length, 2);
-  for (const call of calls) {
-    assert.equal(call.method, "getAccountInfo");
-    assert.deepEqual(call.params[1], {
-      encoding: "base64",
-      commitment: "finalized",
-      slot: HISTORICAL_SLOT
-    });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].method, "getTransactionsForAddress");
+  assert.equal(calls[0].params[0], POOL_ADDRESS);
+  assert.deepEqual(calls[0].params[1], {
+    transactionDetails: "signatures",
+    sortOrder: "asc",
+    limit: 10,
+    commitment: "finalized",
+    filters: {
+      slot: { gte: HISTORICAL_SLOT, lte: HISTORICAL_SLOT },
+      signature: { gte: TRANSACTION_SIGNATURE, lte: TRANSACTION_SIGNATURE },
+      status: "succeeded"
+    }
+  });
+  for (const call of calls.slice(1)) {
+    assert.equal(call.method, "getHistoricalAccountInfo");
+    assert.deepEqual(call.params[1], { slot: HISTORICAL_SLOT, transactionIndex: 42 });
+    assert.deepEqual(call.params[2], { encoding: "base64", commitment: "finalized" });
   }
 });
 
-test("rejects historical responses whose context slot differs from the requested slot", async () => {
-  const { rpcRequest } = rpcFixture({ slot: HISTORICAL_SLOT + 1 });
+test("accepts a newer Helius indexing context while validating the historical last-write cursor", async () => {
+  const { rpcRequest } = rpcFixture({ contextSlot: HISTORICAL_SLOT + 500 });
   const result = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({ rpcRequest });
-  assert.equal(result.ok, false);
-  assert.match(result.reason, /context slot/);
-  assert.equal(result.historicalPoolStateVerified, false);
-  assert.equal(result.historicalAmmConfigVerified, false);
-  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.historicalContextSlot, HISTORICAL_SLOT + 500);
 });
 
-test("rejects missing historical accounts and archive RPC errors", async () => {
+test("rejects a historical API context that has not indexed the requested slot", async () => {
+  const { rpcRequest } = rpcFixture({ contextSlot: HISTORICAL_SLOT - 1 });
+  const result = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({ rpcRequest });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /not indexed the requested slot/);
+  assert.equal(result.historicalPoolStateVerified, false);
+});
+
+test("rejects an account last-written after the requested transaction position", async () => {
+  const base = fixture();
+  const future = account(PROGRAM_ID, Buffer.from(base.poolAccountInfo.data[0], "base64"), {
+    slot: HISTORICAL_SLOT,
+    transactionIndex: 43
+  });
+  const { rpcRequest } = rpcFixture({ poolAccountInfo: future, transactionIndex: 42 });
+  const result = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({ rpcRequest });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /after or cannot be ordered/);
+});
+
+test("rejects missing historical accounts and historical RPC errors", async () => {
   const missing = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
-    rpcRequest: async () => ({ result: { context: { slot: HISTORICAL_SLOT }, value: null } })
+    rpcRequest: rpcFixture({ poolValue: null }).rpcRequest
   });
   assert.equal(missing.ok, false);
   assert.match(missing.reason, /did not exist/);
 
-  const failed = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
-    rpcRequest: async () => ({ error: { code: -32020, message: "out of archive coverage" } })
+  const failedHistory = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: async () => ({ error: { code: -32020, message: "history unavailable" } })
   });
-  assert.equal(failed.ok, false);
-  assert.match(failed.reason, /RPC request failed/);
+  assert.equal(failedHistory.ok, false);
+  assert.match(failedHistory.reason, /transaction-index lookup/);
+
+  const failedAccount = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
+    rpcRequest: async (method, params) => {
+      if (method === "getTransactionsForAddress") {
+        return { result: { data: [{ signature: TRANSACTION_SIGNATURE, slot: HISTORICAL_SLOT, transactionIndex: 42, err: null }] } };
+      }
+      if (params[0] === POOL_ADDRESS) return { error: { code: -32020, message: "history unavailable" } };
+      return { result: { context: { slot: HISTORICAL_SLOT + 1 }, value: fixture().ammConfigAccountInfo } };
+    }
+  });
+  assert.equal(failedAccount.ok, false);
+  assert.match(failedAccount.reason, /historical getHistoricalAccountInfo request failed/);
+});
+
+test("rejects missing, ambiguous, failed, and paginated transaction-index results", async () => {
+  const cases = [
+    { transactionData: [] , expected: /exactly one transaction index/ },
+    { transactionData: [
+      { signature: TRANSACTION_SIGNATURE, slot: HISTORICAL_SLOT, transactionIndex: 42, err: null },
+      { signature: TRANSACTION_SIGNATURE, slot: HISTORICAL_SLOT, transactionIndex: 43, err: null }
+    ], expected: /exactly one transaction index/ },
+    { transactionData: [
+      { signature: TRANSACTION_SIGNATURE, slot: HISTORICAL_SLOT, transactionIndex: 42, err: { InstructionError: [0, "Custom"] } }
+    ], expected: /not confirmed successful/ },
+    { paginationToken: "484262363:11", expected: /requires pagination/ }
+  ];
+  for (const item of cases) {
+    const { rpcRequest } = rpcFixture(item);
+    const result = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({ rpcRequest });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, item.expected);
+  }
 });
 
 test("rejects incorrect owner, discriminator, and PoolState-to-AmmConfig identity", async () => {

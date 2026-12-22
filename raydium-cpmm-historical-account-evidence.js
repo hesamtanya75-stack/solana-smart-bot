@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const { verifyRaydiumCpmmRawAccountEvidence } = require("./raydium-cpmm-account-evidence.js");
 
 const HISTORICAL_SLOT = 484262363;
+const TRANSACTION_SIGNATURE = "4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg";
 const POOL_ADDRESS = "uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye";
 const AMM_CONFIG_ADDRESS = "CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ";
 const PROGRAM_ID = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
@@ -33,16 +34,54 @@ function sha256Base64Account(accountInfo, label) {
   };
 }
 
-function historicalAccount(response, label, slot) {
+function resolveTransactionIndex(response, slot) {
   if (!response || typeof response !== "object" || response.error) {
-    throw new Error(label + " historical getAccountInfo RPC request failed");
+    throw new Error("historical transaction-index lookup via getTransactionsForAddress failed");
+  }
+  const data = response.result?.data;
+  if (!Array.isArray(data)) {
+    throw new Error("historical transaction-index response data is missing");
+  }
+  const matches = data.filter((entry) =>
+    entry?.signature === TRANSACTION_SIGNATURE && entry?.slot === slot
+  );
+  if (matches.length !== 1) {
+    throw new Error("historical transaction signature did not resolve to exactly one transaction index");
+  }
+  const match = matches[0];
+  if (!Number.isSafeInteger(match.transactionIndex) || match.transactionIndex < 0) {
+    throw new Error("historical transaction index is missing or invalid");
+  }
+  if (match.err !== null) {
+    throw new Error("target historical transaction is not confirmed successful");
+  }
+  if (response.result.paginationToken) {
+    throw new Error("historical transaction-index lookup is incomplete and requires pagination");
+  }
+  return match.transactionIndex;
+}
+
+function historicalAccount(response, label, slot, transactionIndex) {
+  if (!response || typeof response !== "object" || response.error) {
+    throw new Error(label + " historical getHistoricalAccountInfo request failed");
   }
   const result = response.result;
-  if (!result || !Number.isSafeInteger(result.context?.slot) || result.context.slot !== slot) {
-    throw new Error(label + " historical RPC context slot does not equal the requested finalized slot");
+  // Helius context.slot is the latest indexed slot, not the requested historical slot.
+  if (!result || !Number.isSafeInteger(result.context?.slot) || result.context.slot < slot) {
+    throw new Error(label + " historical API has not indexed the requested slot");
   }
   if (!result.value || typeof result.value !== "object") {
-    throw new Error(label + " account did not exist at the requested historical slot");
+    throw new Error(label + " account did not exist at the requested historical position");
+  }
+
+  const lastUpdatedAt = result.value.lastUpdatedAt;
+  if (!lastUpdatedAt || !Number.isSafeInteger(lastUpdatedAt.slot) || lastUpdatedAt.slot > slot) {
+    throw new Error(label + " lastUpdatedAt does not prove state at or before the requested slot");
+  }
+  if (lastUpdatedAt.slot === slot &&
+      (!Number.isSafeInteger(lastUpdatedAt.transactionIndex) ||
+       lastUpdatedAt.transactionIndex > transactionIndex)) {
+    throw new Error(label + " lastUpdatedAt is after or cannot be ordered against the target transaction");
   }
   return result.value;
 }
@@ -52,16 +91,34 @@ async function fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
   slot = HISTORICAL_SLOT
 } = {}) {
   try {
-    if (typeof rpcRequest !== "function") throw new Error("historical archive RPC request function is required");
+    if (typeof rpcRequest !== "function") throw new Error("historical Helius RPC request function is required");
     if (!Number.isSafeInteger(slot) || slot <= 0) throw new Error("valid historical finalized slot is required");
+    if (slot !== HISTORICAL_SLOT) throw new Error("this evidence adapter is pinned to the reviewed CPMM transaction slot");
 
-    const config = { encoding: "base64", commitment: "finalized", slot };
-    const [poolResponse, configResponse] = await Promise.all([
-      rpcRequest("getAccountInfo", [POOL_ADDRESS, config]),
-      rpcRequest("getAccountInfo", [AMM_CONFIG_ADDRESS, config])
+    const transactionResponse = await rpcRequest("getTransactionsForAddress", [
+      POOL_ADDRESS,
+      {
+        transactionDetails: "signatures",
+        sortOrder: "asc",
+        limit: 10,
+        commitment: "finalized",
+        filters: {
+          slot: { gte: slot, lte: slot },
+          signature: { gte: TRANSACTION_SIGNATURE, lte: TRANSACTION_SIGNATURE },
+          status: "succeeded"
+        }
+      }
     ]);
-    const poolAccountInfo = historicalAccount(poolResponse, "PoolState", slot);
-    const ammConfigAccountInfo = historicalAccount(configResponse, "AmmConfig", slot);
+    const transactionIndex = resolveTransactionIndex(transactionResponse, slot);
+    const historicalQuery = { slot, transactionIndex };
+    const historicalConfig = { encoding: "base64", commitment: "finalized" };
+
+    const [poolResponse, configResponse] = await Promise.all([
+      rpcRequest("getHistoricalAccountInfo", [POOL_ADDRESS, historicalQuery, historicalConfig]),
+      rpcRequest("getHistoricalAccountInfo", [AMM_CONFIG_ADDRESS, historicalQuery, historicalConfig])
+    ]);
+    const poolAccountInfo = historicalAccount(poolResponse, "PoolState", slot, transactionIndex);
+    const ammConfigAccountInfo = historicalAccount(configResponse, "AmmConfig", slot, transactionIndex);
 
     const decoded = verifyRaydiumCpmmRawAccountEvidence({
       programId: PROGRAM_ID,
@@ -81,14 +138,20 @@ async function fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
 
     const evidence = Object.freeze({
       ok: true,
-      reason: "historical finalized PoolState and AmmConfig raw bytes verified at the requested slot",
-      source: "historical-getAccountInfo-slot",
-      providerSemanticsRequired: "finalized account state as of requested slot",
+      reason: "historical finalized PoolState and AmmConfig raw bytes verified immediately after the target transaction",
+      source: "helius-getHistoricalAccountInfo",
+      providerSemanticsRequired: "Helius historical state immediately after the exact successful transaction",
       historicalSlot: slot,
+      transactionSignature: TRANSACTION_SIGNATURE,
+      transactionIndex,
+      historicalPosition: "immediately-after-transaction",
       commitment: "finalized",
       poolAddress: POOL_ADDRESS,
       ammConfigAddress: AMM_CONFIG_ADDRESS,
       programId: PROGRAM_ID,
+      historicalContextSlot: poolResponse.result.context.slot,
+      poolLastUpdatedAt: Object.freeze({ ...poolAccountInfo.lastUpdatedAt }),
+      ammConfigLastUpdatedAt: Object.freeze({ ...ammConfigAccountInfo.lastUpdatedAt }),
       poolStateRaw: Object.freeze(poolRaw),
       ammConfigRaw: Object.freeze(configRaw),
       poolFields: decoded.poolFields,
@@ -120,6 +183,7 @@ function isVerifiedHistoricalRaydiumCpmmRawAccountEvidence(value) {
 
 module.exports = {
   HISTORICAL_SLOT,
+  TRANSACTION_SIGNATURE,
   POOL_ADDRESS,
   AMM_CONFIG_ADDRESS,
   fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence,
