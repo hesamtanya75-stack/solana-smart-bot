@@ -102,7 +102,7 @@ const entries = [
   {
     name: "Raydium CPMM",
     programId: PROGRAM_IDS.raydiumCpmm,
-    evidenceScope: "transaction-role-event-and-explorer-decoded-pool-config-pda-evidence-only",
+    evidenceScope: "confirmed-direct-transaction-instruction-cpi-and-current-pool-pda-vault-evidence-only",
     implementation: "docs/RAYDIUM_CPMM_EVIDENCE_V29.md",
     schemaSource: {
       repository: "raydium-io/raydium-cp-swap",
@@ -113,10 +113,27 @@ const entries = [
     poolStateDecodedFromExplorer: true,
     poolStateRawRpcVerified: true,
     ammConfigRawRpcVerified: true,
-    rawAccountEvidenceImplementation: "verifyRaydiumCpmmRawAccountEvidence",
-    rawAccountEvidenceWorkflowRunId: 50981203527,
-    rawAccountEvidenceWorkflowCommit: "9d7fcecac41f34d15a59e1e6e944b55789deac29",
-    ammConfigAndVaultPdaEvidence: "documented-independent-recomputation-only",
+    rawAccountEvidenceImplementation: "verifyRaydiumCpmmPdaVaultEvidence",
+    rawAccountEvidenceWorkflowRunId: 50988316140,
+    rawAccountEvidenceWorkflowCommit: "ba59e0b8c1d55821e318f4ce56e57650da6da509",
+    ammConfigAndVaultPdaEvidence: "runtime-PDA-and-vault-TLV-validated-from-current-confirmed-RPC-snapshot",
+    directTransactionEvidenceImplementation: "evaluateRaydiumCpmmTransactionIdentityBinding",
+    directTransactionEvidenceWorkflow: ".github/workflows/raydium-cpmm-transaction-evidence.yml",
+    directTransactionEvidence: Object.freeze({
+      signature: "4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg",
+      workflowRunId: 50988316140,
+      workflowCommit: "ba59e0b8c1d55821e318f4ce56e57650da6da509",
+      artifactId: 17517775689,
+      summarySha256: "8971e77736091394a8aad434d330731b54414c08295eb36fbb8073af225ad9b7",
+      transactionSlot: 484262363,
+      instructionIndex: 2,
+      instruction: "swap_base_output",
+      accountSnapshotSlot: 484496324,
+      lookupTablesPresent: false,
+      jupiterV6Route: false,
+      result: "PASS",
+      historicalPoolStateVerified: false
+    }),
     deploymentSourceCommit: "3d69122790e97cd6aff24e8ba95940793773f58c",
     externalBuildHashMatchObserved: true,
     externalRebuildEvidence: Object.freeze({
@@ -132,15 +149,15 @@ const entries = [
     projectReproductionVerified: true,
     projectReproductionWorkflow: ".github/workflows/raydium-cpmm-source-equivalence.yml",
     projectReproductionEvidence: Object.freeze({
-      runId: 50852790538,
-      runCommit: "0ea34eea9a4b45e1107ea7b18b0bae3d4e4ee76d",
+      runId: 50985034520,
+      runCommit: "ae1c3b04acf3f69525087bbb2b22ccdcdc40a76a",
       branch: "v29-completion-isolated",
       sourceCommit: "3d69122790e97cd6aff24e8ba95940793773f58c",
       expectedExecutableHash: "7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e",
       rebuiltExecutableHash: "7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e",
       rebuiltRawElfSha256: "2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de",
-      artifactId: 17460057622,
-      artifactSha256: "fa2f956775c208158d06c490cc14a81a113805140b6cedcfb79c545349209cac",
+      artifactId: 17516651562,
+      artifactSha256: "b309ad3a128494cdf8532b74a058bc3440395efae9d7d22bf61d3ed1758892ac",
       result: "PASS"
     }),
     swapHandlerSourceComparison: Object.freeze({
@@ -155,7 +172,7 @@ const entries = [
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "The supplied swap transaction role and event identify the same CPMM PoolState, and explorer-decoded account/PDA observations are documented. An isolated V29 GitHub Actions rebuild of source commit 3d691227 reproduced the recorded Mainnet executable hash (run 50852790538); however, the published audit-to-live comparison reports 0/14 instructions matched. The older pinned schema commit differs from the deployment source commit (PoolState/AmmConfig/oracle files were compared identical; initialize.rs differs). A read-only CPMM PoolState/AmmConfig raw RPC decoder now verifies current account owners, lengths, discriminators, and stored identity fields (workflow run 50981203527); vault token-account TLV/authority validation, runtime PDA recomputation, historical transaction-time state, and Jupiter Transaction Guard integration remain absent. This ZOGE mint's MetadataPointer and TokenMetadata extensions are unsupported, and fee-aware output validation is not bound to distinct authenticated gross/minimum amounts. Remain fail-closed."
+    blocker: "Current confirmed RPC evidence validates raw PoolState/AmmConfig bytes, stored AmmConfig PDA identity, CPMM authority and pool/vault/LP/observation PDA derivations, and both vault token-account mint/authority states including the narrowly supported Token-2022 TransferFeeAmount vault TLV. The supplied confirmed transaction's top-level swap_base_output instruction and same-instruction input/output transferChecked CPI accounts are bound to that pool (workflow run 50988316140). However, the account snapshot is later than the transaction and does not prove historical transaction-time PoolState/vault bytes; the published audit-to-live comparison still reports 0/14 instructions matched; deployedProgramSourceEquivalenceVerified remains false at manifest level; this direct CPMM transaction is not a Jupiter V6 route and is not bound to the unsigned Jupiter signing guard. The ZOGE mint's MetadataPointer/TokenMetadata extensions and fee-aware net-output calculation remain unsupported, so gross/minimum output semantics are not fully authenticated. Remain fail-closed."
   },
   {
     name: "Meteora DLMM",
