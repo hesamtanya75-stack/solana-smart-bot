@@ -132,6 +132,34 @@ test("rejects malformed MetadataPointer and TokenMetadata layouts", () => {
   }).ok, false);
 });
 
+test("accepts metadata only when both extensions bind to the mint", () => {
+  const self = "09".repeat(32);
+  const pointer = byte => tlv(18, new Uint8Array([...new Uint8Array(32), ...new Uint8Array(32).fill(byte)]));
+  const metadata = byte => tlv(19, new Uint8Array([
+    ...new Uint8Array(32), ...new Uint8Array(32).fill(byte),
+    ...metadataString("A"), ...metadataString("A"), ...metadataString("u"), 0, 0, 0, 0
+  ]));
+  const run = (entries, mintAddressHex = self) => token2022.decodeToken2022Account({
+    owner: OWNER, kind: "mint", mintAddressHex, data: accountData(1, new Uint8Array(entries.flatMap(e => [...e])))
+  }).supported;
+  assert.equal(run([pointer(9), metadata(9)]), true);
+  assert.equal(run([pointer(7), metadata(9)]), false);
+  assert.equal(run([pointer(9), metadata(7)]), false);
+  assert.equal(run([pointer(9)]), false);
+  assert.equal(run([metadata(9)]), false);
+  assert.equal(run([pointer(9), metadata(9)], "08".repeat(32)), false);
+  assert.equal(run([pointer(9), metadata(9), tlv(14, new Uint8Array(64))]), false);
+});
+
+test("accepts only an empty ImmutableOwner on token accounts", () => {
+  const run = (kind, type, length) => token2022.decodeToken2022Account({
+    owner: OWNER, kind, data: accountData(type, tlv(7, new Uint8Array(length)))
+  });
+  assert.equal(run("account", 2, 0).supported, true);
+  assert.equal(run("account", 2, 1).ok, false);
+  assert.equal(run("mint", 1, 0).supported, false);
+});
+
 test("parses but does not approve unknown extensions", () => {
   const decoded = token2022.decodeToken2022Account({ owner: OWNER, data: accountData(1, tlv(18, new Uint8Array(64))), kind: "mint" });
   assert.equal(decoded.ok, true);
