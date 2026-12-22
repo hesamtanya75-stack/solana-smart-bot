@@ -118,7 +118,7 @@ async function main() {
   if (JSON.stringify(rawTransaction.transaction) !== JSON.stringify(targetTransaction.transaction)) {
     throw new Error("raw getTransaction transaction payload differs from the finalized getBlock transaction payload");
   }
-  const rawTxJson = JSON.stringify(rawTransactionResponse, null, 2) + "\\n";
+  const rawTxJson = JSON.stringify(rawTransactionResponse, null, 2) + "\n";
   fs.writeFileSync("tx.json", rawTxJson);
   const rawTxSha256 = createHash("sha256").update(rawTxJson).digest("hex");
   const keyString = key => typeof key === "string" ? key : key?.pubkey;
