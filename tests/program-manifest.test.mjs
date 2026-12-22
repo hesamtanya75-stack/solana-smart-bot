@@ -20,6 +20,11 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.equal(entry.evidenceScope, "instruction-data-plus-compiled-message-inspection-bound-to-fail-closed-transaction-guard");
   assert.equal(entry.transactionGuardDecoderBinding, "fail-closed-inspection-only");
   assert.deepEqual(entry.accountBindingInstructions, ["route"]);
+  assert.deepEqual(entry.routeV2AccountBindingInstructions, ["route_v2"]);
+  assert.equal(entry.routeV2AccountBindingScope, "ten pinned base account roles checked against compiled message keys and privileges; remaining accounts are explicitly unbound");
+  assert.equal(entry.routeV2RemainingAccountsBoundOnlyWhenExactTen, true);
+  assert.equal(entry.routeV2OutputEvidenceRejectsUnboundRemainingAccounts, true);
+  assert.equal(entry.routeV2ExecutionApproval, "BLOCKED-inspection-only");
   assert.equal(entry.messagePrivilegeDerivation, "compiled-header-and-v0-alt-ordering");
   assert.equal(entry.walletAtaEvidenceBinding, "legacy-route-source-and-user-destination-only");
   assert.equal(entry.destinationVaultEvidenceBinding, "BLOCKED-independent-AMM-vault-authority-provenance-not-implemented");

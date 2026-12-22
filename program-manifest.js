@@ -41,6 +41,11 @@ const entries = [
     implementation: "jupiter-v6-instruction-decoder.js + tx-guard.js",
     transactionGuardDecoderBinding: "fail-closed-inspection-only",
     accountBindingInstructions: ["route"],
+    routeV2AccountBindingInstructions: ["route_v2"],
+    routeV2AccountBindingScope: "ten pinned base account roles checked against compiled message keys and privileges; remaining accounts are explicitly unbound",
+    routeV2RemainingAccountsBoundOnlyWhenExactTen: true,
+    routeV2OutputEvidenceRejectsUnboundRemainingAccounts: true,
+    routeV2ExecutionApproval: "BLOCKED-inspection-only",
     messagePrivilegeDerivation: "compiled-header-and-v0-alt-ordering",
     walletAtaEvidenceBinding: "legacy-route-source-and-user-destination-only",
     destinationVaultEvidenceBinding: "BLOCKED-independent-AMM-vault-authority-provenance-not-implemented",
@@ -61,7 +66,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "Only the pinned legacy route privilege profile is checked against the pinned IDL; router family and newer shared-account authority layout remain unverified. AMM-specific pool identity proof is not implemented: no AMM-specific pool-state decoder or independently verified PDA/authority derivation is available. CPI account occurrence and a caller-supplied CPI program allowlist do not establish pool identity. The route binder reports poolIdentityVerified:false. Vault authority independent provenance is not implemented and the route binder rejects caller-supplied authority expectations; full route-hop mint/amount flow and authenticated CPI/ALT/token/temporal evidence remain incomplete. The Transaction Guard now invokes the pinned decoder on the parsed unsigned message for inspection only and still rejects execution; signing-boundary authorization remains blocked."
+    blocker: "The legacy route account-binding profile remains limited to the pinned IDL. Separately, direct route_v2 inspection binds its ten pinned base account roles against compiled message keys and privileges; remainingAccountsBound is true only when exactly ten account positions are present. Additional accounts remain unbound, and the Token-2022 output-evidence binder rejects routes carrying them. This does not bind nested AMM/RFQ account-slice semantics or prove deployed route_v2 minimum-output arithmetic or Token-2022 fee ordering. AMM-specific pool identity and independent vault-authority provenance remain unverified; CPI occurrence and caller-supplied allowlists do not prove pool identity. Both legacy route and route_v2 paths remain inspection-only. minimumOutputVerified=false, token2022FeeSemanticsVerified=false, and signing-boundary execution approval remains BLOCKED."
   },
   {
     name: "Classic SPL Token Program",

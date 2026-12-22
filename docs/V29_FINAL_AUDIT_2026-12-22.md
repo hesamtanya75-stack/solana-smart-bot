@@ -236,3 +236,16 @@ This documentation-only checkpoint records the current isolated branch state aft
   - Isolated V29 Transaction Guard run `51115155782`: **281 passed, 0 failed**.
 - This closes additional local decoder/binder regression coverage only. It does not bind arbitrary AMM/RFQ remaining-account identities, nor verify deployed Jupiter route_v2 minimum-output rounding or gross/net Token-2022 transfer-fee semantics. `minimumOutputVerified=false` and `token2022FeeSemanticsVerified=false` remain mandatory.
 - No runtime code was changed in this work item. No provider credentials, RPC archive, mainnet, signing, submission, worker, Cloudflare, secrets, or live state were accessed or modified. Fail-Closed remains ON and Execution Approval remains BLOCKED.
+
+
+## Program manifest reconciliation and route_v2 binder audit — 2026-12-22
+
+- Reconciled `docs/PROGRAM_MANIFEST_V29.md` against `program-manifest.js`: the machine-readable manifest has 12 unique program entries, and every entry remains `executionApproved=false`. Manifest status remains `BLOCKED_REVIEW_REQUIRED`; `executionApprovalGranted=false`.
+- Recorded the separate Jupiter V6 `route_v2` account binder without broadening the legacy `route` binding claim. It checks the ten pinned base account roles and compiled-message privileges. `remainingAccountsBound` is true only for the exact ten-account case; additional accounts are explicitly unbound, and the Token-2022 output-evidence binder rejects those unbound routes.
+- The binder is inspection-only. It does not bind nested AMM/RFQ account slices, establish pool/vault identity, authenticate the deployed `route_v2` minimum-output arithmetic, or prove Token-2022 fee ordering. `minimumOutputVerified=false` and `token2022FeeSemanticsVerified=false` remain mandatory.
+- Evidence before this update: Node CI run `51115400097` on exact HEAD `080231c267994d00346d17ba6d5842187656a30c` completed SUCCESS (**353/353 PASS, 0 FAIL**). Isolated Transaction Guard run `51115155782` on binder test commit `02e15eeff5a0cdcdf0d63aae15f115c3b12ea449` completed SUCCESS (**281/281 PASS, 0 FAIL**). Fresh CI on the resulting manifest/audit commit is required before claiming current-HEAD PASS.
+- This update changes only `program-manifest.js`, `tests/program-manifest.test.mjs`, `docs/PROGRAM_MANIFEST_V29.md`, and this audit document. It does not change runtime transaction execution behavior, signing/submission, provider access, Deno, `worker.js`, Cloudflare resources, Secrets, Namespace, Durable Objects, or Live State.
+
+### Safety gate after reconciliation
+
+Fail-Closed **ON**; Mainnet trading/signing/submission **OFF**; Execution Approval **BLOCKED**; all 12 manifest entries **unapproved**. No PR merge, production deploy, or new V29 stage.

@@ -10,17 +10,20 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 
 ## Inventory
 
-| Program | Pinned identity | Implemented evidence | Execution approval |
+| Program | Pinned identity | Implemented evidence scope (bounded; not execution approval) | Execution approval |
 |---|---|---|---|
-| Solana System Program | Canonical System Program ID | Partial transfer instruction decoder | Not approved |
-| Jupiter Aggregator V6 | Pinned V6 program ID | Five instruction-data layouts; exact-key and signer binding for legacy `route`, plus message-header/ALT privilege derivation and exact legacy-route signer/writable-role reconciliation | Not approved |
-| Classic SPL Token Program | Canonical classic Token Program ID | Classic token/mint account layout validation | Not approved |
-| Token-2022 Program | Canonical Token-2022 Program ID | Read-only raw RPC ATA/mint evidence; TransferFeeConfig/TransferFeeAmount TLV; opaque source balance evidence bound to the pre-sign guard | Not approved |
-| Associated Token Account Program | Canonical ATA Program ID | ATA derivation only | Not approved |
-| Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only | Not approved |
-| Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/PDA, mint pair, vault PDA and classic SPL vault evidence; executable-hash source equivalence PASS; AmmConfig PDA check and historical state proof still absent | Not approved |
-| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | Reproducible source hash PASS; current raw PoolState/AmmConfig and PDA/vault/TLV validation; direct confirmed swap instruction and same-instruction token CPI evidence PASS; Helius historical-account adapter implemented but live historical response not verified; Jupiter signing-guard binding remains blocked | Not approved |
-| Meteora DLMM | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo` | Official IDL/SDK schema pinned; source not open-sourced; no pool decoder/PDA/vault/route proof | Not approved |
+| Solana System Program | Canonical System Program ID | Narrow transfer-instruction decoder subset in Transaction Guard | Not approved |
+| Jupiter Aggregator V6 | `JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4` | Pinned legacy `route` profile plus diagnostic `route_v2` decoder and ten-base-role account binder; extra remaining accounts stay unbound and are rejected by the Token-2022 output-evidence binder; minimum-output and Token-2022 fee semantics unverified | Not approved |
+| Classic SPL Token Program | Canonical classic Token Program ID | Classic token/mint account-layout evidence only; no general instruction execution binding | Not approved |
+| Token-2022 Program | `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb` | Read-only ATA/mint and supported TransferFeeConfig/TransferFeeAmount TLV evidence; limited ImmutableOwner and self-referential metadata-pair parsing; unsupported extensions fail-closed | Not approved |
+| Associated Token Account Program | Canonical ATA Program ID | ATA derivation evidence only | Not approved |
+| Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only; not a complete approved compiled-message account manifest | Not approved |
+| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | Pinned source reproduction and current PoolState/AmmConfig/PDA/vault evidence; direct confirmed swap/CPI identity evidence; historical transaction-time account bytes and audit-to-live traceability remain blocked; not a Jupiter route proof | Not approved |
+| Meteora DLMM | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo` | Pinned IDL/SDK; PairType 2 pool PDA and reserve PDA fixtures; classic mint/reserve identity checks from confirmed RPC snapshot; no open source, vault PDA/authority proof, deployed provenance, or historical state proof | Not approved |
+| Orca Whirlpool | `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc` | Pinned source; Whirlpool/config/PDA/mint and classic SPL vault evidence from confirmed snapshot; Token-2022, tick-array/oracle, historical state and deployed provenance unsupported | Not approved |
+| Pump.fun | `6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P` | Explorer-observed account ordering only; no raw RPC transaction reconstruction, decoder, pool proof, or Transaction Guard binding | Not approved |
+| PumpSwap | `pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA` | Explorer-observed pool account ordering only; no raw RPC reconstruction, pinned decoder, PDA/state proof, or Transaction Guard binding | Not approved |
+| Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/config/PDA/mint and classic/base-layout vault evidence; isolated executable-hash source-equivalence evidence PASS; historical transaction-time state and complete ProgramData/upgrade-authority provenance incomplete; Token-2022 extensions rejected | Not approved |
 
 
 ## Token-2022 evidence scope
@@ -37,6 +40,17 @@ The isolated V29 branch validates read-only Token-2022 ATA and mint snapshots fr
 This is a pinned historical V6 schema snapshot, not a guarantee of compatibility with every Jupiter Swap V2 router or future deployment.
 
 ### Account-binding evidence added in the isolated branch
+
+### Current Jupiter `route_v2` account-binding boundary — 2026-12-22
+
+The isolated branch now has a separate diagnostic `route_v2` account binder in addition to the older legacy `route` binding profile. It checks the pinned Jupiter program and event-authority roles, the fee-payer signer/writable role, canonical source/destination token program IDs, non-aliasing mint/token-account roles, and the pinned writable/signer privileges for the ten base account positions.
+
+- `routeV2AccountBindingInstructions` records `route_v2` as a diagnostic binding path; the legacy `accountBindingInstructions: ["route"]` field remains scoped to the older legacy profile.
+- `remainingAccountsBound=true` is reported only when the compiled instruction contains exactly the ten pinned base account positions. Additional accounts are explicitly reported as unbound; signer privilege on remaining accounts is rejected.
+- The Token-2022 output-evidence binder rejects a route carrying unbound remaining accounts. This does not decode nested AMM/RFQ account slices or prove their pool/vault identity.
+- Successful inspection remains diagnostic only: `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, `executionApproved=false`, and Transaction Guard returns `executionApproval: "BLOCKED"`.
+
+The regression coverage includes the exact ten-role layout and no-remaining-account case, fee-payer mismatch, source/destination mint aliasing, readonly-role writable escalation, remaining-account signer privilege, and rejection of output-evidence inspection when remaining accounts are unbound. These tests do not establish deployed Jupiter processor arithmetic or fee ordering.
 
 The decoder now has a separate, fail-closed account-binding validator for the legacy `route` instruction only. It checks the event-authority position against the pinned PDA `D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf`, derived from the pinned Jupiter program ID and the `__event_authority` seed in the pinned Jupiter CPI source. It checks the other account positions against explicitly supplied expected keys:
 
@@ -117,3 +131,12 @@ The isolated branch now has a separate read-only direct-CPMM evidence path. It v
 This does **not** prove historical transaction-time pool bytes. The Token-2022 TLV parser recognizes only a self-referential MetadataPointer+TokenMetadata pair; this is narrow parser support, not complete metadata semantics. Fee-aware net-output calculation remains inspection-only and is not authenticated to Jupiter route_v2 minimum-output semantics; gross output transfer and instruction minimum output are not treated as equivalent. The direct transaction proof is not a Jupiter V6 signing-boundary proof. The manifest remains `BLOCKED_REVIEW_REQUIRED`, all program entries remain `executionApproved=false`, and no signing, submission, deploy, or merge is authorized.
 
 Latest code-line checks: Node tests **267/267 PASS** and isolated Transaction Guard tests **201/201 PASS**. Direct CPMM transaction evidence workflow **PASS**. The separate Deno deployment status remains failed because the organization is suspended for billing; no deployment was attempted.
+
+## Latest manifest reconciliation — 2026-12-22
+
+The machine-readable `program-manifest.js` contains **12 unique program entries**. The inventory table above is reconciled to those entries. All 12 entries have `executionApproved: false`; the manifest status remains `BLOCKED_REVIEW_REQUIRED` and `executionApprovalGranted: false`. The route_v2 binder fields describe inspection scope only and do not promote Jupiter or any AMM to execution support.
+
+Verification evidence immediately preceding this documentation update:
+- Node CI run `51115400097`, exact branch HEAD `080231c267994d00346d17ba6d5842187656a30c`: **353 passed, 0 failed**.
+- Isolated V29 Transaction Guard run `51115155782`, binder test commit `02e15eeff5a0cdcdf0d63aae15f115c3b12ea449`: **281 passed, 0 failed**.
+- A fresh Node and isolated Transaction Guard run is required on the new documentation/manifest commit before claiming its test status.
