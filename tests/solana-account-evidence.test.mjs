@@ -485,9 +485,11 @@ function token2022MintData({ unsupported = false } = {}) {
   const ext = tlv(unsupported ? 99 : 1, unsupported ? Uint8Array.of(1) : value);
   return Uint8Array.from([...base, ...ext]);
 }
-function token2022AccountData(mint, wallet, amount = 42n) {
+function token2022AccountData(mint, wallet, amount = 42n, includeTransferFeeAmount = true) {
   const base = new Uint8Array(166); base.set(keyBytes(mint), 0); base.set(keyBytes(wallet), 32);
-  new DataView(base.buffer).setBigUint64(64, amount, true); base[108] = 1; base[165] = 2; return base;
+  new DataView(base.buffer).setBigUint64(64, amount, true); base[108] = 1; base[165] = 2;
+  if (!includeTransferFeeAmount) return base;
+  return Uint8Array.from([...base, ...tlv(2, new Uint8Array(8))]);
 }
 test("fetches and verifies raw Token-2022 ATA and mint RPC evidence with TransferFeeConfig", async () => {
   const ata = await evidence.deriveAssociatedTokenAddress(WALLET, MINT, TOKEN_2022);
@@ -653,4 +655,22 @@ test("requires specialized native WSOL evidence before binding a WSOL Jupiter so
   });
   assert.equal(rejected.ok, false);
   assert.match(rejected.reason, /not verified confirmed classic SPL ATA evidence/);
+});
+
+
+test("fails closed when TransferFeeConfig mint and TransferFeeAmount account extensions disagree", async () => {
+  const cases = [
+    { account: token2022AccountData(MINT, WALLET, 42n, false), mint: token2022MintData() },
+    { account: token2022AccountData(MINT, WALLET), mint: token2022MintData().slice(0, 166) }
+  ];
+  for (const item of cases) {
+    const result = await evidence.fetchAndVerifyToken2022AtaEvidence({
+      wallet: WALLET, mint: MINT, expectedAmount: "42",
+      rpcRequest: async () => ({ result: { context: { slot: 456792 }, value: [
+        accountInfo(TOKEN_2022, item.account), accountInfo(TOKEN_2022, item.mint)
+      ] } })
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /inconsistent/);
+  }
 });
