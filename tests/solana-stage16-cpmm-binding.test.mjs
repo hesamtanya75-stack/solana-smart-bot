@@ -38,7 +38,7 @@ function tokenAccount(mint, authority, token2022 = false) {
   if (token2022) { bytes[165] = 2; bytes.writeUInt16LE(2, 166); bytes.writeUInt16LE(8, 168); }
   return bytes;
 }
-function cpmmFixture() {
+function cpmmFixture(rpcContextSlot = 200) {
   const mint0 = key(2), mint1 = key(3);
   const config = cpmm.findPda([Buffer.from("amm_config"), Buffer.from([0, 11])]);
   const configKey = config.address;
@@ -61,7 +61,7 @@ function cpmmFixture() {
   const lpBytes = Buffer.alloc(82); lpBytes[44] = 9; lpBytes[45] = 1;
   const programBytes = Buffer.alloc(36); programBytes.writeUInt32LE(2, 0);
   const evidence = cpmm.verifyRaydiumCpmmPdaVaultEvidence({
-    poolAddress: pool.address, ammConfigAddress: config.address, rpcContextSlot: 200,
+    poolAddress: pool.address, ammConfigAddress: config.address, rpcContextSlot,
     accounts: [
       info(LOADER, programBytes, true), info(cpmm.PROGRAM_ID, poolBytes), info(cpmm.PROGRAM_ID, configBytes),
       info(TOKEN_2022, mint0Bytes), info(TOKEN, mint1Bytes),
@@ -84,8 +84,8 @@ function swapBaseOutputData(maxIn, out) {
   bytes.writeBigUInt64LE(BigInt(maxIn), 8); bytes.writeBigUInt64LE(BigInt(out), 16);
   return b58e(bytes);
 }
-function transactionFixture() {
-  const p = cpmmFixture();
+function transactionFixture({ cpmmSlot = 200 } = {}) {
+  const p = cpmmFixture(cpmmSlot);
   const wallet = key(20), sourceAta = key(21), destinationAta = key(22);
   const roles = [wallet, p.authority, p.config, p.pool, sourceAta, destinationAta,
     p.vault1, p.vault0, TOKEN, TOKEN_2022, p.mint1, p.mint0, p.observation];
@@ -173,7 +173,7 @@ test("Stage 16 binds a direct CPMM top-level swap to the verified PoolState and 
 test("Stage 16 direct CPMM binding rejects mismatched CPI vault, mint, or authority and keeps approval blocked", async () => {
   const input = transactionFixture();
   input.transaction.meta.innerInstructions[0].instructions[1].accounts[2] =
-    input.transaction.transaction.message.accountKeys.indexOf(key(99));
+    input.transaction.transaction.message.accountKeys.indexOf(input.wallet);
   const s11 = await stage11Evidence(input);
   assert.equal(s11.ok, true, s11.reason);
   const binding = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
@@ -193,10 +193,13 @@ test("Stage 16 direct CPMM binding rejects forged evidence and stale pool snapsh
   });
   assert.equal(forged.ok, false);
   assert.equal(forged.executionApproval, "BLOCKED");
-  const stale = { ...input.p.evidence, rpcContextSlot: 99 };
+  const staleInput = transactionFixture({ cpmmSlot: 99 });
+  const staleStage11 = await stage11Evidence(staleInput);
+  assert.equal(staleStage11.ok, true, staleStage11.reason);
   const staleResult = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
-    stage11Evidence: s11, cpmmPdaVaultEvidence: stale
+    stage11Evidence: staleStage11, cpmmPdaVaultEvidence: staleInput.p.evidence
   });
   assert.equal(staleResult.ok, false);
+  assert.match(staleResult.reason, /snapshot must be at or after/);
   assert.equal(staleResult.executionApproval, "BLOCKED");
 });
