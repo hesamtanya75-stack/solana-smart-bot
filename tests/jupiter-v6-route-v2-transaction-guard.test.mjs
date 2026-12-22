@@ -50,10 +50,12 @@ function routeV2Data({ discriminator = routeV2Decoder.ROUTE_V2_DISCRIMINATOR, in
 }
 function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHORITY,
   programAccountIndex = 5, sourceMintIndex = 6, data = routeV2Data(), optionalDestination = key(27),
-  destinationAta = key(21), destinationMint = key(23), extraAccount = key(28), tokenProgram = TOKEN_2022 } = {}) {
+  destinationAta = key(21), destinationMint = key(23), extraAccount = key(28), tokenProgram = TOKEN_2022,
+  includeRemainingAccount = true } = {}) {
   const keys = [payer, key(20), destinationAta, optionalDestination, extraAccount,
     PROGRAM, key(22), destinationMint, tokenProgram, eventAuthority];
-  const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 3, 9, programAccountIndex, 4];
+  const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 3, 9, programAccountIndex];
+  if (includeRemainingAccount) accountIndexes.push(4);
   const instruction = [
     5, ...shortVec(accountIndexes.length), ...accountIndexes,
     ...shortVec(data.length), ...data
@@ -220,7 +222,7 @@ test("Transaction Guard binds route_v2 Token-2022 output ATA and mint to opaque 
   const wallet = key(1), destinationMint = key(23);
   const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
   const transactionBase64 = buildRouteV2Transaction({
-    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint
+    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint, includeRemainingAccount: false
   });
   const result = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
     transactionBase64, config: guardConfig(wallet), outputEvidence, minNetOutAmount: "1"
@@ -240,7 +242,7 @@ test("Transaction Guard rejects route_v2 output evidence cloned or bound to a di
   const wallet = key(1), destinationMint = key(23);
   const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
   const transactionBase64 = buildRouteV2Transaction({
-    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint
+    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint, includeRemainingAccount: false
   });
   const cloned = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
     transactionBase64, config: guardConfig(wallet), outputEvidence: { ...outputEvidence }
@@ -248,7 +250,7 @@ test("Transaction Guard rejects route_v2 output evidence cloned or bound to a di
   assert.equal(cloned.ok, false);
   assert.equal(cloned.executionApproval, "BLOCKED");
 
-  const wrongAtaTransaction = buildRouteV2Transaction({ payer: wallet, destinationMint });
+  const wrongAtaTransaction = buildRouteV2Transaction({ payer: wallet, destinationMint, includeRemainingAccount: false });
   const wrongAta = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
     transactionBase64: wrongAtaTransaction, config: guardConfig(wallet), outputEvidence
   });
@@ -258,11 +260,29 @@ test("Transaction Guard rejects route_v2 output evidence cloned or bound to a di
 });
 
 
+
+test("Token-2022 net-output inspection rejects unbound route_v2 remaining accounts", async () => {
+  const wallet = key(1), destinationMint = key(23);
+  const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
+  const transactionBase64 = buildRouteV2Transaction({
+    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint,
+    includeRemainingAccount: true
+  });
+  const result = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
+    transactionBase64, config: guardConfig(wallet), outputEvidence, minNetOutAmount: "1"
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /remaining accounts are present but not bound/);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
 test("Transaction Guard enforces the minimum net output after the Token-2022 fee", async () => {
   const wallet = key(1), destinationMint = key(23);
   const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
   const transactionBase64 = buildRouteV2Transaction({
-    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint
+    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint, includeRemainingAccount: false
   });
   const run = minNetOutAmount => txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
     transactionBase64, config: guardConfig(wallet), outputEvidence, minNetOutAmount

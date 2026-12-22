@@ -139,6 +139,9 @@ function bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence 
         inspection.routeV2BaseAccountBindingsVerified !== true) {
       throw new Error("successfully inspected Jupiter route_v2 with verified base account roles is required");
     }
+    if (inspection.remainingAccountsBound !== true) {
+      throw new Error("route_v2 remaining accounts are present but not bound; Token-2022 net-output inspection is rejected");
+    }
     if (inspection.destinationTokenProgram !== TOKEN_2022_PROGRAM_ID) {
       throw new Error("route_v2 destination token program is not canonical Token-2022");
     }

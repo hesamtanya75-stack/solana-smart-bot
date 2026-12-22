@@ -36,7 +36,7 @@ This proves the fee arithmetic helper's semantics, not that Jupiter route_v2's o
 ## Explicit remaining blockers
 
 - Pin and inspect the exact deployed Jupiter V6 program processor for `route_v2`, including the `quoted_out_amount` / slippage comparison and Token-2022 transfer path.
-- Bind all remaining AMM accounts to source-verified pool identity and CPI evidence; the current route_v2 account binder intentionally reports `remainingAccountsBound: false`.
+- Bind all remaining AMM accounts to source-verified pool identity and CPI evidence; the current route_v2 account binder reports `remainingAccountsBound: true` only when the compiled instruction has exactly the 10 pinned base accounts and no remaining accounts at all. If any remaining account is present, it reports `false`; the Token-2022 net-output evidence binder rejects the inspection rather than calculating a candidate against an incompletely bound route. This is a narrow empty-remaining-accounts condition, not general nested AMM/RFQ account binding.
 - Complete the V29 Deno and Roughtime checks and the final audit.
 
 ## Safety invariant
