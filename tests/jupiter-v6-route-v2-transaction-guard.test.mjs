@@ -223,7 +223,7 @@ test("Transaction Guard binds route_v2 Token-2022 output ATA and mint to opaque 
     payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint
   });
   const result = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
-    transactionBase64, config: guardConfig(wallet), outputEvidence
+    transactionBase64, config: guardConfig(wallet), outputEvidence, minNetOutAmount: "1"
   });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.outputEvidence.outputAtaMintEpochEvidenceBound, true);
@@ -255,4 +255,25 @@ test("Transaction Guard rejects route_v2 output evidence cloned or bound to a di
   assert.equal(wrongAta.ok, false);
   assert.match(wrongAta.reason, /does not match route_v2 wallet/);
   assert.equal(wrongAta.signingAllowed, false);
+});
+
+
+test("Transaction Guard enforces the minimum net output after the Token-2022 fee", async () => {
+  const wallet = key(1), destinationMint = key(23);
+  const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
+  const transactionBase64 = buildRouteV2Transaction({
+    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint
+  });
+  const run = minNetOutAmount => txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
+    transactionBase64, config: guardConfig(wallet), outputEvidence, minNetOutAmount
+  });
+  const { netOutput } = run("1");
+  assert.equal(BigInt(netOutput.grossAmount) - BigInt(netOutput.feeAmount), BigInt(netOutput.netAmount));
+  assert.ok(BigInt(netOutput.feeAmount) > 0n);
+  assert.equal(run(netOutput.netAmount).ok, true);
+  const tooHigh = run((BigInt(netOutput.netAmount) + 1n).toString());
+  assert.equal(tooHigh.ok, false);
+  assert.match(tooHigh.reason, /below Jupiter minOutAmount/);
+  assert.equal(run(undefined).ok, false);
+  assert.equal(run(netOutput.grossAmount).signingAllowed, false);
 });
