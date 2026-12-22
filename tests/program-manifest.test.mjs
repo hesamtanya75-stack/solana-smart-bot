@@ -4,7 +4,7 @@ import manifest from "../program-manifest.js";
 
 test("V29 manifest pins unique canonical program identities", () => {
   const entries = manifest.getProgramManifest().entries;
-  assert.equal(entries.length, 11);
+  assert.equal(entries.length, 12);
   assert.equal(new Set(entries.map(entry => entry.programId)).size, entries.length);
   assert.equal(manifest.PROGRAM_IDS.system, "11111111111111111111111111111111");
   assert.equal(manifest.PROGRAM_IDS.jupiterV6, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
@@ -140,6 +140,26 @@ test("Pump.fun account #4 observation is recorded but not treated as runtime pro
   assert.equal(entry.bondingCurveAccountIndexOneBased, 4);
   assert.equal(entry.associatedBondingCurveAccountIndexOneBased, 5);
   assert.equal(entry.rawTransactionAccountIndexBase, 0);
+  assert.equal(entry.rawRpcTransactionVerified, false);
+  assert.equal(entry.instructionDecoderImplemented, false);
+  assert.equal(entry.transactionGuardBindingImplemented, false);
+  assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.executionApproved, false);
+  assert.equal(manifest.isExecutionApprovedProgram(id), false);
+});
+
+test("PumpSwap RAYC pool account #1 observation remains blocked", () => {
+  const id = manifest.PROGRAM_IDS.pumpSwap;
+  assert.equal(id, "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA");
+  const entry = manifest.getProgramEntry(id);
+  assert.ok(entry);
+  assert.equal(entry.name, "PumpSwap");
+  assert.equal(entry.observedTransactionSlot, 484474451);
+  assert.equal(entry.observedInstructionPath, "#3.13");
+  assert.equal(entry.observedInstruction, "buy_exact_quote_in_v2");
+  assert.equal(entry.poolAccountIndexOneBased, 1);
+  assert.equal(entry.poolAddress, "4VDz6wr3xeCpdARgbXSxY9G2fYfByzCZodYDYSBvfTCz");
+  assert.equal(entry.baseMint, "3Vg9auz3GbPoXSdUsW4eSnYEHT9MvWgUZ6j5Mxx1pump");
   assert.equal(entry.rawRpcTransactionVerified, false);
   assert.equal(entry.instructionDecoderImplemented, false);
   assert.equal(entry.transactionGuardBindingImplemented, false);
