@@ -173,7 +173,7 @@ test("Stage 16 binds a direct CPMM top-level swap to the verified PoolState and 
 test("Stage 16 direct CPMM binding rejects mismatched CPI vault, mint, or authority and keeps approval blocked", async () => {
   const input = transactionFixture();
   input.transaction.meta.innerInstructions[0].instructions[1].accounts[2] =
-    input.transaction.transaction.message.accountKeys.indexOf(input.wallet);
+    0;
   const s11 = await stage11Evidence(input);
   assert.equal(s11.ok, true, s11.reason);
   const binding = stage16.evaluateRaydiumCpmmTransactionIdentityBinding({
