@@ -164,6 +164,11 @@ test("valid Jupiter order is parsed but never executed", async () => {
   assert.match(request.url, /taker=BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy/);
   assert.equal(request.options.headers["x-api-key"], "test-only");
   await assert.rejects(() => executeLiveOrder(), /not implemented/);
+  assert.equal(result.guard.ok, false);
+  assert.equal(result.guard.executionApproval, "BLOCKED");
+  assert.equal(result.guard.signingAllowed, false);
+  assert.equal(result.guard.submissionAllowed, false);
+  assert.ok(result.guard.reason.length > 0);
 });
 
 test("rejects a structurally valid Jupiter transaction with a different fee payer", async () => {
