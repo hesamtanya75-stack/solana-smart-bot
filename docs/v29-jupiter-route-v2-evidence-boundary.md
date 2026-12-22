@@ -116,3 +116,17 @@ The generated `jupiter-solana-client` `route_v2` file confirms the instruction a
 Latest isolated-branch CI checkpoint before this note: Node tests **317/317 PASS, 0 FAIL**, workflow run https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51100139709, commit `deadb9075941ce79cfc6764536ea3c8381318b0c`. This test result does not upgrade any on-chain evidence status.
 
 Fail-Closed remains ON. Execution Approval remains BLOCKED. Signing and submission remain OFF. No mainnet activity, merge, or production deployment is authorized.
+
+
+## Public source repository inspection — 2026-12-22
+
+A repository-level inspection was performed against Jupiter's public repository `jup-ag/jupiter-amm-implementation-deprecated` (the repository is explicitly archived/deprecated). Its tree contains `jupiter-aggregator-v6/src/lib.rs`, `jupiter/src/lib.rs`, and the `jupiter-aggregator-v6` crate. The former uses Anchor `declare_program!` to expose the generated `jupiter_aggregator_v6` client/types; the latter defines serialized instruction structs such as legacy `Route`, `ExactOutRoute`, `RouteWithTokenLedger`, and shared-account variants. The V6 crate's source is CPI/client support and enum conversion, not the deployed program's instruction processor. The repository tree does not expose a `route_v2` processor implementation or a `get_minimum_out_amount` handler.
+
+Repository inspected: https://github.com/jup-ag/jupiter-amm-implementation-deprecated (archived).
+Relevant files:
+- https://github.com/jup-ag/jupiter-amm-implementation-deprecated/blob/main/jupiter-aggregator-v6/src/lib.rs
+- https://github.com/jup-ag/jupiter-amm-implementation-deprecated/blob/main/jupiter/src/lib.rs
+
+This is a negative source-discovery result, not proof that no private or separately distributed implementation exists. The archived repository's generated interfaces and legacy instruction structs cannot be used to infer route_v2 runtime behavior. Consequently no change is made to the candidate formula, no route_v2 execution behavior is claimed, and both verification flags remain false. The route_v2 decoder remains fail-closed.
+
+The V29 branch CI for this documentation checkpoint's parent commit `46e6ca2c414aa0b1f694c5261a127be0c4e2859e` completed successfully: 317/317 tests passed, 0 failed (workflow run https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51101067538). This note is documentation-only and does not modify runtime code.
