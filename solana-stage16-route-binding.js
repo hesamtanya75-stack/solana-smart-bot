@@ -388,8 +388,14 @@ function evaluateRaydiumCpmmPoolIdentityBinding({ routeBinding, cpmmPdaVaultEvid
     const hop = matchingHops[0], pool = cpmmPdaVaultEvidence.poolFields;
     if (hop.poolAddress !== cpmmPdaVaultEvidence.poolAddress || hop.poolCpiProgramId !== cpmmEvidence.PROGRAM_ID ||
         hop.poolCpiAssociationObserved !== true || !Array.isArray(hop.poolCpiAccountKeys) ||
-        !hop.poolCpiAccountKeys.includes(pool.token0Vault) || !hop.poolCpiAccountKeys.includes(pool.token1Vault)) {
-      throw new Error("Raydium CPMM pool address, CPI program, or both pool vaults are not bound to the same CPI invocation");
+        !hop.poolCpiAccountKeys.includes(cpmmPdaVaultEvidence.ammConfigAddress) ||
+        !hop.poolCpiAccountKeys.includes(pool.token0Vault) || !hop.poolCpiAccountKeys.includes(pool.token1Vault) ||
+        !hop.poolCpiAccountKeys.includes(pool.token0Mint) || !hop.poolCpiAccountKeys.includes(pool.token1Mint)) {
+      throw new Error("Raydium CPMM pool, AmmConfig, both vaults, and both mints are not bound to the same CPI invocation");
+    }
+    if (!Number.isSafeInteger(cpmmPdaVaultEvidence.rpcContextSlot) ||
+        cpmmPdaVaultEvidence.rpcContextSlot < routeBinding.transactionSlot) {
+      throw new Error("confirmed CPMM account snapshot must be at or after the route transaction slot");
     }
     const forward = hop.inputMint === pool.token0Mint && hop.outputMint === pool.token1Mint;
     const reverse = hop.inputMint === pool.token1Mint && hop.outputMint === pool.token0Mint;
