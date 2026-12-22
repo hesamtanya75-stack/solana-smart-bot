@@ -127,6 +127,8 @@ function compareKeys(a, b) {
   for (let i = 0; i < 32; i++) if (left[i] !== right[i]) return left[i] - right[i];
   return 0;
 }
+// The Whirlpool PDA seed is the stored fee_tier_index_seed (u16 LE), not a caller-inferred pool label.
+// The pinned Rust state implementation exposes this exact seed order in Whirlpool::seeds().
 async function deriveOrcaWhirlpoolPda({ whirlpoolsConfig, tokenMintA, tokenMintB, feeTierIndex } = {}) {
   if (!Number.isInteger(feeTierIndex) || feeTierIndex < 0 || feeTierIndex > 65535) {
     throw Error("Orca fee-tier index invalid");
