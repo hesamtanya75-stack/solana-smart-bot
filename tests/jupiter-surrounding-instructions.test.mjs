@@ -46,6 +46,8 @@ const transfer = (amount = 1000, to = SOURCE) =>
 const sync = (account = SOURCE) => [TOKEN, [account], [17]];
 const close = (account = SOURCE, to = WALLET) => [TOKEN, [account, to, WALLET], [9]];
 const full = () => [limit(), price(), createAta(), transfer(), sync(), createAta(DEST, MINT), swap];
+// Same route shape, but WSOL is the output mint: cleanup must still be rejected.
+const swapWithWsolOutput = [JUP, [WALLET, SOURCE, DEST, WSOL, WSOL, TOKEN, TOKEN, JUP, EVENT, JUP], [...routeData]];
 
 function run(instructions, extraConfig = {}) {
   const writable = [SOURCE, DEST, OTHER];
@@ -93,6 +95,7 @@ const rejected = {
   "non-idempotent ATA create": [createAta(SOURCE, WSOL, WALLET, TOKEN, [0]), swap],
   "token CloseAccount": [swap, close()],
   "close of output account": [swap, close(DEST)],
+  "close of WSOL output account": [swapWithWsolOutput, close(DEST)],
   "token approve": [[TOKEN, [SOURCE, OTHER, WALLET], [4, ...le(1, 8)]], swap],
   "duplicate compute unit limit": [limit(), limit(), swap],
   "compute unit price without limit": [price(), swap],
