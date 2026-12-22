@@ -21,6 +21,20 @@ export async function inspectAta({ wallet = BOT_WALLET, rpcRequest } = {}) {
     rpcRequest
   });
 
+  if (result?.status === "ABSENT" && result.ok === false) {
+    return {
+      status: "ABSENT",
+      wallet: result.wallet,
+      mint: result.mint,
+      ata: result.derivedAta,
+      slot: result.slot,
+      commitment: result.commitment,
+      source: result.source,
+      reason: result.reason,
+      executionApproved: false
+    };
+  }
+
   if (!evidence.isVerifiedWrappedSolAtaEvidence(result)) {
     return {
       status: "REJECTED",
@@ -53,7 +67,7 @@ async function main() {
   });
   const report = await inspectAta({ rpcRequest });
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
-  if (report.status !== "VERIFIED") process.exitCode = 1;
+  if (report.status !== "VERIFIED" && report.status !== "ABSENT") process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
