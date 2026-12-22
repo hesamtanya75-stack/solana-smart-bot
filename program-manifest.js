@@ -77,11 +77,11 @@ const entries = [
     evidenceScope: "read-only-raw-rpc-ata-mint-and-supported-transfer-fee-tlv-evidence-only",
     implementation: "solana-account-evidence.js + token-2022-extension-policy.js",
     baseLayoutSupported: true,
-    supportedExtensions: Object.freeze(["TransferFeeConfig", "TransferFeeAmount"]),
-    unsupportedExtensions: Object.freeze(["MetadataPointer", "TokenMetadata", "unknown-or-unimplemented"]),
+    supportedExtensions: Object.freeze(["TransferFeeConfig", "TransferFeeAmount", "ImmutableOwner", "self-referential MetadataPointer+TokenMetadata"]),
+    unsupportedExtensions: Object.freeze(["external-or-unpaired-metadata", "unknown-or-unimplemented"]),
     transactionGuardSourceEvidenceBinding: "opaque-pre-sign-balance-check-only",
     executionApproved: false,
-    blocker: "Read-only raw RPC ATA/mint ownership, wallet, amount, and supported TransferFeeConfig/TransferFeeAmount TLV evidence are validated and opaque source evidence is bound to the pre-sign transaction guard balance check. Fee-aware output threshold semantics, full Token-2022 instruction/CPI binding, MetadataPointer, TokenMetadata, all other extensions, and execution authorization remain unsupported and fail-closed."
+    blocker: "Read-only raw RPC ATA/mint ownership, wallet, amount, and supported TransferFeeConfig/TransferFeeAmount TLV evidence are validated and opaque source evidence is bound to the pre-sign transaction guard balance check. Fee-aware output threshold semantics, full Token-2022 instruction/CPI binding, external or unpaired metadata, all other extensions, and execution authorization remain unsupported and fail-closed."
   },
   {
     name: "Associated Token Account Program",
