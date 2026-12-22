@@ -8,6 +8,8 @@ const TRANSACTION_SIGNATURE = "4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFv
 const POOL_ADDRESS = "uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye";
 const AMM_CONFIG_ADDRESS = "CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ";
 const PROGRAM_ID = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C";
+const TOKEN_2022_PROGRAM_ID = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const SPL_TOKEN_PROGRAM_ID = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const EXPECTED = Object.freeze({
   ammConfig: AMM_CONFIG_ADDRESS,
   poolCreator: "5CEbueQnq1Ym2uSSx2xXds3jQAqT1BDnkA59RZobSPAG",
@@ -21,6 +23,43 @@ const EXPECTED = Object.freeze({
   observation: "6PZzXCQX33vAM8zD5ZdLapVTZyMMVHpiNDptpsTPSvAd"
 });
 const verifiedHistoricalEvidence = new WeakSet();
+
+function decodeBase58(value) {
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const ch of value) {
+    const digit = alphabet.indexOf(ch);
+    if (digit < 0) throw new Error("invalid base58 public key");
+    n = n * 58n + BigInt(digit);
+  }
+  let hex = n.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = n === 0n ? Buffer.alloc(0) : Buffer.from(hex, "hex");
+  let zeros = 0;
+  while (zeros < value.length && value[zeros] === "1") zeros++;
+  const out = Buffer.concat([Buffer.alloc(zeros), body]);
+  if (out.length !== 32) throw new Error("public key is not 32 bytes");
+  return out;
+}
+
+function verifyHistoricalVault(info, label, expectedOwner, expectedMint, expectedLength) {
+  if (!info || info.owner !== expectedOwner) throw new Error(label + " owner does not match its canonical token program");
+  if (info.executable !== false || !Array.isArray(info.data) || info.data[1] !== "base64" ||
+      typeof info.data[0] !== "string") throw new Error(label + " raw token account data is invalid");
+  const bytes = Buffer.from(info.data[0], "base64");
+  if (bytes.toString("base64") !== info.data[0] || bytes.length !== expectedLength) {
+    throw new Error(label + " raw token account bytes or pinned length are invalid");
+  }
+  if (!bytes.subarray(0, 32).equals(decodeBase58(expectedMint))) throw new Error(label + " mint does not match PoolState token mint");
+  if (bytes[108] !== 1) throw new Error(label + " token account is not initialized");
+  return Object.freeze({
+    mint: expectedMint,
+    tokenProgram: expectedOwner,
+    state: bytes[108],
+    amount: bytes.readBigUInt64LE(64).toString(),
+    byteLength: bytes.length
+  });
+}
 
 function sha256Base64Account(accountInfo, label) {
   const encoded = accountInfo?.data?.[0];
@@ -113,12 +152,16 @@ async function fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
     const historicalQuery = { slot, transactionIndex };
     const historicalConfig = { encoding: "base64", commitment: "finalized" };
 
-    const [poolResponse, configResponse] = await Promise.all([
+    const [poolResponse, configResponse, vault0Response, vault1Response] = await Promise.all([
       rpcRequest("getHistoricalAccountInfo", [POOL_ADDRESS, historicalQuery, historicalConfig]),
-      rpcRequest("getHistoricalAccountInfo", [AMM_CONFIG_ADDRESS, historicalQuery, historicalConfig])
+      rpcRequest("getHistoricalAccountInfo", [AMM_CONFIG_ADDRESS, historicalQuery, historicalConfig]),
+      rpcRequest("getHistoricalAccountInfo", [EXPECTED.token0Vault, historicalQuery, historicalConfig]),
+      rpcRequest("getHistoricalAccountInfo", [EXPECTED.token1Vault, historicalQuery, historicalConfig])
     ]);
     const poolAccountInfo = historicalAccount(poolResponse, "PoolState", slot, transactionIndex);
     const ammConfigAccountInfo = historicalAccount(configResponse, "AmmConfig", slot, transactionIndex);
+    const vault0AccountInfo = historicalAccount(vault0Response, "Vault0", slot, transactionIndex);
+    const vault1AccountInfo = historicalAccount(vault1Response, "Vault1", slot, transactionIndex);
 
     const decoded = verifyRaydiumCpmmRawAccountEvidence({
       programId: PROGRAM_ID,
@@ -130,15 +173,20 @@ async function fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
     });
     if (decoded.ok !== true) throw new Error("historical CPMM raw account validation failed: " + decoded.reason);
 
+    const vault0Fields = verifyHistoricalVault(vault0AccountInfo, "Vault0", TOKEN_2022_PROGRAM_ID, EXPECTED.token0Mint, 178);
+    const vault1Fields = verifyHistoricalVault(vault1AccountInfo, "Vault1", SPL_TOKEN_PROGRAM_ID, EXPECTED.token1Mint, 165);
     const poolRaw = sha256Base64Account(poolAccountInfo, "PoolState");
     const configRaw = sha256Base64Account(ammConfigAccountInfo, "AmmConfig");
-    if (poolRaw.byteLength !== 637 || configRaw.byteLength !== 236) {
+    const vault0Raw = sha256Base64Account(vault0AccountInfo, "Vault0");
+    const vault1Raw = sha256Base64Account(vault1AccountInfo, "Vault1");
+    if (poolRaw.byteLength !== 637 || configRaw.byteLength !== 236 ||
+        vault0Raw.byteLength !== 178 || vault1Raw.byteLength !== 165) {
       throw new Error("historical CPMM raw account byte lengths do not match the pinned layouts");
     }
 
     const evidence = Object.freeze({
       ok: true,
-      reason: "historical finalized PoolState and AmmConfig raw bytes verified immediately after the target transaction",
+      reason: "historical finalized PoolState, AmmConfig, Vault0, and Vault1 raw bytes verified at the target transaction position",
       source: "helius-getHistoricalAccountInfo",
       providerSemanticsRequired: "Helius historical state immediately after the exact successful transaction",
       historicalSlot: slot,
@@ -152,12 +200,20 @@ async function fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
       historicalContextSlot: poolResponse.result.context.slot,
       poolLastUpdatedAt: Object.freeze({ ...poolAccountInfo.lastUpdatedAt }),
       ammConfigLastUpdatedAt: Object.freeze({ ...ammConfigAccountInfo.lastUpdatedAt }),
+      vault0LastUpdatedAt: Object.freeze({ ...vault0AccountInfo.lastUpdatedAt }),
+      vault1LastUpdatedAt: Object.freeze({ ...vault1AccountInfo.lastUpdatedAt }),
       poolStateRaw: Object.freeze(poolRaw),
       ammConfigRaw: Object.freeze(configRaw),
+      vault0Raw: Object.freeze(vault0Raw),
+      vault1Raw: Object.freeze(vault1Raw),
+      vault0Fields,
+      vault1Fields,
       poolFields: decoded.poolFields,
       configFields: decoded.configFields,
       historicalPoolStateVerified: true,
       historicalAmmConfigVerified: true,
+      historicalVault0Verified: true,
+      historicalVault1Verified: true,
       executionApproval: "BLOCKED",
       signingAllowed: false,
       submissionAllowed: false
@@ -170,6 +226,8 @@ async function fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
       reason: error?.message || "historical CPMM raw account evidence rejected",
       historicalPoolStateVerified: false,
       historicalAmmConfigVerified: false,
+      historicalVault0Verified: false,
+      historicalVault1Verified: false,
       executionApproval: "BLOCKED",
       signingAllowed: false,
       submissionAllowed: false
