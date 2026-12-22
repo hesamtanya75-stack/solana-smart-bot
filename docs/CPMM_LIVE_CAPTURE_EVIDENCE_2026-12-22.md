@@ -53,7 +53,7 @@ This addendum does not close the historical PoolState/AmmConfig/vault/TLV eviden
 
 ### Historical provider prerequisite (checked 2026-12-22)
 
-Helius documents `getHistoricalAccountInfo` as a Mainnet beta available on Business plans and above, with historical coverage beginning at slot `444959999`. The requested slot `484262363` is inside that documented slot range, but this does not imply that a Free-plan API key can call the method. The historical verifier currently requests PoolState and AmmConfig only; the historical evidence gate remains open until Vault0 and Vault1 are also fetched at the same exact `{ slot, transactionIndex }` position and validated for their canonical token-program owners, mint, authority, raw bytes, and hashes. No latest-state snapshot or later capture may substitute.
+Helius documents `getHistoricalAccountInfo` as a Mainnet beta available on Business plans and above, with historical coverage beginning at slot `444959999`. The requested slot `484262363` is inside that documented slot range, but this does not imply that a Free-plan API key can call the method. The V29 historical verifier has now been extended to request PoolState, AmmConfig, Vault0, and Vault1 at the same exact `{ slot, transactionIndex }` position. Its vault checks enforce the pinned token-program owner, mint, initialized state, raw byte length, token amount extraction, last-write cursor, and SHA-256. The vault authority is not independently asserted by this verifier and must not be represented as verified. No live historical provider response has yet been obtained, so the historical evidence gate remains BLOCKED until the provider returns all four accounts and the checks pass. No latest-state snapshot or later capture may substitute.
 
 The documented API references are Helius Historical Account State and Helius SDK historical account methods. If the available provider credential cannot call the beta method, the correct result is `BLOCKED`—not a fallback to `getAccountInfo`, `minContextSlot`, or a later snapshot.
 
@@ -65,4 +65,4 @@ Mainnet trading, signing, and submission: **OFF**.
 PR merge and production deploy: **NOT PERFORMED**.  
 `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, and Live State: **NOT TOUCHED**.
 
-This is a V29 evidence-recording addendum only; no new stage is introduced.
+## Verifier implementation and CI checkpoint (2026-12-22)\n\nThe isolated V29 branch now includes the four-account historical fetch and vault validation tests. GitHub Actions Node tests run #3879 completed successfully: **282 passed, 0 failed**. This is test-fixture/logic coverage only; it is not a live Helius historical response and does not change the historical evidence status.\n\nThis is a V29 evidence-recording addendum only; no new stage is introduced.
