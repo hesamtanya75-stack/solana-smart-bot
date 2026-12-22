@@ -524,3 +524,25 @@ Pinned/source references:
 - Unit tests: 3 CPMM decoder tests added. Node workflow run `50981203495`: **258/258 PASS**, 0 failures.
 - Remaining blockers: no runtime PDA derivation/verification for CPMM pool/config/vault/LP/oracle identities; no raw token-account TLV, mint, vault authority and fee-state validation; no historical transaction-time account proof; no Jupiter Transaction Guard binding; deployed audit-to-live source review still reports 0/14 instructions matched.
 - Execution approval remains **BLOCKED**. Mainnet signing, submission, and trading remain OFF. The new decoder is read-only and cannot approve execution.
+
+
+## 5. Direct CPMM transaction evidence — verified 2026-12-22
+
+The isolated V29 workflow `50988001976` fetched the confirmed transaction and current CPMM account snapshot directly from Solana JSON-RPC, then composed Stage 11 CPI evidence with the Stage 16 direct-CPMM transaction identity verifier.
+
+- Transaction signature: `4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg`
+- Transaction status: confirmed successful; slot `484262363`.
+- Top-level instruction index: `2`; instruction discriminator/layout: `swap_base_output`.
+- Pool: `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye`.
+- AmmConfig: `CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ`.
+- Input mint/vault: ZEC `A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS` / `7QJKkmssbZDMN9kyTiNyhSzoNTkD1YeAbfWk9zjzkoCZ`.
+- Output mint/vault: ZOGE `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4` / `26QLF4guM2yBdTPrMwhgWQJwo39epbWC9BwSmGC19UP1`.
+- Input transferChecked: `5037` base units; instruction max input: `5792`.
+- Output transferChecked from CPMM vault: gross `43585080` base units; instruction amountOut: `42277527` base units. This verifier does not independently calculate the Token-2022 transfer fee or prove the historical mint extension configuration.
+- Inner CPI programs observed: classic SPL Token, Token-2022, and System Program.
+- The transaction has no address lookup table references; Stage 11 now explicitly verifies the empty lookup set instead of treating a valid no-ALT transaction as missing ALT evidence.
+- Current account snapshot slot: `484495794`, later than the transaction slot. It verifies current PoolState/AmmConfig/vault identity, not historical transaction-time pool bytes.
+
+Workflow result: `RAYDIUM_CPMM_TRANSACTION_EVIDENCE=PASS`. Artifact ID: `17517243665`; summary SHA-256: `5304401780564d4484efe57a800d74b903aa38bef4cdfdbab45bb9efa0f4e629`.
+
+The direct CPMM evidence is deliberately separate from Jupiter V6 route binding: this transaction is a top-level Raydium CPMM swap, not a Jupiter route. It is audit evidence only; it does not bind a candidate unsigned transaction to the signing boundary and does not authorize execution. `historicalPoolStateVerified=false` and `executionApproval=BLOCKED` remain mandatory.
