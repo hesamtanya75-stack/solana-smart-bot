@@ -9,7 +9,7 @@ const cpmm = require("../raydium-cpmm-pda-evidence.js");
 
 const TOKEN = cpmm.TOKEN;
 const TOKEN_2022 = cpmm.TOKEN_2022;
-const LOADER = "BPFLoaderUpgradeable11111111111111111111111";
+const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
 const SIGNATURE = "1".repeat(64);
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -39,8 +39,9 @@ function tokenAccount(mint, authority, token2022 = false) {
   return bytes;
 }
 function cpmmFixture() {
-  const mint0 = key(2), mint1 = key(3), configKey = key(1);
+  const mint0 = key(2), mint1 = key(3);
   const config = cpmm.findPda([Buffer.from("amm_config"), Buffer.from([0, 11])]);
+  const configKey = config.address;
   const authority = cpmm.findPda([Buffer.from("vault_and_lp_mint_auth_seed")]);
   const pool = cpmm.findPda([Buffer.from("pool"), b58d(configKey), b58d(mint0), b58d(mint1)]);
   const vault0 = cpmm.findPda([Buffer.from("pool_vault"), b58d(pool.address), b58d(mint0)]);
