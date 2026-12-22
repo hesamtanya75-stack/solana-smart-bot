@@ -7,6 +7,7 @@
  * through a dashboard request or an arbitrary environment value.
  */
 import txGuard from "./tx-guard.js";
+import accountEvidence from "./solana-account-evidence.js";
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const EXPECTED_BOT_WALLET = "BUDJQYHSefZZzAJLFV26wvpbfLpqkzuVYAYBGXfjGrgy";
@@ -291,16 +292,20 @@ function freezeJupiterRoutePlan(routePlan) {
 
 // Inspection only: the guard verdict is recorded with the order. Whatever it
 // says, this module never marks an order as approved, signable or submittable.
-function inspectOrderWithTxGuard(transactionBase64) {
+function txGuardConfig() {
   const systemProgramId = "11111111111111111111111111111111";
+  return {
+    walletPublicKey: EXPECTED_BOT_WALLET,
+    systemProgramId,
+    allowedProgramIds: [systemProgramId],
+    expectedSwapAccounts: []
+  };
+}
+
+function inspectOrderWithTxGuard(transactionBase64) {
   const verdict = txGuard.guardJupiterTransaction({
     transactionBase64,
-    config: {
-      walletPublicKey: EXPECTED_BOT_WALLET,
-      systemProgramId,
-      allowedProgramIds: [systemProgramId],
-      expectedSwapAccounts: []
-    }
+    config: txGuardConfig()
   });
   return Object.freeze({
     ok: verdict.ok === true,
@@ -313,7 +318,49 @@ function inspectOrderWithTxGuard(transactionBase64) {
   });
 }
 
-async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLamports, fetchImpl = fetch }) {
+
+ // Token-2022 net-output inspection only. This does not establish deployed
+ // Jupiter minimum-output arithmetic or deployed Token-2022 fee semantics.
+async function inspectToken2022NetOutput({ transactionBase64, outputMint, token2022 }) {
+  const blocked = (ok, reason, extra = {}) => Object.freeze({
+    ...extra, ok, reason,
+    minimumOutputVerified: false,
+    token2022FeeSemanticsVerified: false,
+    executionApproval: "BLOCKED",
+    signingAllowed: false,
+    submissionAllowed: false
+  });
+  if (!token2022) return blocked(false, "Token-2022 net output was not checked");
+  try {
+    const outputEvidence = await accountEvidence.fetchAndVerifyToken2022AtaEvidence({
+      wallet: EXPECTED_BOT_WALLET,
+      mint: outputMint,
+      expectedAmount: token2022.expectedOutputBalance,
+      rpcRequest: token2022.rpcRequest,
+      rpcUrl: token2022.rpcUrl,
+      env: token2022.env,
+      fetchImpl: token2022.fetchImpl,
+      requireEpochEvidence: true
+    });
+    if (!outputEvidence.ok) return blocked(false, outputEvidence.reason);
+    const result = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
+      transactionBase64,
+      config: txGuardConfig(),
+      outputEvidence,
+      minNetOutAmount: token2022.minNetOutAmount
+    });
+    if (!result.ok) return blocked(false, result.reason);
+    return blocked(true, result.reason, {
+      feeAmount: result.netOutput.feeAmount,
+      netAmount: result.netOutput.netAmount,
+      minimumNetAmount: result.netOutput.minimumNetAmount
+    });
+  } catch (error) {
+    return blocked(false, error?.message || "Token-2022 net output check failed");
+  }
+}
+
+async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLamports, fetchImpl = fetch, token2022 }) {
   const policy = readLivePolicy(env);
   if (!policy.enabled) throw new Error(policy.reason || "Live trading is disabled");
   if (!isSolanaPublicKey(inputMint) || !isSolanaPublicKey(outputMint)) throw new Error("Invalid token mint public key");
@@ -363,6 +410,9 @@ async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLa
     throw new Error("unsupported Jupiter V2 router; only Metis on-chain routing is supported");
   }
   const routePlan = freezeJupiterRoutePlan(order.routePlan);
+  const netOutputCheck = await inspectToken2022NetOutput({
+    transactionBase64: order.transaction, outputMint, token2022
+  });
 
   return Object.freeze({
     requestId: order.requestId,
@@ -374,6 +424,7 @@ async function getJupiterOrder({ env, inputMint = SOL_MINT, outputMint, amountLa
     router: order.router,
     routePlan,
     guard: inspectOrderWithTxGuard(order.transaction),
+    netOutputCheck,
     transactionVersion: order.transactionVersion ?? 0,
     feeBps: Number.isFinite(Number(order.feeBps)) ? Number(order.feeBps) : null
   });
