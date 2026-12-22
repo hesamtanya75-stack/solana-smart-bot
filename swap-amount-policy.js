@@ -111,7 +111,7 @@ function deriveJupiterRouteV2MinimumOutputCandidate({ quotedOutAmount, slippageB
     const numerator = quoted * BigInt(10000 - slippageBps);
     const denominator = 10000n;
     const minimum = (numerator + denominator - 1n) / denominator;
-    if (minimum < 1n || minimum > U64_MAX) {
+    if (minimum < 1n || minimum > 0xffffffffffffffffn) {
       throw new Error("Jupiter route_v2 minimum-output candidate is outside u64 bounds");
     }
     return Object.freeze({
