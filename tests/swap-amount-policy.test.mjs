@@ -54,11 +54,13 @@ async function token2022EvidenceFixture({ requireEpochEvidence = false, accountS
   mintBytes[45] = 1; mintBytes[165] = 1;
   mintBytes[166] = 1; mintBytes[168] = feeConfig.length & 255; mintBytes[169] = feeConfig.length >>> 8;
   mintBytes.set(feeConfig, 170);
-  const tokenBytes = new Uint8Array(166);
+  const tokenBytes = new Uint8Array(178);
   tokenBytes.set(decode58(mint), 0);
   tokenBytes.set(decode58(wallet), 32);
   new DataView(tokenBytes.buffer).setBigUint64(64, 42n, true);
   tokenBytes[108] = 1; tokenBytes[165] = 2;
+  tokenBytes[166] = 2; tokenBytes[167] = 0; tokenBytes[168] = 8; tokenBytes[169] = 0;
+  new DataView(tokenBytes.buffer).setBigUint64(170, 3n, true);
   const info = bytes => ({ owner: tokenProgramId, executable: false, lamports: 1000000,
     data: [Buffer.from(bytes).toString("base64"), "base64"] });
   return accountEvidence.fetchAndVerifyToken2022AtaEvidence({
@@ -213,4 +215,46 @@ test("Token-2022 output fee gate rejects epoch snapshots crossing an epoch bound
   });
   assert.equal(outputEvidence.ok, false);
   assert.match(outputEvidence.reason, /crossing an epoch boundary/);
+});
+
+test("route_v2 Token-2022 output evidence binds the exact wallet, mint, ATA, and epoch snapshot", async () => {
+  const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true });
+  assert.equal(outputEvidence.ok, true, outputEvidence.reason);
+  assert.equal(outputEvidence.transferFeeAmount, "3");
+  const inspection = {
+    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true,
+    feePayer: outputEvidence.wallet, destinationMint: outputEvidence.mint,
+    userDestinationTokenAccount: outputEvidence.derivedAta,
+    destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID
+  };
+  const result = policy.bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.outputAtaMintEpochEvidenceBound, true);
+  assert.equal(result.outputBalanceBefore, "42");
+  assert.equal(result.outputTransferFeeAmountBefore, "3");
+  assert.equal(result.minimumOutputVerified, false);
+  assert.equal(result.token2022FeeSemanticsVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
+
+test("route_v2 Token-2022 output evidence rejects wrong instruction, ATA, mint, and cloned RPC evidence", async () => {
+  const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true });
+  const inspection = {
+    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true,
+    feePayer: outputEvidence.wallet, destinationMint: outputEvidence.mint,
+    userDestinationTokenAccount: outputEvidence.derivedAta,
+    destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID
+  };
+  assert.equal(policy.bindJupiterRouteV2Token2022OutputEvidence({
+    inspection: { ...inspection, instruction: "route" }, outputEvidence
+  }).ok, false);
+  assert.equal(policy.bindJupiterRouteV2Token2022OutputEvidence({
+    inspection: { ...inspection, userDestinationTokenAccount: ata }, outputEvidence
+  }).ok, false);
+  assert.equal(policy.bindJupiterRouteV2Token2022OutputEvidence({
+    inspection: { ...inspection, destinationMint: wallet }, outputEvidence
+  }).ok, false);
+  assert.equal(policy.bindJupiterRouteV2Token2022OutputEvidence({
+    inspection, outputEvidence: { ...outputEvidence }
+  }).ok, false);
 });
