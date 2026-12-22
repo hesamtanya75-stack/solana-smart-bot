@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
+import { classicEvidence } from "./fixtures/classic-evidence.mjs";
 import policy from "../swap-amount-policy.js";
 const accountEvidence = require("../solana-account-evidence.js");
 
@@ -80,17 +81,17 @@ function evidence(amount, slot = 100) {
     tokenProgramId: TOKEN_PROGRAM_ID, wallet, mint, derivedAta: ata, amount, slot };
 }
 
-test("pre-sign accepts confirmed source balance equal to Jupiter inAmount", () => {
-  const result = policy.validatePreSignInputAmount({ evidence: evidence("500"), wallet, mint, inAmount: "500" });
+test("pre-sign accepts confirmed source balance equal to Jupiter inAmount", async () => {
+  const result = policy.validatePreSignInputAmount({ evidence: await classicEvidence({ wallet, mint, amount: "500" }), wallet, mint, inAmount: "500" });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.availableAmount, "500");
 });
-test("pre-sign accepts source balance greater than Jupiter inAmount", () => {
-  const result = policy.validatePreSignInputAmount({ evidence: evidence("501"), wallet, mint, inAmount: "500" });
+test("pre-sign accepts source balance greater than Jupiter inAmount", async () => {
+  const result = policy.validatePreSignInputAmount({ evidence: await classicEvidence({ wallet, mint, amount: "501" }), wallet, mint, inAmount: "500" });
   assert.equal(result.ok, true, result.reason);
 });
-test("pre-sign rejects source balance below Jupiter inAmount", () => {
-  const result = policy.validatePreSignInputAmount({ evidence: evidence("499"), wallet, mint, inAmount: "500" });
+test("pre-sign rejects source balance below Jupiter inAmount", async () => {
+  const result = policy.validatePreSignInputAmount({ evidence: await classicEvidence({ wallet, mint, amount: "499" }), wallet, mint, inAmount: "500" });
   assert.equal(result.ok, false);
   assert.match(result.reason, /below Jupiter inAmount/);
 });
@@ -111,18 +112,18 @@ test("pre-sign rejects evidence without confirmed RPC provenance or valid slot",
   assert.equal(policy.validatePreSignInputAmount({ evidence: { ...evidence("10"), commitment: "processed" }, wallet, mint, inAmount: "1" }).ok, false);
   assert.equal(policy.validatePreSignInputAmount({ evidence: { ...evidence("10"), slot: 0 }, wallet, mint, inAmount: "1" }).ok, false);
 });
-test("post-swap accepts balance delta meeting minOutAmount", () => {
-  const result = policy.validatePostSwapOutputAmount({ before: evidence("100", 10), after: evidence("150", 11), minOutAmount: "50" });
+test("post-swap accepts balance delta meeting minOutAmount", async () => {
+  const result = policy.validatePostSwapOutputAmount({ before: await classicEvidence({ wallet, mint, amount: "100", slot: 10 }), after: await classicEvidence({ wallet, mint, amount: "150", slot: 11 }), minOutAmount: "50" });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.receivedAmount, "50");
 });
-test("post-swap accepts balance delta above minOutAmount", () => {
-  const result = policy.validatePostSwapOutputAmount({ before: evidence("100", 10), after: evidence("170", 11), minOutAmount: "50" });
+test("post-swap accepts balance delta above minOutAmount", async () => {
+  const result = policy.validatePostSwapOutputAmount({ before: await classicEvidence({ wallet, mint, amount: "100", slot: 10 }), after: await classicEvidence({ wallet, mint, amount: "170", slot: 11 }), minOutAmount: "50" });
   assert.equal(result.ok, true, result.reason);
   assert.equal(result.receivedAmount, "70");
 });
-test("post-swap rejects balance delta below minOutAmount", () => {
-  const result = policy.validatePostSwapOutputAmount({ before: evidence("100", 10), after: evidence("149", 11), minOutAmount: "50" });
+test("post-swap rejects balance delta below minOutAmount", async () => {
+  const result = policy.validatePostSwapOutputAmount({ before: await classicEvidence({ wallet, mint, amount: "100", slot: 10 }), after: await classicEvidence({ wallet, mint, amount: "149", slot: 11 }), minOutAmount: "50" });
   assert.equal(result.ok, false);
   assert.match(result.reason, /below Jupiter minOutAmount/);
 });
@@ -313,5 +314,21 @@ test("Jupiter route_v2 minimum-output candidate rejects malformed quote, slippag
     { quotedOutAmount: "100", slippageBps: 1.5 }
   ]) {
     assert.equal(policy.deriveJupiterRouteV2MinimumOutputCandidate(input).ok, false);
+  }
+});
+
+
+test("fails closed on hand-built or copied classic SPL evidence", async () => {
+  const real = await classicEvidence({ wallet, mint, amount: "500" });
+  for (const forged of [evidence("500"), { ...real }, { ...real, amount: "999999" }]) {
+    const result = policy.validatePreSignInputAmount({ evidence: forged, wallet, mint, inAmount: "1" });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /opaque RPC provenance/);
+  }
+  const after = await classicEvidence({ wallet, mint, amount: "900", slot: 101 });
+  for (const pair of [{ before: real, after: { ...after } }, { before: { ...real, amount: "0" }, after }]) {
+    const result = policy.validatePostSwapOutputAmount({ ...pair, minOutAmount: "1" });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /opaque RPC provenance/);
   }
 });
