@@ -81,3 +81,18 @@ The transaction-level privilege checks must account for Solana message privilege
 
 This cross-check verifies the generated client account-role schema only. It does not verify the deployed processor's slippage comparison, Token-2022 gross/net behavior, or any nested AMM/RFQ remaining-account identities. minimumOutputVerified=false, token2022FeeSemanticsVerified=false, and execution approval remains BLOCKED.
 
+## Upstream API terminology and minimum-output evidence — 2026-12-22
+
+The current Jupiter documentation distinguishes two API surfaces that must not be conflated with the on-chain instruction name:
+
+- Current Swap API V2 is served at api.jup.ag/swap/v2. Its /order response includes otherAmountThreshold, documented as the minimum output after slippage. The /order API also describes router competition across Metis, JupiterZ, Dflow, and OKX.
+- The Metis custom-build guide documents the legacy Swap API V1 endpoints (/quote, /swap, /swap-instructions). It says instructionVersion=V2 enables newer instruction features including Token-2022 fee support, and describes otherAmountThreshold as outAmount after applying slippageBps.
+- Jupiter's developer notification identifies route_v2 as one of the newer Jupiter V6 on-chain instruction variants. This instruction identifier is not interchangeable with the REST product label Swap API V2.
+
+Primary references:
+- https://developers.jup.ag/docs/api-reference/swap/order
+- https://developers.jup.ag/docs/guides/how-to-build-a-custom-swap-with-metis
+- https://t.me/s/jup_dev/146
+
+V29's decoder parses quoted_out_amount and slippage_bps from the route_v2 instruction, and the current candidate calculation is ceil(quoted_out_amount * (10000 - slippage_bps) / 10000). The API documentation confirms the broad concept of a slippage-adjusted minimum, but does not normatively specify the deployed route_v2 processor's integer rounding, comparison operand, or whether Token-2022 transfer fees are accounted before or after the processor's slippage check. API response semantics cannot substitute for deployed processor semantics. Therefore minimumOutputVerified remains false and token2022FeeSemanticsVerified remains false. No arithmetic or approval flag was changed by this documentation update.
+
