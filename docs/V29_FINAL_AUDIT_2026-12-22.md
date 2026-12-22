@@ -277,3 +277,21 @@ Fail-Closed **ON**; Mainnet trading **OFF**; signing **OFF**; submission **OFF**
 - CPMM source-equivalence workflow run `51109951484` completed SUCCESS on earlier commit `653b209a3cabc3aeb7c8b533751eba9b32ea2de4`; direct transaction evidence workflow run `51108449452` completed SUCCESS on earlier commit `77abae69ed494599ed4c6715f2e80c1fe5f653cb`. These are supporting historical workflow results and are not represented as exact-current-HEAD runs.
 - These CI results do not resolve historical account bytes at slot `484262363`, Audit-to-Live `0/14`, deployed Jupiter route_v2 minimum-output semantics, Token-2022 deployed fee ordering, or complete program provenance.
 - Safety gates remain unchanged: Fail-Closed **ON**; Mainnet trading/signing/submission **OFF**; Execution Approval **BLOCKED**; no PR merge or production deploy. No `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, or Live State changes. No new V29 stage.
+
+## CPMM deployed-program provenance checkpoint — 2026-12-22
+
+A read-only GitHub Actions source-equivalence job was inspected at the raw job-log level:
+
+- Workflow run: `51109951484`; job: `157830559287`; checked-out isolated branch commit: `653b209a3cabc3aeb7c8b533751eba9b32ea2de4`.
+- Pinned Raydium CPMM source commit: `3d69122790e97cd6aff24e8ba95940793773f58c`.
+- Mainnet CPMM ProgramData account: `DMawCQzbgNTmbzaESc7o6pvL1KAeetY8zA7jNpzntHhU`.
+- Recorded deployment slot: `463522946`.
+- Recorded upgrade authority: `FytDrVzDybM1TwFQPGb8qaxZR7dBCzNeqT3vtQsceZQK`.
+- The job's raw RPC ProgramData metadata validation completed with `RAW_RPC_PROGRAMDATA_METADATA=PASS`; raw PoolState/AmmConfig and PDA/vault validation steps also completed with PASS.
+- Rebuilt executable hash: `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`.
+- Independently recorded Mainnet executable hash: `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`.
+- The job log explicitly records `SOURCE_EQUIVALENCE=PASS`. Rebuilt raw ELF SHA-256: `2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de`.
+
+**Scope limitation:** this closes the deployed-source/ProgramData provenance check for the pinned Raydium CPMM deployment represented by that workflow evidence only. It does not close provenance for the other manifest programs, and it does not resolve the separate historical account-state requirement at slot `484262363`. The overall multi-program provenance gate therefore remains partially blocked, not globally PASS.
+
+No runtime code, live state, signing, submission, or deployment was changed by this evidence review. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
