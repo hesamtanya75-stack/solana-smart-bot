@@ -30,3 +30,12 @@ function fixture(){
 test('derives all CPMM PDAs and validates mixed Token-2022/classic vault accounts',()=>{const {input}=fixture();const r=verifyRaydiumCpmmPdaVaultEvidence(input);assert.equal(r.ok,true,r.reason);assert.equal(r.executionApproved,false);assert.equal(r.rpcContextSlot,484483499);assert.equal(isVerifiedRaydiumCpmmPdaVaultEvidence(r),true);assert.equal(isVerifiedRaydiumCpmmPdaVaultEvidence({...r}),false);assert.equal(isVerifiedRaydiumCpmmPdaVaultEvidence(r),true);assert.equal(isVerifiedRaydiumCpmmPdaVaultEvidence({...r}),false);assert.equal(r.vaults.token0.tokenProgramId,TOKEN_2022);assert.equal(r.vaults.token1.tokenProgramId,TOKEN);});
 test('rejects vault mint and authority mismatches',()=>{const {input}=fixture();const bad=structuredClone(input);bad.accounts[5].data[0]=tokenAccount(key(99),findPda([Buffer.from('vault_and_lp_mint_auth_seed')]).address,true).toString('base64');assert.equal(verifyRaydiumCpmmPdaVaultEvidence(bad).ok,false);const bad2=structuredClone(input);bad2.accounts[6].data[0]=tokenAccount(key(3),key(88)).toString('base64');assert.match(verifyRaydiumCpmmPdaVaultEvidence(bad2).reason,/authority mismatch/);});
 test('rejects unsupported Token-2022 vault extensions and incomplete RPC snapshots',()=>{const {input}=fixture();const bad=structuredClone(input);const b=Buffer.from(bad.accounts[5].data[0],'base64');b.writeUInt16LE(99,166);bad.accounts[5].data[0]=b.toString('base64');assert.match(verifyRaydiumCpmmPdaVaultEvidence(bad).reason,/unsupported Token-2022/);assert.match(verifyRaydiumCpmmPdaVaultEvidence({...input,accounts:input.accounts.slice(0,8)}).reason,/nine confirmed/);assert.match(verifyRaydiumCpmmPdaVaultEvidence({...input,rpcContextSlot:0}).reason,/context slot/);});
+
+test('rejects Token-2022 TransferHook mint extension because pinned CPMM source does not support it',()=>{
+ const {input}=fixture();const bad=structuredClone(input);
+ const mint=Buffer.alloc(166+4+64);Buffer.from(bad.accounts[3].data[0],'base64').copy(mint,0);
+ mint[165]=1;mint.writeUInt16LE(14,166);mint.writeUInt16LE(64,168);
+ bad.accounts[3].data[0]=mint.toString('base64');
+ assert.equal(verifyRaydiumCpmmPdaVaultEvidence(bad).ok,false);
+ assert.match(verifyRaydiumCpmmPdaVaultEvidence(bad).reason,/unsupported Token-2022 mint extension type 14/);
+});
