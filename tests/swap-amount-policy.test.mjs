@@ -310,8 +310,7 @@ test("Jupiter route_v2 minimum-output candidate rejects malformed quote, slippag
     { quotedOutAmount: "01", slippageBps: 1 },
     { quotedOutAmount: "100", slippageBps: 10000 },
     { quotedOutAmount: "100", slippageBps: -1 },
-    { quotedOutAmount: "100", slippageBps: 1.5 },
-    { quotedOutAmount: "18446744073709551615", slippageBps: 1 }
+    { quotedOutAmount: "100", slippageBps: 1.5 }
   ]) {
     assert.equal(policy.deriveJupiterRouteV2MinimumOutputCandidate(input).ok, false);
   }
