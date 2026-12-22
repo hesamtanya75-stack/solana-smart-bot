@@ -531,6 +531,10 @@ async function fetchAndVerifyToken2022AtaEvidence(input) {
   }
 }
 
+function isVerifiedWalletAtaEvidence(evidence) {
+  return Boolean(evidence && verifiedWalletAtaEvidence.has(evidence));
+}
+
 function isVerifiedToken2022AtaEvidence(evidence) {
   return Boolean(evidence && verifiedToken2022AtaEvidence.has(evidence));
 }
@@ -651,4 +655,4 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, WRAPPED_SOL_MINT, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyWrappedSolAtaEvidence, fetchAndVerifyWrappedSolAtaEvidence, isVerifiedWrappedSolAtaEvidence, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyToken2022AtaEvidence, fetchAndVerifyToken2022AtaEvidence, isVerifiedToken2022AtaEvidence, isVerifiedToken2022EpochEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
+module.exports = { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, WRAPPED_SOL_MINT, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyWrappedSolAtaEvidence, fetchAndVerifyWrappedSolAtaEvidence, isVerifiedWrappedSolAtaEvidence, isVerifiedWalletAtaEvidence, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyToken2022AtaEvidence, fetchAndVerifyToken2022AtaEvidence, isVerifiedToken2022AtaEvidence, isVerifiedToken2022EpochEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
