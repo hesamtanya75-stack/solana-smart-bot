@@ -4,7 +4,7 @@ import manifest from "../program-manifest.js";
 
 test("V29 manifest pins unique canonical program identities", () => {
   const entries = manifest.getProgramManifest().entries;
-  assert.equal(entries.length, 9);
+  assert.equal(entries.length, 10);
   assert.equal(new Set(entries.map(entry => entry.programId)).size, entries.length);
   assert.equal(manifest.PROGRAM_IDS.system, "11111111111111111111111111111111");
   assert.equal(manifest.PROGRAM_IDS.jupiterV6, "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
@@ -103,6 +103,27 @@ test("Meteora DLMM evidence is pinned and extended but remains fail-closed", () 
   assert.equal(entry.transactionTimeStateVerified, false);
   assert.equal(entry.poolIdentityVerified, false);
   assert.equal(entry.executionApproved, false);
+});
+
+
+test("Orca Whirlpool evidence is registered and remains fail-closed", () => {
+  const entry = manifest.getProgramEntry(manifest.PROGRAM_IDS.orcaWhirlpool);
+  assert.ok(entry);
+  assert.equal(entry.name, "Orca Whirlpool");
+  assert.equal(entry.schemaSource.repository, "orca-so/whirlpools");
+  assert.equal(entry.schemaSource.commit, "044d08286c12eff1948b78f8cb692bb9e05ebdcd");
+  assert.equal(entry.implementation, "orca-whirlpool-evidence.js");
+  assert.equal(entry.poolPdaVerificationImplemented, true);
+  assert.equal(entry.configDiscriminatorVerificationImplemented, true);
+  assert.equal(entry.mintPairVerificationImplemented, true);
+  assert.equal(entry.vaultMintAndAuthorityVerificationImplemented, true);
+  assert.equal(entry.routeHopCpiProgramAssociationImplemented, true);
+  assert.equal(entry.routeHopPoolMintPairBindingImplemented, true);
+  assert.equal(entry.token2022Supported, false);
+  assert.equal(entry.transactionTimeStateVerified, false);
+  assert.equal(entry.poolIdentityVerified, false);
+  assert.equal(entry.executionApproved, false);
+  assert.equal(manifest.isExecutionApprovedProgram(entry.programId), false);
 });
 
 test("no program is approved for transaction execution before independent review", () => {
