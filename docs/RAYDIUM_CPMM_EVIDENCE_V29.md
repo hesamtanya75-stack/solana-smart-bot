@@ -513,3 +513,14 @@ Pinned/source references:
 - Official API schema: https://github.com/jup-ag/jupiter-quote-api-node/blob/main/swagger.yaml (blob SHA `80c7c58c183057cd7c2b66be6d7444bceb5dba4e` at inspection).
 - Official custom-swap guide: https://developers.jup.ag/docs/guides/how-to-build-a-custom-swap-with-metis
 - Official V2 Aggregator IDL pinned snapshot: https://github.com/jup-ag/rfq-v2-sdk/blob/f3f30ff2af48f63c11f326a486b8b0eb9611714f/fill-decoder/idls/aggregator.json
+
+
+### V29 raw PoolState and AmmConfig RPC decoder (2026-12-22)
+
+- Added `raydium-cpmm-account-evidence.js`, pinned to the CPMM source layout at `raydium-io/raydium-cp-swap@3d69122790e97cd6aff24e8ba95940793773f58c`.
+- The decoder validates canonical CPMM ownership, non-executable account status, canonical base64, exact PoolState length (637), exact AmmConfig length (236), Anchor discriminators, packed PoolState byte offsets, AmmConfig fields, and equality of all ten stored PoolState public keys with independently recorded expected addresses.
+- The isolated workflow now performs a read-only Mainnet `getMultipleAccounts` snapshot and runs this decoder against the exact observed PoolState `uQSejNKHSTUSxKz3a33G9ZT5F3YFN4HaUG1aYZMkFye` and AmmConfig `CRRS5ieQmBrZjWhcj99JuGrT5tyuWDaGAXLXLFjbAtjQ`.
+- Workflow run: `50981203527`; workflow commit: `9d7fcecac41f34d15a59e1e6e944b55789deac29`. The raw RPC snapshot and decoder step completed successfully. This verifies **current confirmed account bytes only**; it is not a historical transaction-time snapshot.
+- Unit tests: 3 CPMM decoder tests added. Node workflow run `50981203495`: **258/258 PASS**, 0 failures.
+- Remaining blockers: no runtime PDA derivation/verification for CPMM pool/config/vault/LP/oracle identities; no raw token-account TLV, mint, vault authority and fee-state validation; no historical transaction-time account proof; no Jupiter Transaction Guard binding; deployed audit-to-live source review still reports 0/14 instructions matched.
+- Execution approval remains **BLOCKED**. Mainnet signing, submission, and trading remain OFF. The new decoder is read-only and cannot approve execution.
