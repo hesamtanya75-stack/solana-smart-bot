@@ -3,19 +3,21 @@
 const stage11 = require("./solana-stage11-binding.js");
 const decoder = require("./jupiter-v6-instruction-decoder.js");
 const accountEvidence = require("./solana-account-evidence.js");
+const cpmmEvidence = require("./raydium-cpmm-pda-evidence.js");
 const verifiedRouteAccountBindings = new WeakSet();
 const verifiedRouteBindings = new WeakSet();
 const verifiedTransactionGuardEvidence = new WeakSet();
 const verifiedRouteTokenBindings = new WeakSet();
 const verifiedDestinationVaultBindings = new WeakSet();
 const verifiedTokenVaultTransactionEvidence = new WeakSet();
+const verifiedRaydiumCpmmPoolBindings = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
 const RAYDIUM_CLMM_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
 const METEORA_DLMM_PROGRAM_ID = "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo";
 const ORCA_WHIRLPOOL_PROGRAM_ID = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
 const LABELS = new Set([
-  "saber", "saberadddecimalsdeposit", "saberadddecimalswithdraw", "tokenswap",
+  "saber", "saberadddecimalsdeposit", "saberadddecimalswithdraw", "tokenswap", "raydiumcp",
   "sencha", "step", "cropper", "raydium", "crema", "lifinity", "mercurial",
   "cykura", "serum", "marinadedeposit", "marinadeunstake", "aldrin",
   "aldrinv2", "whirlpool", "invariant", "meteora", "goosefx", "deltafi",
@@ -376,6 +378,35 @@ function evaluateRouteTokenAccountBinding({
   }
 }
 
+function evaluateRaydiumCpmmPoolIdentityBinding({ routeBinding, cpmmPdaVaultEvidence } = {}) {
+  try {
+    if (!routeBinding || !verifiedRouteBindings.has(routeBinding)) throw new Error("opaque verified Stage 16 route binding is required");
+    if (!cpmmEvidence.isVerifiedRaydiumCpmmPdaVaultEvidence(cpmmPdaVaultEvidence)) throw new Error("opaque independently verified CPMM PDA/vault RPC evidence is required");
+    const matchingHops = routeBinding.boundHops.filter(hop => normalizedLabel(hop.protocolVariant) === "raydiumcp");
+    if (matchingHops.length !== 1) throw new Error("exactly one Raydium CPMM route hop is required for this V29 evidence binding");
+    const hop = matchingHops[0], pool = cpmmPdaVaultEvidence.poolFields;
+    if (hop.poolAddress !== cpmmPdaVaultEvidence.poolAddress || hop.poolCpiProgramId !== cpmmEvidence.PROGRAM_ID ||
+        hop.poolCpiAssociationObserved !== true) throw new Error("Raydium CPMM pool address or CPI program identity does not match the verified route hop");
+    const forward = hop.inputMint === pool.token0Mint && hop.outputMint === pool.token1Mint;
+    const reverse = hop.inputMint === pool.token1Mint && hop.outputMint === pool.token0Mint;
+    if (!forward && !reverse) throw new Error("Raydium CPMM route hop mint pair does not match the raw PoolState mint pair");
+    const binding = Object.freeze({
+      ok: true, reason: "Raydium CPMM pool address, CPI program identity, mint pair, PDA derivations, and both vault account states are bound; snapshot is current-state only",
+      protocol: "raydium-cpmm", poolAddress: cpmmPdaVaultEvidence.poolAddress,
+      ammConfigAddress: cpmmPdaVaultEvidence.ammConfigAddress,
+      token0Vault: pool.token0Vault, token1Vault: pool.token1Vault,
+      token0Mint: pool.token0Mint, token1Mint: pool.token1Mint,
+      rpcContextSlot: cpmmPdaVaultEvidence.rpcContextSlot,
+      routeTransactionSlot: routeBinding.transactionSlot, routeSignature: routeBinding.signature,
+      historicalPoolStateVerified: false, executionApproval: "BLOCKED"
+    });
+    verifiedRaydiumCpmmPoolBindings.add(binding);
+    return binding;
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Raydium CPMM pool identity binding rejected", executionApproval: "BLOCKED" };
+  }
+}
+
 function evaluateRouteDestinationVaultBinding({
   routeAccountBinding, expectedOutputMint, expectedVaultAuthority,
   vaultEvidence, walletTokenEvidence
@@ -483,7 +514,7 @@ function createTransactionGuardEvidence({ stage11Evidence, routeBinding, routeAc
  * pool identity remain separate blocked requirements.
  */
 function createWalletTokenTransactionEvidence({
-  stage11Evidence, routeBinding, routeAccountBinding, routeTokenBinding
+  stage11Evidence, routeBinding, routeAccountBinding, routeTokenBinding, cpmmPoolIdentityBinding
 } = {}) {
   try {
     if (!stage11.isVerifiedStage11Evidence(stage11Evidence)) {
@@ -498,6 +529,14 @@ function createWalletTokenTransactionEvidence({
     if (!routeTokenBinding || !verifiedRouteTokenBindings.has(routeTokenBinding) ||
         routeTokenBinding.walletTokenEvidenceBound !== true) {
       throw new Error("genuine opaque wallet source/destination ATA and amount binding is required");
+    }
+    const hasRaydiumCpmmHop = routeBinding.boundHops.some(hop => normalizedLabel(hop.protocolVariant) === "raydiumcp");
+    if (hasRaydiumCpmmHop && (!cpmmPoolIdentityBinding ||
+        !verifiedRaydiumCpmmPoolBindings.has(cpmmPoolIdentityBinding) ||
+        cpmmPoolIdentityBinding.ok !== true ||
+        cpmmPoolIdentityBinding.routeSignature !== routeBinding.signature ||
+        cpmmPoolIdentityBinding.routeTransactionSlot !== routeBinding.transactionSlot)) {
+      throw new Error("opaque CPMM PDA/vault evidence bound to this exact route signature and slot is required");
     }
     const signature = stage11Evidence.signature;
     const transactionSlot = stage11Evidence.transactionSlot;
@@ -546,6 +585,11 @@ function createWalletTokenTransactionEvidence({
       resolvedRouteAccounts: routeTokenBinding.resolvedRouteAccounts,
       routePlan: routeTokenBinding.routePlan,
       ammPoolIdentityVerified: poolIdentityVerified,
+      cpmmPoolEvidenceBound: hasRaydiumCpmmHop && verifiedRaydiumCpmmPoolBindings.has(cpmmPoolIdentityBinding),
+      cpmmPoolAddress: hasRaydiumCpmmHop ? cpmmPoolIdentityBinding.poolAddress : null,
+      cpmmVaultAddresses: hasRaydiumCpmmHop ? Object.freeze([cpmmPoolIdentityBinding.token0Vault, cpmmPoolIdentityBinding.token1Vault]) : Object.freeze([]),
+      cpmmAccountEvidenceSlot: hasRaydiumCpmmHop ? cpmmPoolIdentityBinding.rpcContextSlot : null,
+      historicalPoolStateVerified: false,
       executionApproval: "BLOCKED"
     });
     verifiedTokenVaultTransactionEvidence.add(evidence);
@@ -563,4 +607,4 @@ function isVerifiedTransactionGuardEvidence(value) {
   return !!value && typeof value === "object" && verifiedTransactionGuardEvidence.has(value);
 }
 
-module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding, createTransactionGuardEvidence, isVerifiedTransactionGuardEvidence, createWalletTokenTransactionEvidence, isVerifiedWalletTokenTransactionEvidence };
+module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding, evaluateRaydiumCpmmPoolIdentityBinding, createTransactionGuardEvidence, isVerifiedTransactionGuardEvidence, createWalletTokenTransactionEvidence, isVerifiedWalletTokenTransactionEvidence };
