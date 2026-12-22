@@ -71,11 +71,41 @@ async function main() {
     throw new Error("direct CPMM transaction-to-pool binding rejected: " + directBinding.reason);
   }
 
+  // Solana getBlock returns the full transaction list in canonical block order.
+  // The zero-based array position is the transaction's block index.
+  const blockResponse = await rpcRequest("getBlock", [
+    directBinding.transactionSlot,
+    {
+      commitment: "finalized",
+      encoding: "json",
+      transactionDetails: "full",
+      rewards: false,
+      maxSupportedTransactionVersion: 0
+    }
+  ]);
+  const blockTransactions = blockResponse?.result?.transactions;
+  if (!Array.isArray(blockTransactions) || blockTransactions.length === 0) {
+    throw new Error("finalized getBlock returned no transaction list for the verified transaction slot");
+  }
+  const matchingIndexes = [];
+  for (let index = 0; index < blockTransactions.length; index += 1) {
+    const signatures = blockTransactions[index]?.transaction?.signatures;
+    if (Array.isArray(signatures) && signatures[0] === SIGNATURE) matchingIndexes.push(index);
+  }
+  if (matchingIndexes.length !== 1) {
+    throw new Error("expected exactly one matching transaction in finalized block; found " + matchingIndexes.length);
+  }
+  const transactionIndex = matchingIndexes[0];
+
   const summary = {
     result: "PASS",
     scope: "read-only confirmed historical transaction instruction/CPI identity plus a later current-state PoolState/AmmConfig/vault snapshot; historical transaction-time pool bytes are not established",
     signature: SIGNATURE,
     transactionSlot: directBinding.transactionSlot,
+    transactionIndex,
+    transactionIndexBase: 0,
+    blockTransactionCount: blockTransactions.length,
+    blockCommitment: "finalized",
     instructionIndex: directBinding.instructionIndex,
     instruction: directBinding.instruction,
     poolAddress: directBinding.poolAddress,
