@@ -19,6 +19,7 @@ const COMPUTE_BUDGET_PROGRAM_ID = "ComputeBudget111111111111111111111111111111";
 const ASSOCIATED_TOKEN_PROGRAM_ID = programManifest.PROGRAM_IDS.associatedToken;
 const CLASSIC_TOKEN_PROGRAM_ID = programManifest.PROGRAM_IDS.classicToken;
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 const DEFAULT_MAX_PRIORITY_FEE_LAMPORTS = 1000000;
 const MAX_COMPUTE_UNIT_LIMIT = 1400000;
 
@@ -886,6 +887,15 @@ function inspectJupiterWithWalletTokenEvidence(input) {
     if (JSON.stringify(inspection.routePlan) !== JSON.stringify(evidence.routePlan)) {
       throw new Error("unsigned Jupiter compiled route plan does not match opaque V29 evidence");
     }
+    if (inspection.sourceMint && inspection.sourceMint !== evidence.inputMint) {
+      throw new Error("unsigned Jupiter source mint does not match opaque V29 wallet token evidence");
+    }
+    if (inspection.sourceMint === WRAPPED_SOL_MINT && evidence.wsolAccountStateVerified !== true) {
+      throw new Error("confirmed native WSOL account evidence is required for the unsigned WSOL input");
+    }
+    if (evidence.wsolAccountStateVerified === true && inspection.sourceMint !== WRAPPED_SOL_MINT) {
+      throw new Error("native WSOL evidence does not match the unsigned Jupiter source mint");
+    }
     return {
       ok: true,
       reason: evidence.ammPoolIdentityVerified || evidence.cpmmPoolEvidenceBound
@@ -900,6 +910,10 @@ function inspectJupiterWithWalletTokenEvidence(input) {
       cpiEvidenceBound: evidence.cpiEvidenceVerified,
       altEvidenceBound: evidence.altEvidenceVerified,
       walletAtaAmountBound: evidence.walletTokenEvidenceBound,
+      ataAddressDerivationVerified: evidence.walletTokenEvidenceBound === true,
+      wsolAccountStateVerified: evidence.wsolAccountStateVerified === true,
+      wsolLamports: evidence.wsolLamports ?? null,
+      wsolRentExemptReserveLamports: evidence.wsolRentExemptReserveLamports ?? null,
       destinationVaultBound: false,
       ammPoolIdentityVerified: evidence.ammPoolIdentityVerified,
       cpmmPoolEvidenceBound: evidence.cpmmPoolEvidenceBound === true,
