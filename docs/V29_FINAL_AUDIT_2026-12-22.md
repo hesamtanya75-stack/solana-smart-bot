@@ -249,3 +249,20 @@ This documentation-only checkpoint records the current isolated branch state aft
 ### Safety gate after reconciliation
 
 Fail-Closed **ON**; Mainnet trading/signing/submission **OFF**; Execution Approval **BLOCKED**; all 12 manifest entries **unapproved**. No PR merge, production deploy, or new V29 stage.
+
+
+## Current isolated branch verification — 2026-12-22 (HEAD 889eb954)
+
+- Verified branch: `v29-completion-isolated`.
+- Exact HEAD: `889eb9540bf31757ae7a1e1bc27d8da31efa452c`.
+- Parent: `080231c267994d00346d17ba6d5842187656a30c`.
+- Commit message: `audit(v29): reconcile program manifest and route v2 binder scope`.
+- Node CI run `51116189627`, job `157849326193`, checked out this exact HEAD and completed **SUCCESS**. The raw Node test output was inspected separately: **353 tests, 353 pass, 0 fail**.
+- Isolated Transaction Guard run `51116189199`, job `157849324048`, checked out this exact HEAD and completed **SUCCESS**. The job status is verified; a fresh raw test-count extraction was not available in this review, so no new numerical count is asserted here. The preceding verified Guard baseline remains 281/281 on commit `02e15eeff5a0cdcdf0d63aae15f115c3b12ea449`.
+- Node workflow uploaded isolated snapshot artifact `17572436367`, ZIP SHA-256 `fe2139c4d4af3ee8f0d4784610d3e18b34be53c9eb74a96abe88ce32d2612d75`. This is a CI evidence artifact, not a production build or deployment authorization.
+- The latest commit updates only the program manifest, its tests, and V29 manifest/audit documentation. No runtime transaction execution path, worker, Cloudflare resources, Secrets, Namespace, Durable Objects, Live State, or Deno configuration was changed in this verification.
+- The CI results establish regression-test success only. They do not resolve live historical CPMM account bytes at slot `484262363`, Audit-to-Live `0/14`, Jupiter route_v2 deployed minimum-output arithmetic, Token-2022 fee ordering, or deployed program/upgrade-authority provenance.
+
+### Reconfirmed safety gate
+
+Fail-Closed **ON**; Mainnet trading **OFF**; signing **OFF**; submission **OFF**; Execution Approval **BLOCKED**. No PR merge, production deploy, or new V29 stage. All manifest entries remain `executionApproved=false`.
