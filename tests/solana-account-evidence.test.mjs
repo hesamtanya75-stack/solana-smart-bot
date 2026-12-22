@@ -529,3 +529,120 @@ test("rejects Token-2022 RPC evidence with a wrong program owner or mismatched a
   const wrongAmount = await response(TOKEN_2022, 41n);
   assert.equal(wrongAmount.ok, false); assert.match(wrongAmount.reason, /amount does not match/);
 });
+
+
+function wrappedSolFixture(amount = 5000n, reserve = 2039280n, slot = 123456) {
+  const ata = "EZjHMWmqMwdNkqzdE5x9RSRSDsmn3YtbvNbfXQoUMPVg";
+  const token = new Uint8Array(165);
+  token.set(keyBytes(MINT), 0);
+  token.set(keyBytes(WALLET), 32);
+  const view = new DataView(token.buffer);
+  view.setBigUint64(64, amount, true);
+  token[108] = 1;
+  view.setUint32(109, 1, true);
+  view.setBigUint64(113, reserve, true);
+  const mintData = new Uint8Array(82);
+  mintData[44] = 9;
+  mintData[45] = 1;
+  const info = accountInfo(TOKEN, token);
+  info.lamports = Number(amount + reserve);
+  const mintInfo = accountInfo(TOKEN, mintData);
+  return { ata, tokenAccountInfo: info, mintAccountInfo: mintInfo, slot };
+}
+
+test("derives and verifies the bot's native WSOL ATA with lamports, reserve and token amount bound", async () => {
+  const fixture = wrappedSolFixture();
+  assert.equal(await evidence.deriveAssociatedTokenAddress(WALLET, MINT), fixture.ata);
+  let request;
+  const result = await evidence.fetchAndVerifyWrappedSolAtaEvidence({
+    wallet: WALLET,
+    rpcRequest: async (method, params) => {
+      request = { method, params };
+      return { result: { context: { slot: fixture.slot }, value: [fixture.tokenAccountInfo, fixture.mintAccountInfo] } };
+    }
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.amount, "5000");
+  assert.equal(result.lamports, "2044280");
+  assert.equal(result.rentExemptReserveLamports, "2039280");
+  assert.equal(result.slot, fixture.slot);
+  assert.equal(result.commitment, "confirmed");
+  assert.equal(evidence.isVerifiedWrappedSolAtaEvidence(result), true);
+  assert.equal(Object.isFrozen(result), true);
+  assert.equal(request.method, "getMultipleAccounts");
+  assert.deepEqual(request.params, [[fixture.ata, MINT], { encoding: "base64", commitment: "confirmed" }]);
+});
+
+test("fails closed when WSOL native flag, reserve, amount, owner or account presence is invalid", async () => {
+  const make = async mutate => {
+    const fixture = wrappedSolFixture();
+    mutate?.(fixture);
+    return evidence.fetchAndVerifyWrappedSolAtaEvidence({
+      wallet: WALLET,
+      rpcRequest: async () => ({ result: { context: { slot: fixture.slot }, value: [fixture.tokenAccountInfo, fixture.mintAccountInfo] } })
+    });
+  };
+  let result = await make(f => {
+    const bytes = Buffer.from(f.tokenAccountInfo.data[0], "base64");
+    bytes.writeUInt32LE(0, 109);
+    f.tokenAccountInfo.data = [bytes.toString("base64"), "base64"];
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /not marked native/);
+
+  result = await make(f => { f.tokenAccountInfo.lamports += 1; });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /lamports minus native rent-exempt reserve/);
+
+  result = await make(f => {
+    const bytes = Buffer.from(f.tokenAccountInfo.data[0], "base64");
+    bytes.writeBigUInt64LE(0n, 113);
+    f.tokenAccountInfo.data = [bytes.toString("base64"), "base64"];
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /reserve is missing or invalid/);
+
+  result = await make(f => { f.tokenAccountInfo.owner = WALLET; });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /program owner/);
+
+  result = await evidence.fetchAndVerifyWrappedSolAtaEvidence({
+    wallet: WALLET, rpcRequest: async () => ({ result: { context: { slot: 1 }, value: [null, null] } })
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /both WSOL ATA and canonical mint/);
+});
+
+test("requires specialized native WSOL evidence before binding a WSOL Jupiter source route", async () => {
+  const fixture = wrappedSolFixture(5000n);
+  const outputMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const sourceAta = fixture.ata;
+  const destinationAta = await evidence.deriveAssociatedTokenAddress(WALLET, outputMint);
+  const sourceEvidence = await evidence.fetchAndVerifyWrappedSolAtaEvidence({
+    wallet: WALLET,
+    rpcRequest: async () => ({ result: { context: { slot: fixture.slot }, value: [fixture.tokenAccountInfo, fixture.mintAccountInfo] } })
+  });
+  const userDestinationEvidence = await rpcAtaEvidence(outputMint, destinationAta, "0", fixture.slot);
+  const routeBinding = {
+    ok: true, accountBindingsVerified: true,
+    resolvedAccounts: [TOKEN, WALLET, sourceAta, destinationAta, "DestinationVault111111111111111111111111111", outputMint, "FeeAccount11111111111111111111111111111111", "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"],
+    decodedInstruction: { instruction: "route", inAmount: "5000" }
+  };
+  const result = evidence.bindJupiterRouteWalletTokenEvidence({
+    routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
+    sourceEvidence, userDestinationEvidence
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.walletTokenEvidenceBound, true);
+  assert.equal(result.sourceBalanceCoversInput, true);
+  assert.equal(result.sharedRpcContextSlot, fixture.slot);
+  assert.equal(result.executionApproved, false);
+
+  const genericOnly = await rpcAtaEvidence(MINT, sourceAta, "5000", fixture.slot);
+  const rejected = evidence.bindJupiterRouteWalletTokenEvidence({
+    routeBinding, walletPublicKey: WALLET, expectedInputMint: MINT, expectedOutputMint: outputMint,
+    sourceEvidence: genericOnly, userDestinationEvidence
+  });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.reason, /not verified confirmed classic SPL ATA evidence/);
+});
