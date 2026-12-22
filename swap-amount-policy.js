@@ -145,6 +145,12 @@ function bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence 
     if (inspection.destinationTokenProgram !== TOKEN_2022_PROGRAM_ID) {
       throw new Error("route_v2 destination token program is not canonical Token-2022");
     }
+    // Do not accept a separate optional destination: the evidence below is
+    // for the wallet destination ATA in the fixed route_v2 account profile.
+    if (inspection.optionalDestinationTokenAccount != null &&
+        inspection.optionalDestinationTokenAccount !== inspection.userDestinationTokenAccount) {
+      throw new Error("route_v2 redirects output to a separate destination token account");
+    }
     if (!accountEvidencePolicy.isVerifiedToken2022EpochEvidence(outputEvidence)) {
       throw new Error("opaque confirmed Token-2022 ATA/mint evidence with epoch provenance is required");
     }
