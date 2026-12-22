@@ -550,7 +550,15 @@ function wrappedSolFixture(amount = 5000n, reserve = 2039280n, slot = 123456) {
   return { ata, tokenAccountInfo: info, mintAccountInfo: mintInfo, slot };
 }
 
-async function rpcWsolEvidence(amount, slot = 123456) {\n  const fixture = wrappedSolFixture(BigInt(amount), 2039280n, slot);\n  return evidence.fetchAndVerifyWrappedSolAtaEvidence({\n    wallet: WALLET,\n    rpcRequest: async () => ({ result: { context: { slot }, value: [fixture.tokenAccountInfo, fixture.mintAccountInfo] } })\n  });\n}\n\ntest("derives and verifies the bot's native WSOL ATA with lamports, reserve and token amount bound", async () => {
+async function rpcWsolEvidence(amount, slot = 123456) {
+  const fixture = wrappedSolFixture(BigInt(amount), 2039280n, slot);
+  return evidence.fetchAndVerifyWrappedSolAtaEvidence({
+    wallet: WALLET,
+    rpcRequest: async () => ({ result: { context: { slot }, value: [fixture.tokenAccountInfo, fixture.mintAccountInfo] } })
+  });
+}
+
+test("derives and verifies the bot's native WSOL ATA with lamports, reserve and token amount bound", async () => {
   const fixture = wrappedSolFixture();
   assert.equal(await evidence.deriveAssociatedTokenAddress(WALLET, MINT), fixture.ata);
   let request;
