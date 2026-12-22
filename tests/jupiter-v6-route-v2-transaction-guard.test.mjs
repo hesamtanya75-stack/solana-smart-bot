@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import txGuard from "../tx-guard.js";
 import routeV2Decoder from "../jupiter-v6-route-v2-decoder.js";
+import accountEvidence from "../solana-account-evidence.js";
 
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 function encode58(bytes) {
@@ -49,9 +50,9 @@ function routeV2Data({ discriminator = routeV2Decoder.ROUTE_V2_DISCRIMINATOR, in
 }
 function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHORITY,
   programAccountIndex = 5, sourceMintIndex = 6, data = routeV2Data(), optionalDestination = key(27),
-  extraAccount = key(28), tokenProgram = TOKEN_2022 } = {}) {
-  const keys = [payer, key(20), key(21), optionalDestination, extraAccount,
-    PROGRAM, key(22), key(23), tokenProgram, eventAuthority];
+  destinationAta = key(21), destinationMint = key(23), extraAccount = key(28), tokenProgram = TOKEN_2022 } = {}) {
+  const keys = [payer, key(20), destinationAta, optionalDestination, extraAccount,
+    PROGRAM, key(22), destinationMint, tokenProgram, eventAuthority];
   const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 3, 9, programAccountIndex, 4];
   const instruction = [
     5, ...shortVec(accountIndexes.length), ...accountIndexes,
@@ -64,6 +65,44 @@ function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHOR
   ];
   return Buffer.from([1, ...new Array(64).fill(0), ...message]).toString("base64");
 }
+async function token2022OutputEvidenceFixture(wallet, mint) {
+  const ata = await accountEvidence.deriveAssociatedTokenAddress(wallet, mint, TOKEN_2022);
+  const feeConfig = new Uint8Array(108);
+  const feeView = new DataView(feeConfig.buffer);
+  feeView.setBigUint64(72, 0n, true);
+  feeView.setBigUint64(80, 1000n, true);
+  feeView.setUint16(88, 100, true);
+  feeView.setBigUint64(90, 10n, true);
+  feeView.setBigUint64(98, 1000n, true);
+  feeView.setUint16(106, 300, true);
+  const mintBytes = new Uint8Array(170 + feeConfig.length);
+  mintBytes[45] = 1; mintBytes[165] = 1;
+  mintBytes[166] = 1; mintBytes[168] = feeConfig.length & 255;
+  mintBytes[169] = feeConfig.length >>> 8;
+  mintBytes.set(feeConfig, 170);
+  const tokenBytes = new Uint8Array(178);
+  tokenBytes.set(decode58(mint), 0);
+  tokenBytes.set(decode58(wallet), 32);
+  new DataView(tokenBytes.buffer).setBigUint64(64, 42n, true);
+  tokenBytes[108] = 1; tokenBytes[165] = 2;
+  tokenBytes[166] = 2; tokenBytes[167] = 0; tokenBytes[168] = 8; tokenBytes[169] = 0;
+  new DataView(tokenBytes.buffer).setBigUint64(170, 3n, true);
+  const info = bytes => ({
+    owner: TOKEN_2022, executable: false, lamports: 1000000,
+    data: [Buffer.from(bytes).toString("base64"), "base64"]
+  });
+  const evidence = await accountEvidence.fetchAndVerifyToken2022AtaEvidence({
+    wallet, mint, expectedAmount: "42", requireEpochEvidence: true,
+    rpcRequest: async method => method === "getEpochInfo"
+      ? { result: { epoch: 10, absoluteSlot: 550, slotIndex: 100, slotsInEpoch: 432000 } }
+      : method === "getMultipleAccounts"
+        ? { result: { context: { slot: 555 }, value: [info(tokenBytes), info(mintBytes)] } }
+        : (() => { throw new Error("unexpected RPC method"); })()
+  });
+  assert.equal(evidence.ok, true, evidence.reason);
+  return evidence;
+}
+
 function guardConfig(wallet) {
   return { walletPublicKey: wallet, systemProgramId: SYSTEM_PROGRAM,
     allowedProgramIds: [SYSTEM_PROGRAM], expectedSwapAccounts: [key(29)], maxInstructions: 4 };
@@ -175,4 +214,44 @@ test("route_v2 rejects unknown swap enum, malformed BPS, and other V2 discrimina
   });
   assert.equal(otherV2.ok, false);
   assert.equal(otherV2.executionApproval, "BLOCKED");
+});
+
+test("Transaction Guard binds route_v2 Token-2022 output ATA and mint to opaque confirmed RPC evidence", async () => {
+  const wallet = key(1), destinationMint = key(23);
+  const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
+  const transactionBase64 = buildRouteV2Transaction({
+    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint
+  });
+  const result = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
+    transactionBase64, config: guardConfig(wallet), outputEvidence
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.outputEvidence.outputAtaMintEpochEvidenceBound, true);
+  assert.equal(result.outputEvidence.outputBalanceBefore, "42");
+  assert.equal(result.minimumOutputVerified, false);
+  assert.equal(result.token2022FeeSemanticsVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
+test("Transaction Guard rejects route_v2 output evidence cloned or bound to a different ATA", async () => {
+  const wallet = key(1), destinationMint = key(23);
+  const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
+  const transactionBase64 = buildRouteV2Transaction({
+    payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint
+  });
+  const cloned = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
+    transactionBase64, config: guardConfig(wallet), outputEvidence: { ...outputEvidence }
+  });
+  assert.equal(cloned.ok, false);
+  assert.equal(cloned.executionApproval, "BLOCKED");
+
+  const wrongAtaTransaction = buildRouteV2Transaction({ payer: wallet, destinationMint });
+  const wrongAta = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
+    transactionBase64: wrongAtaTransaction, config: guardConfig(wallet), outputEvidence
+  });
+  assert.equal(wrongAta.ok, false);
+  assert.match(wrongAta.reason, /does not match route_v2 wallet/);
+  assert.equal(wrongAta.signingAllowed, false);
 });
