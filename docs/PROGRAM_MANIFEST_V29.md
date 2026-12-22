@@ -19,7 +19,7 @@ The manifest must not be treated as proof that an instruction is safe merely bec
 | Associated Token Account Program | Canonical ATA Program ID | ATA derivation only | Not approved |
 | Address Lookup Table Program | Canonical ALT Program ID | On-chain ALT account evidence only | Not approved |
 | Raydium CLMM | `CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK` | Pinned PoolState/PDA, mint pair, vault PDA and classic SPL vault evidence; executable-hash source equivalence PASS; AmmConfig PDA check and historical state proof still absent | Not approved |
-| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | Reproducible source hash PASS; current raw PoolState/AmmConfig and PDA/vault/TLV validation; direct confirmed swap instruction and same-instruction token CPI evidence PASS; historical pool state and Jupiter signing-guard binding remain blocked | Not approved |
+| Raydium CPMM | `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C` | Reproducible source hash PASS; current raw PoolState/AmmConfig and PDA/vault/TLV validation; direct confirmed swap instruction and same-instruction token CPI evidence PASS; Helius historical-account adapter implemented but live historical response not verified; Jupiter signing-guard binding remains blocked | Not approved |
 | Meteora DLMM | `LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo` | Official IDL/SDK schema pinned; source not open-sourced; no pool decoder/PDA/vault/route proof | Not approved |
 
 
@@ -69,6 +69,14 @@ A destination-vault account parser validates classic SPL Token account layout, o
 
 **Important remaining limitations:** role-specific writable privileges are checked only for the pinned legacy `route` profile; other Jupiter variants and router families remain unsupported. The message header and loaded-address arrays are still supplied as parsed evidence; this helper does not parse raw serialized transaction bytes or independently verify signatures. Independent provenance for the expected vault authority is not implemented; the route-level vault binder now explicitly rejects all vault binding attempts until such provenance exists. Proof that the destination vault is the correct pool vault and complete route-hop mint/amount evidence are also not joined to the compiled instruction in one immutable proof. The event-authority PDA is pinned for the legacy `route` layout but is not dynamically derived inside this helper. Jupiter's December 2026 developer announcement says the shared-accounts route event authority is being replaced by the program authority; that newer shared-account layout is not approved here. Optional-account semantics and the four other route layouts have no account-binding approval. This helper is evidence-only and never authorizes execution.
 
+
+## Raydium CPMM historical account adapter
+
+The historical evidence adapter now uses Helius `getTransactionsForAddress` to resolve the target transaction's zero-based `transactionIndex`, then requests PoolState and AmmConfig from `getHistoricalAccountInfo` at `{ slot, transactionIndex }` with base64 encoding. It validates the returned historical account owners/layouts, the 637-byte PoolState and 236-byte AmmConfig lengths, raw-byte SHA-256 hashes, and each account's `lastUpdatedAt` cursor against the target transaction position.
+
+This corrects the earlier invalid use of standard `getAccountInfo` with a nonstandard `slot` config field. Helius documents that `getHistoricalAccountInfo` returns the account immediately after the selected transaction and that `result.context.slot` is the latest indexed slot, which may be newer than the requested historical slot. The adapter therefore does not require context.slot to equal the historical slot.
+
+**Evidence boundary:** the new adapter has unit-test coverage, but no live historical response has been obtained. Helius documents Historical Accounts as requiring a Business plan or higher. Accordingly, `historicalRawAccountEvidenceLiveResponseVerified=false`, `transactionTimeStateVerified=false`, and the CPMM entry remains unapproved and fail-closed. The successful `getTransactionsForAddress` method can supply the transaction index, but it does not itself provide historical account bytes.
 
 ## Required gates before any entry can be approved
 

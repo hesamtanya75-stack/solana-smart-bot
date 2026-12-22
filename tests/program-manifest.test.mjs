@@ -42,6 +42,13 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(entry.poolStateRawRpcVerified, true);
   assert.equal(entry.ammConfigRawRpcVerified, true);
   assert.equal(entry.rawAccountEvidenceImplementation, "verifyRaydiumCpmmPdaVaultEvidence");
+  assert.equal(entry.historicalRawAccountEvidenceImplementation, "fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence");
+  assert.equal(entry.historicalRawAccountEvidenceProvider, "Helius getHistoricalAccountInfo");
+  assert.equal(entry.historicalTransactionIndexSource, "Helius getTransactionsForAddress");
+  assert.equal(entry.historicalRawAccountEvidencePosition, "immediately-after-transaction");
+  assert.equal(entry.historicalRawAccountEvidencePlanRequirement, "Business-or-higher");
+  assert.equal(entry.historicalRawAccountEvidenceLiveResponseVerified, false);
+
   assert.equal(entry.rawAccountEvidenceWorkflowRunId, 50988316140);
   assert.equal(entry.ammConfigAndVaultPdaEvidence, "runtime-PDA-and-vault-TLV-validated-from-current-confirmed-RPC-snapshot");
   assert.equal(entry.directTransactionEvidenceImplementation, "evaluateRaydiumCpmmTransactionIdentityBinding");
