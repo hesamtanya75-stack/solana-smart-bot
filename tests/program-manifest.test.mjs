@@ -149,6 +149,9 @@ test("Raydium CLMM evidence is registered but remains fail-closed", () => {
   assert.equal(entry.configPdaVerificationImplemented, true);
   assert.equal(entry.mintPairVerificationImplemented, true);
   assert.equal(entry.vaultPdaAndAuthorityVerificationImplemented, true);
+  assert.equal(entry.routeHopCpiProgramAssociationImplemented, true);
+  assert.equal(entry.routeHopPoolMintPairBindingImplemented, true);
+  assert.equal(entry.routeHopEvidenceImplementation, "verifyRaydiumClmmRouteHopEvidence");
   assert.equal(entry.deployedProgramSourceEquivalenceVerified, true);
   assert.equal(entry.sourceEquivalenceEvidence.runId, 50757285880);
   assert.equal(entry.sourceEquivalenceEvidence.runCommit, "74491ae6ddf5053970feab8b57711cdf0816dccc");
