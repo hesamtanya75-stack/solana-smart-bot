@@ -69,7 +69,7 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(manifest.isExecutionApprovedProgram(id), false);
 });
 
-test("Meteora DLMM identity is pinned but remains unsupported and fail-closed", () => {
+test("Meteora DLMM evidence is pinned and extended but remains fail-closed", () => {
   const entry = manifest.getProgramEntry("LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo");
   assert.ok(entry);
   assert.equal(entry.name, "Meteora DLMM");
@@ -92,7 +92,12 @@ test("Meteora DLMM identity is pinned but remains unsupported and fail-closed", 
   assert.equal(entry.poolPdaVerificationImplemented, true);
   assert.deepEqual(entry.poolPdaSupportedPairTypes, [2]);
   assert.equal(entry.reservePdaVerificationImplemented, true);
-  assert.equal(entry.mintPairVerificationImplemented, false);
+  assert.equal(entry.mintPairVerificationImplemented, true);
+  assert.equal(entry.mintAccountOwnerAndInitializationVerificationImplemented, true);
+  assert.equal(entry.reserveAccountMintAndLbPairAuthorityVerificationImplemented, true);
+  assert.equal(entry.routeHopCpiProgramAssociationImplemented, true);
+  assert.equal(entry.routeHopPoolMintPairBindingImplemented, true);
+  assert.equal(entry.routeHopEvidenceImplementation, "verifyMeteoraDlmmRouteHopEvidence");
   assert.equal(entry.vaultPdaAndAuthorityVerificationImplemented, false);
   assert.equal(entry.deployedProgramSourceEquivalenceVerified, false);
   assert.equal(entry.transactionTimeStateVerified, false);
