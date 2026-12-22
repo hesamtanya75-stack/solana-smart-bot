@@ -618,7 +618,7 @@ test("fails closed when WSOL native flag, reserve, amount, owner or account pres
     wallet: WALLET, rpcRequest: async () => ({ result: { context: { slot: 1 }, value: [null, null] } })
   });
   assert.equal(result.ok, false);
-  assert.match(result.reason, /both WSOL ATA and canonical mint/);
+  assert.match(result.reason, /canonical WSOL mint account/);
 });
 
 test("requires specialized native WSOL evidence before binding a WSOL Jupiter source route", async () => {
