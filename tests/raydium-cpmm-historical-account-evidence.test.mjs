@@ -245,6 +245,29 @@ test("rejects an account last-written after the requested transaction position",
   assert.match(result.reason, /after or cannot be ordered/);
 });
 
+test("rejects post-transaction last-write cursors independently for all four historical accounts", async () => {
+  const base = fixture();
+  for (const field of [
+    "poolAccountInfo",
+    "ammConfigAccountInfo",
+    "vault0AccountInfo",
+    "vault1AccountInfo"
+  ]) {
+    const original = base[field];
+    const future = account(original.owner, Buffer.from(original.data[0], "base64"), {
+      slot: HISTORICAL_SLOT,
+      transactionIndex: 43
+    });
+    const { rpcRequest } = rpcFixture({ [field]: future, transactionIndex: 42 });
+    const result = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({ rpcRequest });
+    assert.equal(result.ok, false, field + " must reject a state written after the target transaction");
+    assert.match(result.reason, /after or cannot be ordered/, field);
+    assert.equal(result.executionApproval, "BLOCKED");
+    assert.equal(result.signingAllowed, false);
+    assert.equal(result.submissionAllowed, false);
+  }
+});
+
 test("rejects missing historical accounts and historical RPC errors", async () => {
   const missing = await fetchAndVerifyHistoricalRaydiumCpmmRawAccountEvidence({
     rpcRequest: rpcFixture({ poolValue: null }).rpcRequest
