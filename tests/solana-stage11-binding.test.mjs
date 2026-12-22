@@ -441,7 +441,7 @@ test("Stage 16 binds legacy route account roles and compiled signer/writable pri
     wallet, mint: outputMint, expectedAmount: "0",
     rpcRequest: rpcFor([rpcAccount(TOKEN, makeToken(outputMint, wallet, 0)), rpcAccount(TOKEN, makeMint())])
   });
-  const walletBound = stage16.evaluateRouteTokenAccountBinding({
+  assert.equal(sourceRpc.ok, true, sourceRpc.reason);\n  assert.equal(accountEvidence.isVerifiedWrappedSolAtaEvidence(sourceRpc), true);\n  const walletBound = stage16.evaluateRouteTokenAccountBinding({
     routeAccountBinding: authenticRoute,
     walletPublicKey: wallet,
     expectedInputMint: inputMint,
