@@ -125,10 +125,10 @@ The current implementation does not alter the existing blockers: historical Pool
 
 This addendum supersedes the earlier snapshot reference for the current branch HEAD only. It does not authorize execution.
 
-- Current branch HEAD reviewed: `1c6ffe94fec9a2e0713a9039624656016d232c49`.
+- Code HEAD reviewed: `1c6ffe94fec9a2e0713a9039624656016d232c49`; the subsequent branch HEAD `92d3eb6b63ee084d7acb7a1e6d6b20e31e4b82e9` changes only this audit document.
 - The previous audit snapshot `b1a40dfc7a1eb17cd5d41c45013a8ccaa6590475` is 21 commits behind this HEAD.
 - The GitHub compare lists eight changed paths since that snapshot: the CPMM capture workflow/script/request and capture evidence note; this audit note; the Jupiter route_v2 evidence-boundary note; the historical CPMM verifier; and its tests.
-- Node CI run `51077938990`, job `157715174947`, on this exact HEAD completed successfully. The raw job log reports **284 tests, 284 pass, 0 fail**. This is unit/isolated test evidence only.
+- Node CI run `51093158002`, job `157768224875`, on documentation-only branch HEAD `92d3eb6b63ee084d7acb7a1e6d6b20e31e4b82e9` completed successfully. The raw job log reports **288 tests, 288 pass, 0 fail**. This is unit/isolated test evidence only.
 - The same job packaged the isolated V29 snapshot and SHA-256 and uploaded artifact `solana-smart-bot-v29-stage16-route-cpi-guard-isolated`. It is not a production artifact or authorization to deploy.
 - The current `main` ref observed during this review was `0688bc01a0d2b2de20d321c4324e75e7e5759e89`. No write was made to `main`.
 
@@ -149,3 +149,8 @@ The historical verifier and artifact builder now cover all four accounts (PoolSt
 ### Current safety gate
 
 Fail-Closed **ON**; Mainnet trading **OFF**; signing **OFF**; submission **OFF**; Execution Approval **BLOCKED**. No PR merge or production deploy. No changes to `worker.js`, Cloudflare KV, Secrets, Namespace, Durable Objects, or Live State. Deno was not run or changed. No V29 stage was added.
+
+
+### CI and deployment-status clarification
+
+The latest Node CI check for branch HEAD `92d3eb6b63ee084d7acb7a1e6d6b20e31e4b82e9` is **SUCCESS** (288/288). A separate pre-existing Deno Deploy commit status reports `Organization suspended - resolve billing to deploy`. No Deno command, Deno workflow, deployment, or Deno configuration was run or changed as part of this V29 review; no deployment occurred. This status is recorded for transparency and is not treated as a V29 code-test result.
