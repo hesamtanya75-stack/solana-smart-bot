@@ -1,0 +1,48 @@
+name: Raydium CPMM transaction evidence (isolated)
+
+on:
+  push:
+    branches: [v29-completion-isolated]
+    paths:
+      - ".github/workflows/raydium-cpmm-transaction-evidence.yml"
+      - "scripts/verify-raydium-cpmm-transaction-evidence.mjs"
+      - "raydium-cpmm-pda-evidence.js"
+      - "solana-stage11-binding.js"
+      - "solana-cpi-evidence.js"
+      - "solana-alt-evidence.js"
+      - "solana-stage16-route-binding.js"
+      - "tests/raydium-cpmm-pda-evidence.test.mjs"
+      - "tests/solana-stage11-binding.test.mjs"
+      - "tests/solana-stage16-cpmm-binding.test.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-direct-cpmm-transaction:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated V29 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v29-completion-isolated
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify confirmed CPMM transaction, CPI, and current pool evidence
+        run: node --enable-source-maps scripts/verify-raydium-cpmm-transaction-evidence.mjs
+
+      - name: Upload read-only transaction evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raydium-cpmm-transaction-evidence
+          path: raydium-cpmm-transaction-evidence.json
+          if-no-files-found: warn
+          retention-days: 30
