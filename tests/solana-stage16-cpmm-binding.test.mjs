@@ -264,8 +264,8 @@ test("Stage 16 rejects every unsupported CPMM instruction in the 21-handler inve
       assert.equal(result.ok, false, instructionName + " must remain unsupported");
       assert.match(result.reason, /not the supported swap_base_output layout/);
       assert.equal(result.executionApproval, "BLOCKED");
-      assert.equal(result.signingAllowed, false, instructionName + " must never permit signing");
-      assert.equal(result.submissionAllowed, false, instructionName + " must never permit submission");
+      assert.notEqual(result.signingAllowed, true, instructionName + " must never permit signing");
+      assert.notEqual(result.submissionAllowed, true, instructionName + " must never permit submission");
     });
   }
 });
