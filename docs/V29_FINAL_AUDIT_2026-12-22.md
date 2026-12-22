@@ -323,3 +323,15 @@ References:
 - This hardening establishes artifact provenance enforcement in code and mocked tests only. It does not retrieve live Historical RPC bytes at slot 484262363; that gate remains BLOCKED.
 
 Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED. No main-branch change, PR merge, production deployment, worker/Cloudflare/Secrets/Namespace/Durable Object/Live State modification, or new V29 stage.
+
+## CPMM reproducible-build verification refresh — 2026-12-22
+
+- Read-only workflow run `51129247005` completed SUCCESS for the pinned Raydium CPMM source commit `3d69122790e97cd6aff24e8ba95940793773f58c`.
+- The workflow's raw Mainnet RPC checks completed: Program/ProgramData metadata validation, raw PoolState/AmmConfig validation, and PDA/vault validation all reported PASS.
+- The `solana-verify 0.5.2` reproducible build completed. Rebuilt executable hash and the recorded Mainnet executable hash both equal `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`; the workflow log explicitly records `SOURCE_EQUIVALENCE=PASS`.
+- Rebuilt ELF SHA-256: `2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de`.
+- Evidence artifact: [raydium-cpmm-source-equivalence.zip](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51129247005/artifacts/17577402266), artifact SHA-256 `df36bbbaf54ff5c1a8bcfc8b989595aa06951f343c4c8c6de7b2bed625ab7cab`.
+- A separate source-equivalence run `51129367373` associated with code commit `8e8ee18dd5165c9f9b32720849b487976a8cdc9a` remained in progress at this checkpoint; no result is inferred for that run.
+- Scope: this PASS applies only to the pinned Raydium CPMM deployment and the evidence captured by this workflow. The RPC account snapshot is current confirmed state, not transaction-time historical state at slot `484262363`. Historical CPMM account evidence, Audit-to-Live 0/14, Jupiter route_v2 minimum-output semantics, Token-2022 deployed fee semantics, and approval for all other programs remain BLOCKED.
+
+Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submission OFF; Execution Approval BLOCKED. No PR merge, production deployment, main-branch write, or live-state modification.
