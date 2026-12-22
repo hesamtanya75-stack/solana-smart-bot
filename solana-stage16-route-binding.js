@@ -12,6 +12,7 @@ const verifiedRouteTokenBindings = new WeakSet();
 const verifiedDestinationVaultBindings = new WeakSet();
 const verifiedTokenVaultTransactionEvidence = new WeakSet();
 const verifiedRaydiumCpmmPoolBindings = new WeakSet();
+const verifiedRaydiumCpmmTransactionBindings = new WeakSet();
 
 const JUPITER_V6_PROGRAM_ID = decoder.JUPITER_V6_PROGRAM_ID;
 const RAYDIUM_CLMM_PROGRAM_ID = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
@@ -553,7 +554,7 @@ function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPd
       historicalPoolStateVerified: false,
       executionApproval: "BLOCKED"
     });
-    verifiedRaydiumCpmmPoolBindings.add(binding);
+    verifiedRaydiumCpmmTransactionBindings.add(binding);
     return binding;
   } catch (error) {
     return { ok: false, reason: error?.message || "Direct Raydium CPMM transaction identity binding rejected", executionApproval: "BLOCKED" };
@@ -561,7 +562,7 @@ function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPd
 }
 
 function isVerifiedRaydiumCpmmTransactionIdentityBinding(value) {
-  return !!value && typeof value === "object" && verifiedRaydiumCpmmPoolBindings.has(value);
+  return !!value && typeof value === "object" && verifiedRaydiumCpmmTransactionBindings.has(value);
 }
 
 function evaluateRaydiumCpmmPoolIdentityBinding({ routeBinding, cpmmPdaVaultEvidence } = {}) {
