@@ -4,6 +4,7 @@ import stage11 from "../solana-stage11-binding.js";
 import stage16 from "../solana-stage16-route-binding.js";
 import accountEvidence from "../solana-account-evidence.js";
 import txGuard from "../tx-guard.js";
+import transactionTime from "../solana-transaction-time-evidence.js";
 
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -40,9 +41,10 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2], staticAccountKeys = null, messageHeader = null, cpiInstructions = null } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2], staticAccountKeys = null, messageHeader = null, cpiInstructions = null, blockTime = 1700000000 } = {}) {
   const transaction = {
     slot: 10,
+    blockTime,
     transaction: {
       signatures: [signature],
       message: {
@@ -63,6 +65,7 @@ function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot 
   const data = altAccountData({ lastExtendedSlot, deactivationSlot });
   const rpcRequest = async (method, params) => {
     if (method === "getTransaction") return { result: transaction };
+    if (method === "getBlockTime") return { result: blockTime };
     if (method === "getAccountInfo") return {
       result: { context: { slot: rpcSlot }, value: {
         owner: ALT_PROGRAM, executable: false, lamports: 1000000,
@@ -577,4 +580,56 @@ test("Stage 16 Route Account and CPI evidence bind opaquely to Transaction Guard
   });
   assert.equal(mismatched.ok, false);
   assert.equal(mismatched.executionApproval, "BLOCKED");
+});
+
+
+test("Stage 16 binds Solana blockTime metadata to the authentic Stage 11 signature and slot", async () => {
+  const input = fixture({ jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3] });
+  const stage11Evidence = await verify(input);
+  assert.equal(stage11Evidence.ok, true, stage11Evidence.reason);
+  const routeBinding = stage16.evaluateRouteBinding({ stage11Evidence, routeQuote: routeQuote() });
+  assert.equal(routeBinding.ok, true, routeBinding.reason);
+
+  const evidence = await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
+    stage11Evidence,
+    routeBinding,
+    rpcRequest: input.rpcRequest
+  });
+  assert.equal(evidence.ok, true, evidence.reason);
+  assert.equal(transactionTime.isVerifiedTransactionBlockTimeEvidence(evidence), true);
+  assert.equal(evidence.signature, SIGNATURE);
+  assert.equal(evidence.transactionSlot, 10);
+  assert.equal(evidence.blockTimeUnixSeconds, 1700000000);
+  assert.equal(evidence.commitment, "confirmed");
+  assert.equal(evidence.historicalPoolStateVerified, false);
+  assert.equal(evidence.executionApproval, "BLOCKED");
+  assert.equal(transactionTime.isVerifiedTransactionBlockTimeEvidence({ ...evidence }), false);
+});
+
+test("Stage 16 transaction blockTime binding rejects forged evidence, null timestamps, and RPC disagreement", async () => {
+  const input = fixture({ jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3] });
+  const stage11Evidence = await verify(input);
+  const routeBinding = stage16.evaluateRouteBinding({ stage11Evidence, routeQuote: routeQuote() });
+
+  assert.equal((await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
+    stage11Evidence: { ...stage11Evidence }, routeBinding, rpcRequest: input.rpcRequest
+  })).ok, false);
+  assert.equal((await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
+    stage11Evidence, routeBinding: { ...routeBinding }, rpcRequest: input.rpcRequest
+  })).ok, false);
+
+  const missingTime = fixture({ blockTime: null, jupiterInstruction: jupiterRouteInstruction(), cpiAccounts: [3] });
+  const missingEvidence = await verify(missingTime);
+  const missingRoute = stage16.evaluateRouteBinding({ stage11Evidence: missingEvidence, routeQuote: routeQuote() });
+  assert.equal((await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
+    stage11Evidence: missingEvidence, routeBinding: missingRoute, rpcRequest: missingTime.rpcRequest
+  })).ok, false);
+
+  const mismatchRpc = async (method, params) => {
+    if (method === "getBlockTime") return { result: 1700000001 };
+    return input.rpcRequest(method, params);
+  };
+  assert.equal((await transactionTime.fetchAndVerifyTransactionBlockTimeEvidence({
+    stage11Evidence, routeBinding, rpcRequest: mismatchRpc
+  })).ok, false);
 });
