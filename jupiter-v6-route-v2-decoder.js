@@ -125,11 +125,11 @@ function decodeRoutePlanStepV2(bytes, state) {
   return { swap, bps, inputIndex, outputIndex };
 }
 function validateJupiterV6RouteV2AccountBindings({
-  programId, feePayer, accountKeys, accountIndexes, accountPrivileges
+  programId, userTransferAuthority, accountKeys, accountIndexes, accountPrivileges
 } = {}) {
   try {
     if (programId !== JUPITER_V6_PROGRAM_ID) throw new Error("compiled program identity is not pinned Jupiter V6");
-    if (typeof feePayer !== "string" || !Array.isArray(accountKeys) ||
+    if (typeof userTransferAuthority !== "string" || !Array.isArray(accountKeys) ||
         !Array.isArray(accountIndexes) || accountIndexes.length < 10 ||
         accountIndexes.length > 256 || !Array.isArray(accountPrivileges) ||
         accountPrivileges.length !== accountKeys.length) {
@@ -142,8 +142,8 @@ function validateJupiterV6RouteV2AccountBindings({
       return accountKeys[index];
     });
     const privilege = accountIndexes.map(index => accountPrivileges[index]);
-    if (resolved[0] !== feePayer || !privilege[0]?.signer || !privilege[0]?.writable) {
-      throw new Error("route_v2 user transfer authority must be the writable fee-payer signer");
+    if (resolved[0] !== userTransferAuthority || !privilege[0]?.signer || privilege[0]?.writable !== false) {
+      throw new Error("route_v2 user transfer authority must match account role 0 and be a read-only signer");
     }
     if (resolved[8] !== EVENT_AUTHORITY || resolved[9] !== programId) {
       throw new Error("route_v2 event authority or program account does not match the pinned IDL");
@@ -158,7 +158,7 @@ function validateJupiterV6RouteV2AccountBindings({
     if (resolved[3] === resolved[4] || resolved[1] === resolved[2]) {
       throw new Error("route_v2 source/destination mint or token account aliases");
     }
-    const expectedWritable = [true, true, true, false, false, false, false, null, false, false];
+    const expectedWritable = [false, true, true, false, false, false, false, null, false, false];
     for (let i = 0; i < 10; i++) {
       const p = privilege[i];
       if (!p || typeof p.signer !== "boolean" || typeof p.writable !== "boolean") {
