@@ -1,6 +1,7 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const { isVerifiedHistoricalRaydiumCpmmRawAccountEvidence } = require("./raydium-cpmm-historical-account-evidence.js");
 const HISTORICAL_SLOT = 484262363;
 const EXPECTED_RAW_LENGTHS = Object.freeze({
   poolStateRaw: 637,
@@ -25,6 +26,9 @@ function verifiedRawArtifact(raw, label, expectedLength) {
 }
 
 function buildHistoricalArtifact(evidence) {
+  if (!isVerifiedHistoricalRaydiumCpmmRawAccountEvidence(evidence)) {
+    throw new Error("historical CPMM evidence must originate from the verified historical RPC adapter");
+  }
   if (!evidence || evidence.ok !== true ||
       evidence.historicalSlot !== HISTORICAL_SLOT ||
       evidence.commitment !== "finalized" ||
