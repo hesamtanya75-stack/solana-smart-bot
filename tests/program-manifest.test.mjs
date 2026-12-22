@@ -136,7 +136,7 @@ test("no program is approved for transaction execution before independent review
   assert.equal(snapshot.transactionBlockTimeEvidence.implementation, "solana-transaction-time-evidence.js");
   assert.equal(snapshot.transactionBlockTimeEvidence.chainReportedBlockTimeBindingImplemented, true);
   assert.equal(snapshot.transactionBlockTimeEvidence.routeSignatureAndSlotBindingImplemented, true);
-  assert.equal(snapshot.transactionBlockTimeEvidence.composedIntoTransactionGuard, false);
+  assert.equal(snapshot.transactionBlockTimeEvidence.composedIntoTransactionGuard, true);
   assert.equal(snapshot.transactionBlockTimeEvidence.independentTrustedTimeVerified, false);
   assert.equal(snapshot.transactionBlockTimeEvidence.historicalAccountStateVerified, false);
   assert.equal(snapshot.transactionBlockTimeEvidence.executionApproval, "BLOCKED");
