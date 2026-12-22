@@ -32,12 +32,18 @@ This is an evidence-based review of the isolated V29 branch. It does not authori
 - This is **inspection-only**. The caller-supplied threshold is not independently authenticated to the deployed Jupiter route_v2 processor; the route_v2 minimum-output formula and deployed Token-2022 fee semantics remain unverified. `minimumOutputVerified=false`, `token2022FeeSemanticsVerified=false`, and signing/submission remain blocked.
 - MetadataPointer / TokenMetadata and unknown or unsupported Token-2022 extensions remain fail-closed. No claim is made that metadata extension support is complete.
 
+## CPMM identity derivation evidence received
+
+- User-provided result reports independent PDA derivation MATCH for CPMM program `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`: AmmConfig index 11 (bump 254), PoolState (254), vault authority (253), ZOGE token0 vault (255), ZEC token1 vault (253), and LP mint (253).
+- Status recorded as **reported derivation PASS**. Full addresses, seed bytes, and derivation transcript were abbreviated/not attached in the message; the audit therefore records the result but does not claim an independent recomputation from this evidence alone.
+- Historical account bytes/balances and audit-to-live 0/14 reconciliation remain unproven.
+
 ## Remaining V29 blockers
 
 1. **Historical CPMM pool state:** the confirmed transaction evidence at slot `484262363` is joined to a later current-state PoolState/AmmConfig/vault snapshot. Transaction-time PoolState bytes, reserves, fee counters, and complete historical mint/vault TLV state have not been proven by an archive/account-update source or deterministic replay.
 2. **Audit-to-live reconciliation:** the referenced external audit comparison reports **0/14 instructions matched** and 14 changed. This remains unresolved and must not be represented as a pass.
 3. **Jupiter route completeness:** `remainingAccountsBound=false`; nested AMM/RFQ remaining-account semantics and other route variants are not generally verified. Unsupported exact-out/shared-account variants must continue to be rejected.
-4. **AMM identity and vault provenance:** independent pool-state/PDA and vault-authority provenance is incomplete across supported route paths. Current-state account checks do not establish transaction-time pool identity.
+4. **CPMM identity / vault authority derivation:** the supplied independent derivation report records MATCH for AmmConfig (index 11, bump 254), PoolState (bump 254), Vault authority (bump 253), ZOGE token0 vault (bump 255), ZEC token1 vault (bump 253), and LP mint (bump 253), for CPMM program `CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C`. Record this as **reported PDA-derivation PASS** for the identified CPMM pool. The abbreviated addresses and derivation inputs/seeds are not included in the supplied note, so this report does not independently recompute the PDAs. This does not prove transaction-time account bytes/balances, historical pool state, or all other AMM route identities.
 5. **Program provenance and approval:** deployed binary/upgrade-authority provenance and independent execution review are incomplete. Every program manifest entry remains `executionApproved=false`.
 
 ## Safety gates
