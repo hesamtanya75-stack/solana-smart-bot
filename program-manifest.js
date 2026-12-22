@@ -270,6 +270,15 @@ const PROGRAM_MANIFEST = Object.freeze({
   version: 1,
   status: "BLOCKED_REVIEW_REQUIRED",
   executionApprovalGranted: false,
+  transactionBlockTimeEvidence: Object.freeze({
+    implementation: "solana-transaction-time-evidence.js",
+    chainReportedBlockTimeBindingImplemented: true,
+    routeSignatureAndSlotBindingImplemented: true,
+    composedIntoTransactionGuard: false,
+    independentTrustedTimeVerified: false,
+    historicalAccountStateVerified: false,
+    executionApproval: "BLOCKED"
+  }),
   entries: Object.freeze(entries)
 });
 
