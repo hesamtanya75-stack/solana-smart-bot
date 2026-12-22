@@ -2,7 +2,7 @@
 Date: 2026-12-22
 Repository: hesamtanya75-stack/solana-smart-bot
 Audited branch: v29-completion-isolated
-Audited code and manifest snapshot: 2a1b3b2845d1ffd0bc7b6b0cf0dc1c1dd9552895
+Audited code and manifest snapshot: b1a40dfc7a1eb17cd5d41c45013a8ccaa6590475
 
 ## Decision
 
@@ -20,9 +20,11 @@ This is an evidence-based review of the isolated V29 branch. It does not authori
 
 ## CI evidence for the audited HEAD
 
-- Node tests workflow run `51044079577` on code commit `2a1b3b2845d1ffd0bc7b6b0cf0dc1c1dd9552895`: SUCCESS; **279/279 PASS, 0 FAIL**.
-- Isolated V29 Transaction Guard workflow run `51044079532` on the same code commit: SUCCESS; **228/228 PASS, 0 FAIL**.
-- Both workflow runs are GitHub Actions test/evidence jobs, not deployment checks. They are not deployment or signing checks.
+- Node tests workflow run `51061292070` on audited code/manifest commit `b1a40dfc7a1eb17cd5d41c45013a8ccaa6590475`: SUCCESS; **281/281 PASS, 0 FAIL**.
+- Isolated V29 Transaction Guard workflow run `51061292049` on the same commit: SUCCESS; **230/230 PASS, 0 FAIL**.
+- CPMM transaction evidence workflow run `51061023115` on code commit `dbd37d9824bf60a0231573a48a6f9bbe13f16a74`: SUCCESS; source files/tests are unchanged by the subsequent manifest-only commit `b1a40df`.
+- CPMM source-equivalence workflow run `51061023226` on `dbd37d9`: PENDING; no new source-equivalence PASS is claimed.
+- These are GitHub Actions test/evidence jobs, not deployment or signing checks.
 - The earlier Deno deployment status was reported as failed because the organization was suspended for billing. No deployment was performed by this review.
 
 ## Historical RPC adapter correction — evidence boundary
@@ -110,3 +112,10 @@ Sources:
 6. Independent review and fresh negative-test matrix after any subsequent code changes.
 
 No new V29 stage is introduced. V29 remains closed to execution.
+
+
+## CPMM account and Token-2022 TransferHook boundary — current V29 implementation
+
+The pinned CPMM source commit `3d69122790e97cd6aff24e8ba95940793773f58c` defines the swap context with 13 fixed accounts; its Token-2022 `transfer_checked` CPI helpers do not forward dynamic remaining accounts. The source mint-extension allowlist excludes TransferHook. V29 therefore rejects any additional top-level CPMM swap account and rejects Token-2022 mint extension type 14 in its raw CPMM mint evidence parser. This is a verified fail-closed boundary, not TransferHook support. Negative tests cover both rejection cases. See Section 14 of `docs/RAYDIUM_CPMM_EVIDENCE_V29.md`.
+
+The current implementation does not alter the existing blockers: historical PoolState/AmmConfig raw bytes remain unavailable, Audit-to-Live remains 0/14, Jupiter minimum-output/Token-2022 fee semantics remain unverified, and execution approval remains BLOCKED.
