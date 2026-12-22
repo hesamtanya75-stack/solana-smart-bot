@@ -51,11 +51,12 @@ function routeV2Data({ discriminator = routeV2Decoder.ROUTE_V2_DISCRIMINATOR, in
 function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHORITY,
   programAccountIndex = 5, sourceMintIndex = 6, data = routeV2Data(), optionalDestination = key(27),
   destinationAta = key(21), destinationMint = key(23), extraAccount = key(28), tokenProgram = TOKEN_2022,
-  includeRemainingAccount = true, extraProgramId = null, extraInstructionData = [2, 0, 0, 0] } = {}) {
+  includeRemainingAccount = true, extraProgramId = null, extraInstructionData = [2, 0, 0, 0],
+  redirectOutput = false } = {}) {
   const keys = [payer, key(20), destinationAta, optionalDestination, extraAccount,
     PROGRAM, key(22), destinationMint, tokenProgram, eventAuthority];
   if (extraProgramId) keys.push(extraProgramId);
-  const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, 3, 9, programAccountIndex];
+  const accountIndexes = [0, 1, 2, sourceMintIndex, 7, 8, 8, redirectOutput ? 3 : 5, 9, programAccountIndex];
   if (includeRemainingAccount) accountIndexes.push(4);
   const instruction = [
     5, ...shortVec(accountIndexes.length), ...accountIndexes,
@@ -69,7 +70,7 @@ function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHOR
     ]);
   }
   const message = [
-    1, 0, keys.length - 5, ...shortVec(keys.length),
+    1, 0, redirectOutput ? keys.length - 5 : keys.length - 4, ...shortVec(keys.length),
     ...keys.flatMap(decode58), ...new Array(32).fill(7),
     ...shortVec(instructions.length), ...instructions.flat()
   ];
@@ -326,4 +327,22 @@ test("route_v2 rejects every unbound top-level wrapper instruction", () => {
     assert.equal(result.signingAllowed, false);
     assert.equal(result.submissionAllowed, false);
   }
+});
+
+
+test("Token-2022 output inspection rejects a redirected route_v2 destination account", async () => {
+  const wallet = key(1), destinationMint = key(23);
+  const outputEvidence = await token2022OutputEvidenceFixture(wallet, destinationMint);
+  const result = txGuard.inspectJupiterV6RouteV2WithToken2022OutputEvidence({
+    transactionBase64: buildRouteV2Transaction({
+      payer: wallet, destinationAta: outputEvidence.derivedAta, destinationMint,
+      includeRemainingAccount: false, redirectOutput: true
+    }),
+    config: guardConfig(wallet), outputEvidence, minNetOutAmount: "1"
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /redirects output/);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
 });
