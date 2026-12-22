@@ -82,7 +82,7 @@ test("Raydium CPMM identity is recorded but remains blocked and fail-closed", ()
   assert.equal(manifest.isExecutionApprovedProgram(id), false);
 });
 
-test("Raydium CPMM explorer observations cannot be promoted to raw-RPC or execution proof", () => {
+test("Raydium CPMM direct transaction evidence does not establish historical state or execution approval", () => {
   const entry = manifest.getProgramEntry(manifest.PROGRAM_IDS.raydiumCpmm);
   assert.ok(entry);
   assert.equal(entry.transactionPoolIdentityVerified, true);
@@ -95,7 +95,6 @@ test("Raydium CPMM explorer observations cannot be promoted to raw-RPC or execut
   assert.equal(entry.poolIdentityVerified, false);
   assert.equal(entry.executionApproved, false);
   assert.equal(manifest.isExecutionApprovedProgram(entry.programId), false);
-  assert.match(entry.blocker, /0\/14 instructions matched/);
   assert.match(entry.blocker, /historical transaction-time PoolState\/vault bytes/);
   assert.match(entry.blocker, /0\/14 instructions matched/);
   assert.match(entry.blocker, /not a Jupiter V6 route/);
