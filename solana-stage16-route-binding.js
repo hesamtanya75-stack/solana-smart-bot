@@ -1,5 +1,6 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
 const stage11 = require("./solana-stage11-binding.js");
 const decoder = require("./jupiter-v6-instruction-decoder.js");
 const accountEvidence = require("./solana-account-evidence.js");
@@ -379,6 +380,190 @@ function evaluateRouteTokenAccountBinding({
   }
 }
 
+
+function decodeBase58Bytes(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 128) throw new Error("instruction data is not valid base58");
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = 0n;
+  for (const ch of value) {
+    const digit = alphabet.indexOf(ch);
+    if (digit < 0) throw new Error("instruction data is not valid base58");
+    n = n * 58n + BigInt(digit);
+  }
+  let hex = n.toString(16);
+  if (hex.length % 2) hex = "0" + hex;
+  const body = hex === "00" ? Buffer.alloc(0) : Buffer.from(hex, "hex");
+  let zeroes = 0;
+  while (zeroes < value.length && value[zeroes] === "1") zeroes++;
+  return Buffer.concat([Buffer.alloc(zeroes), body]);
+}
+
+function evaluateRaydiumCpmmTransactionIdentityBinding({ stage11Evidence, cpmmPdaVaultEvidence } = {}) {
+  try {
+    if (!stage11.isVerifiedStage11Evidence(stage11Evidence)) {
+      throw new Error("opaque verified Stage 11 transaction evidence is required");
+    }
+    if (!cpmmEvidence.isVerifiedRaydiumCpmmPdaVaultEvidence(cpmmPdaVaultEvidence)) {
+      throw new Error("opaque independently verified CPMM PDA/vault RPC evidence is required");
+    }
+    const transaction = stage11.getVerifiedStage11Transaction(stage11Evidence);
+    if (!transaction || transaction.meta?.err !== null ||
+        transaction.slot !== stage11Evidence.transactionSlot ||
+        !Array.isArray(transaction.transaction?.signatures) ||
+        !transaction.transaction.signatures.includes(stage11Evidence.signature)) {
+      throw new Error("successful immutable Stage 11 transaction signature/slot evidence is required");
+    }
+    const message = transaction.transaction?.message;
+    if (!message || !Array.isArray(message.accountKeys) || !Array.isArray(message.instructions)) {
+      throw new Error("confirmed CPMM transaction message is incomplete");
+    }
+    const loaded = transaction.meta?.loadedAddresses || { writable: [], readonly: [] };
+    if (!Array.isArray(loaded.writable) || !Array.isArray(loaded.readonly)) {
+      throw new Error("resolved transaction loaded addresses are malformed");
+    }
+    const accountKeys = [
+      ...message.accountKeys.map(keyString),
+      ...loaded.writable.map(keyString),
+      ...loaded.readonly.map(keyString)
+    ];
+    const programIndexes = message.instructions.map((ix, index) => {
+      if (!Number.isInteger(ix?.programIdIndex) || ix.programIdIndex < 0 || ix.programIdIndex >= accountKeys.length) {
+        throw new Error("top-level instruction program index is invalid");
+      }
+      return accountKeys[ix.programIdIndex] === cpmmEvidence.PROGRAM_ID ? index : -1;
+    }).filter(index => index >= 0);
+    if (programIndexes.length !== 1) {
+      throw new Error("exactly one top-level Raydium CPMM instruction is required for direct CPMM evidence");
+    }
+    const topLevelIndex = programIndexes[0];
+    const ix = message.instructions[topLevelIndex];
+    if (!Array.isArray(ix.accounts) || ix.accounts.length !== 13) {
+      throw new Error("Raydium CPMM swap_base_output must expose the exact 13-account instruction layout");
+    }
+    const roles = ix.accounts.map(index => {
+      if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
+        throw new Error("Raydium CPMM instruction account index is out of range");
+      }
+      return accountKeys[index];
+    });
+    const pool = cpmmPdaVaultEvidence.poolFields;
+    const inputMint = roles[10], outputMint = roles[11];
+    const forward = inputMint === pool.token0Mint && outputMint === pool.token1Mint;
+    const reverse = inputMint === pool.token1Mint && outputMint === pool.token0Mint;
+    if (!forward && !reverse) throw new Error("CPMM instruction mint pair does not match the verified PoolState mint pair");
+    const inputVault = inputMint === pool.token0Mint ? pool.token0Vault : pool.token1Vault;
+    const outputVault = outputMint === pool.token0Mint ? pool.token0Vault : pool.token1Vault;
+    const inputProgram = inputMint === pool.token0Mint ? pool.token0Program : pool.token1Program;
+    const outputProgram = outputMint === pool.token0Mint ? pool.token0Program : pool.token1Program;
+    if (roles[1] !== cpmmPdaVaultEvidence.authority ||
+        roles[2] !== cpmmPdaVaultEvidence.ammConfigAddress ||
+        roles[3] !== cpmmPdaVaultEvidence.poolAddress ||
+        roles[6] !== inputVault || roles[7] !== outputVault ||
+        roles[8] !== inputProgram || roles[9] !== outputProgram ||
+        roles[12] !== cpmmPdaVaultEvidence.observation) {
+      throw new Error("CPMM instruction authority, config, pool, vault, token-program, or observation account role mismatch");
+    }
+    const instructionData = decodeBase58Bytes(ix.data);
+    const discriminator = createHash("sha256").update("global:swap_base_output").digest().subarray(0, 8);
+    if (instructionData.length !== 24 || !instructionData.subarray(0, 8).equals(discriminator)) {
+      throw new Error("CPMM instruction is not the supported swap_base_output layout");
+    }
+    const maxAmountIn = instructionData.readBigUInt64LE(8);
+    const amountOut = instructionData.readBigUInt64LE(16);
+    if (maxAmountIn <= 0n || amountOut <= 0n) throw new Error("CPMM swap_base_output amounts must be positive");
+
+    const groups = transaction.meta?.innerInstructions;
+    if (!Array.isArray(groups)) throw new Error("confirmed CPMM inner instruction trace is unavailable");
+    const matchingGroups = groups.filter(group => group?.index === topLevelIndex);
+    if (matchingGroups.length !== 1 || !Array.isArray(matchingGroups[0].instructions)) {
+      throw new Error("exactly one inner CPI group must bind to the CPMM top-level instruction");
+    }
+    const transferChecked = [];
+    for (const inner of matchingGroups[0].instructions) {
+      if (!inner || !Array.isArray(inner.accounts) || !Number.isInteger(inner.programIdIndex) ||
+          inner.programIdIndex < 0 || inner.programIdIndex >= accountKeys.length) {
+        throw new Error("CPMM inner CPI instruction structure is malformed");
+      }
+      const programId = accountKeys[inner.programIdIndex];
+      if (programId !== pool.token0Program && programId !== pool.token1Program) continue;
+      const data = decodeBase58Bytes(inner.data);
+      if (data.length !== 10 || data[0] !== 12 || inner.accounts.length !== 4) continue;
+      const keys = inner.accounts.map(index => {
+        if (!Number.isInteger(index) || index < 0 || index >= accountKeys.length) {
+          throw new Error("CPMM token transfer CPI account index is out of range");
+        }
+        return accountKeys[index];
+      });
+      transferChecked.push({
+        programId,
+        source: keys[0],
+        mint: keys[1],
+        destination: keys[2],
+        authority: keys[3],
+        amount: data.readBigUInt64LE(1),
+        decimals: data[9]
+      });
+    }
+    const inputTransfers = transferChecked.filter(t =>
+      t.programId === inputProgram && t.source === roles[4] && t.mint === inputMint &&
+      t.destination === inputVault && t.authority === roles[0]
+    );
+    const outputTransfers = transferChecked.filter(t =>
+      t.programId === outputProgram && t.source === outputVault && t.mint === outputMint &&
+      t.destination === roles[5] && t.authority === cpmmPdaVaultEvidence.authority
+    );
+    if (inputTransfers.length !== 1 || outputTransfers.length !== 1) {
+      throw new Error("CPMM CPI trace must contain exactly one matching input and output transferChecked");
+    }
+    const inputTransfer = inputTransfers[0], outputTransfer = outputTransfers[0];
+    const inputDecimals = inputMint === pool.token0Mint
+      ? cpmmPdaVaultEvidence.mints.token0.decimals : cpmmPdaVaultEvidence.mints.token1.decimals;
+    const outputDecimals = outputMint === pool.token0Mint
+      ? cpmmPdaVaultEvidence.mints.token0.decimals : cpmmPdaVaultEvidence.mints.token1.decimals;
+    if (inputTransfer.amount <= 0n || inputTransfer.amount > maxAmountIn ||
+        inputTransfer.decimals !== inputDecimals || outputTransfer.amount < amountOut ||
+        outputTransfer.decimals !== outputDecimals) {
+      throw new Error("CPMM CPI transfer amounts or decimals do not satisfy swap_base_output bounds");
+    }
+    if (!Number.isSafeInteger(cpmmPdaVaultEvidence.rpcContextSlot) ||
+        cpmmPdaVaultEvidence.rpcContextSlot < transaction.slot) {
+      throw new Error("confirmed CPMM account snapshot must be at or after the transaction slot");
+    }
+    const binding = Object.freeze({
+      ok: true,
+      reason: "Direct Raydium CPMM top-level swap instruction, exact account roles, PoolState PDA/vault evidence, and same-instruction token CPI transfers are bound; output transfer is gross and transaction-time pool state remains unverified",
+      source: "solana-json-rpc",
+      commitment: "confirmed",
+      signature: stage11Evidence.signature,
+      transactionSlot: transaction.slot,
+      instructionIndex: topLevelIndex,
+      instruction: "swap_base_output",
+      poolAddress: cpmmPdaVaultEvidence.poolAddress,
+      ammConfigAddress: cpmmPdaVaultEvidence.ammConfigAddress,
+      authority: cpmmPdaVaultEvidence.authority,
+      inputMint, outputMint, inputVault, outputVault,
+      userInputTokenAccount: roles[4],
+      userOutputTokenAccount: roles[5],
+      maxAmountIn: maxAmountIn.toString(),
+      actualInputAmount: inputTransfer.amount.toString(),
+      instructionAmountOut: amountOut.toString(),
+      grossOutputTransferAmount: outputTransfer.amount.toString(),
+      inputDecimals, outputDecimals,
+      rpcContextSlot: cpmmPdaVaultEvidence.rpcContextSlot,
+      historicalPoolStateVerified: false,
+      executionApproval: "BLOCKED"
+    });
+    verifiedRaydiumCpmmPoolBindings.add(binding);
+    return binding;
+  } catch (error) {
+    return { ok: false, reason: error?.message || "Direct Raydium CPMM transaction identity binding rejected", executionApproval: "BLOCKED" };
+  }
+}
+
+function isVerifiedRaydiumCpmmTransactionIdentityBinding(value) {
+  return !!value && typeof value === "object" && verifiedRaydiumCpmmPoolBindings.has(value);
+}
+
 function evaluateRaydiumCpmmPoolIdentityBinding({ routeBinding, cpmmPdaVaultEvidence } = {}) {
   try {
     if (!routeBinding || !verifiedRouteBindings.has(routeBinding)) throw new Error("opaque verified Stage 16 route binding is required");
@@ -617,4 +802,4 @@ function isVerifiedTransactionGuardEvidence(value) {
   return !!value && typeof value === "object" && verifiedTransactionGuardEvidence.has(value);
 }
 
-module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding, evaluateRaydiumCpmmPoolIdentityBinding, createTransactionGuardEvidence, isVerifiedTransactionGuardEvidence, createWalletTokenTransactionEvidence, isVerifiedWalletTokenTransactionEvidence };
+module.exports = { evaluateRouteBinding, isVerifiedRouteBinding: value => !!value && verifiedRouteBindings.has(value), evaluateRouteAccountBinding, evaluateRouteTokenAccountBinding, evaluateRouteDestinationVaultBinding, evaluateRaydiumCpmmPoolIdentityBinding, evaluateRaydiumCpmmTransactionIdentityBinding, isVerifiedRaydiumCpmmTransactionIdentityBinding, createTransactionGuardEvidence, isVerifiedTransactionGuardEvidence, createWalletTokenTransactionEvidence, isVerifiedWalletTokenTransactionEvidence };
