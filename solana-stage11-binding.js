@@ -69,9 +69,18 @@ function bindAddressLookupTables({ transaction, altEvidenceByTable } = {}) {
       throw new Error("transaction message and loaded address metadata are required");
     }
     const lookups = message.addressTableLookups;
-    if (!Array.isArray(lookups) || lookups.length === 0) throw new Error("versioned transaction contains no address lookup table references");
+    if (!Array.isArray(lookups)) throw new Error("transaction address lookup table references are malformed");
     if (!altEvidenceByTable || typeof altEvidenceByTable !== "object" || Array.isArray(altEvidenceByTable)) {
       throw new Error("verified ALT evidence map is required");
+    }
+    const loadedAddresses = meta.loadedAddresses || (lookups.length === 0
+      ? { writable: [], readonly: [] }
+      : null);
+    if (!loadedAddresses || !Array.isArray(loadedAddresses.writable) || !Array.isArray(loadedAddresses.readonly)) {
+      throw new Error("RPC loaded writable/readonly addresses are required when address lookup tables are present");
+    }
+    if (lookups.length === 0 && (loadedAddresses.writable.length !== 0 || loadedAddresses.readonly.length !== 0)) {
+      throw new Error("transaction has loaded addresses but no compiled address lookup table references");
     }
 
     const seenTables = new Set();
@@ -132,8 +141,8 @@ function bindAddressLookupTables({ transaction, altEvidenceByTable } = {}) {
       });
     }
 
-    sameList(meta.loadedAddresses.writable, writable, "RPC loaded writable addresses");
-    sameList(meta.loadedAddresses.readonly, readonly, "RPC loaded readonly addresses");
+    sameList(loadedAddresses.writable, writable, "RPC loaded writable addresses");
+    sameList(loadedAddresses.readonly, readonly, "RPC loaded readonly addresses");
     const staticKeys = message.accountKeys.map(keyString);
     const allKeys = staticKeys.concat(writable, readonly);
     if (new Set(allKeys).size !== allKeys.length) throw new Error("resolved compiled message contains duplicate account keys");
@@ -144,6 +153,7 @@ function bindAddressLookupTables({ transaction, altEvidenceByTable } = {}) {
       staticAccountCount: staticKeys.length,
       loadedWritableAddresses: writable,
       loadedReadonlyAddresses: readonly,
+      lookupTablesPresent: lookups.length > 0,
       tableBindings
     };
   } catch (error) {
@@ -207,7 +217,7 @@ async function fetchAndVerifyStage11Evidence({ rpcRequest, signature, allowedCpi
       throw new Error("RPC transaction signature does not match request");
     }
     const lookups = transaction.transaction?.message?.addressTableLookups;
-    if (!Array.isArray(lookups) || lookups.length === 0) throw new Error("transaction has no ALT references to bind");
+    if (!Array.isArray(lookups)) throw new Error("transaction address lookup table references are malformed");
     const evidenceEntries = await Promise.all(lookups.map(async lookup => {
       const tableAddress = keyString(lookup?.accountKey);
       const indexes = [...(lookup.writableIndexes || []), ...(lookup.readonlyIndexes || [])];
