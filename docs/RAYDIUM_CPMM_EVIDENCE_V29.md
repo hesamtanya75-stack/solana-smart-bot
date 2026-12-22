@@ -677,3 +677,31 @@ The displayed transitions are consistent with a 3% transfer fee rounded up to th
 ### Safety state
 
 **CLOSED.** Fail-Closed remains active. Execution approval remains **BLOCKED**. Mainnet signing, submission, and trading remain **OFF**. No runtime, worker, secrets, Cloudflare state, or execution path was changed.
+
+
+## 13. User-supplied EmTX93 program review — 2026-12-22
+
+The following details were supplied by the user as the result of a Solscan program-page review. They are recorded as reported observations; this repository update does not independently verify the program page, deployment metadata, or upgrade authority.
+
+- Full program address: `EmTX93xYtDE3h7G5EF2m9VRPE1UT1XBoohpVmEzE4oEU`.
+- Upgradeable: **YES** (as reported).
+- Upgrade authority: `DEVVVu...yFFkKn` (abbreviated by the supplied report; full authority address not recorded).
+- `security.txt`: **FALSE** (as reported).
+- Verified: **FALSE** (as reported).
+- Last deployed slot: `382302298` (as reported).
+- Review decision: **NOT APPROVED**.
+
+### Outstanding V29 evidence
+
+- Historical PoolState at slot `484262363`: **UNVERIFIED / BLOCKED**.
+- Historical AmmConfig at slot `484262363`: **UNVERIFIED / BLOCKED**.
+- Program Manifest: open; not re-checked in this report.
+- AMM Pool / Vault Authority: open; not re-checked in this report.
+- Token-2022 extension support: open; not re-checked in this report.
+- Signing Boundary: open; not re-checked in this report.
+
+### Current safety decision
+
+**V29: NOT CLOSED.** Fail-Closed remains active. Live trading remains **DISABLED**. Execution approval remains **BLOCKED**. Mainnet signing and submission remain **OFF**. The EmTX93 program review decision is **NOT APPROVED**.
+
+This section supersedes the earlier Section 12 closure wording for the overall V29 status. It does not change or promote any historical PoolState/AmmConfig result, and it does not authorize execution. No code, runtime, worker, Cloudflare state, secrets, or production configuration was changed.
