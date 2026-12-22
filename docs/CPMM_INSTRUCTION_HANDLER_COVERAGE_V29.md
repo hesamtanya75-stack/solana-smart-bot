@@ -93,3 +93,28 @@ The current public Raydium CPMM evidence page was rechecked on 2026-12-22. Its r
 Source: https://proofofaudits.com/explorer/solana/protocols/raydium-cpmm (accessed 2026-12-22).
 
 No runtime code, tests, execution path, signing, submission, worker, Cloudflare resource, secret, namespace, Durable Object, or live state was changed by this cross-check. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
+
+
+## Read-only source review of the seven newer handlers — 2026-12-22
+
+Reviewed directly at upstream commit `3d69122790e97cd6aff24e8ba95940793773f58c`, including the Anchor program entrypoints in `programs/cp-swap/src/lib.rs` and the exact handler files below. This is source-level navigation/semantics evidence only; it is not an audit attestation, historical account proof, runtime test, or V29 authorization.
+
+| Instruction | Source-level behavior and critical constraints observed | V29 disposition |
+|---|---|---|
+| `collect_creator_fee_permissionless` | Anyone may pay to trigger collection; creator is constrained to `pool_state.pool_creator`. Vaults must match PoolState; mint accounts must match vault mints; creator ATAs are init-if-needed under the corresponding token programs; AmmConfig must match PoolState; creator-fee-share PDA is derived from creator + config. Settles the configured/custom share, updates epoch, then transfers both fee amounts from vaults using authority PDA signer seeds. | Unsupported by the V29 evaluator; no account-role/CPI/fee-share decoder binding. Reject. |
+| `create_creator_fee_share` | Signer must be program admin or the separately pinned creator-fee-share owner. Creates PDA from `CREATOR_FEE_SHARE_SEED + creator + amm_config`; `share_rate` must not exceed `FEE_RATE_DENOMINATOR_VALUE`; writes bump, creator, config, and share rate. | Admin/config mutation path; no V29 semantic decoder or policy. Reject. |
+| `close_creator_fee_share` | Same two-authority signer gate; derives the same creator/config PDA and closes it to owner, causing future fee collection to fall back to AmmConfig share rate. | Admin/config mutation path; no V29 semantic decoder or policy. Reject. |
+| `initialize_v2` | Permissionless pool creation. Reuses the shared pool initialization flow; accepts optional `CreatorFeeOn`, setting enable flag and fee side. Account constraints include ordered mints, token-program ownership, LP mint PDA, creator token accounts, creator LP ATA, both pool vault PDAs, fixed create-pool fee receiver, observation PDA, and token/system/associated-token programs. Unlike legacy initialize, no rent sysvar account is present. | Not equivalent to the narrow swap evidence path; no V29 initializer decoder or pool-creation authorization. Reject. |
+| `create_support_mint_associated` | Signer must be admin or the separate support-mint-associated owner. Mint must be owned by Token-2022. Creates PDA from `SUPPORT_MINT_SEED + token_mint`, storing bump and mint. | Token-2022 policy/config mutation path; no V29 extension semantics or admin decoder. Reject. |
+| `close_support_mint_associated` | Same authority and Token-2022 mint-owner constraints; closes the mint-specific support PDA to owner. | Token-2022 policy/config mutation path; no V29 decoder. Reject. |
+| `collect_excess_lamports` | Signer must be the configured collect-lamports wallet or program admin. Authority PDA is checked. Iterates caller-supplied remaining accounts: Token and Token-2022-owned accounts are processed through token-program CPIs; program-owned PDA accounts have lamports above rent-exempt minimum transferred directly. Unknown owners are skipped. | High-impact administrative sweep with dynamic remaining accounts; no V29 source-owner/recipient/account-set policy. Reject. |
+
+### Source-review conclusion
+
+- The seven entrypoints and handler paths are confirmed at the pinned upstream commit, and the behavior above is grounded in their account constraints and handler bodies.
+- These handlers are materially different classes of operation: fee settlement, admin-controlled fee-share state, pool initialization, Token-2022 support-mint state, and an administrative excess-lamports sweep.
+- The review does not establish that these handlers were included in either auditor's scope or that the source was independently reviewed by an auditor. The external Audit-to-Live gate remains **BLOCKED**.
+- No V29 code path, decoder, allowlist, account policy, or signer authorization was added. All seven remain **UNSUPPORTED / FAIL-CLOSED**.
+- Existing direct `swap_base_output` evidence remains narrow and unchanged. This source review does not authorize `initialize_v2`, fee collection, admin operations, Token-2022 support-mint changes, or lamports collection.
+
+No runtime code, tests, worker, Cloudflare resource, secret, namespace, Durable Object, live state, signing, or submission was changed. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
