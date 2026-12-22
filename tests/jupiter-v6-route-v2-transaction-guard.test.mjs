@@ -50,10 +50,10 @@ function routeV2Data({ discriminator = routeV2Decoder.ROUTE_V2_DISCRIMINATOR, in
 function buildRouteV2Transaction({ payer = key(1), eventAuthority = EVENT_AUTHORITY,
   programAccount = PROGRAM, readonlyUnsigned = 5, data = routeV2Data(), optionalDestination = key(27),
   extraAccount = key(28), tokenProgram = TOKEN_2022 } = {}) {
-  const keys = [payer, PROGRAM, key(20), key(21), key(22), key(23),
-    tokenProgram, optionalDestination, eventAuthority, extraAccount];
-  const accountIndexes = [0, 2, 3, 4, 5, 6, 6, 7, 8, 1, 9];
-  if (programAccount !== PROGRAM) keys[1] = programAccount;
+  const keys = [payer, key(20), key(21), optionalDestination, extraAccount,
+    PROGRAM, key(22), key(23), tokenProgram, eventAuthority];
+  const accountIndexes = [0, 1, 2, 6, 7, 8, 8, 3, 9, 5, 4];
+  if (programAccount !== PROGRAM) keys[5] = programAccount;
   const instruction = [
     1, ...shortVec(accountIndexes.length), ...accountIndexes,
     ...shortVec(data.length), ...data
@@ -135,7 +135,7 @@ test("route_v2 rejects writable escalation on readonly base accounts", () => {
   assert.match(result.reason, /writable privilege mismatch/);
 });
 
-test("route_v2 rejects an unsupported token program and unauthorized remaining-account signer", () => {
+test("route_v2 rejects unsupported token programs and a mismatched program account", () => {
   const wallet = key(1);
   const unsupported = txGuard.inspectJupiterV6Transaction({
     transactionBase64: buildRouteV2Transaction({ payer: wallet, tokenProgram: key(31) }),
@@ -144,17 +144,12 @@ test("route_v2 rejects an unsupported token program and unauthorized remaining-a
   assert.equal(unsupported.ok, false);
   assert.match(unsupported.reason, /supported canonical SPL Token program/);
 
-  const withSigner = buildRouteV2Transaction({ payer: wallet });
-  const bytes = Buffer.from(withSigner, "base64");
-  // The extra account is not a signer; malformed privilege layouts fail closed.
-  // A separate fee payer is the only signer permitted by the transaction parser.
-  bytes[0] = 1;
-  const signerEscalation = txGuard.inspectJupiterV6Transaction({
-    transactionBase64: Buffer.from(bytes).toString("base64"),
+  const wrongProgram = txGuard.inspectJupiterV6Transaction({
+    transactionBase64: buildRouteV2Transaction({ payer: wallet, programAccount: key(32) }),
     config: guardConfig(wallet)
   });
-  assert.equal(signerEscalation.ok, true, signerEscalation.reason);
-  assert.equal(signerEscalation.signingAllowed, false);
+  assert.equal(wrongProgram.ok, false);
+  assert.match(wrongProgram.reason, /event authority or program account/);
 });
 
 test("route_v2 rejects unknown swap enum, malformed BPS, and other V2 discriminators", () => {
