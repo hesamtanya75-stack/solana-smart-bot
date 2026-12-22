@@ -35,7 +35,7 @@ function token2022FeeConfig() {
 }
 
 
-async function token2022EvidenceFixture({ requireEpochEvidence = false, accountSlot = 555, epochInfo = { epoch: 10, absoluteSlot: 550, slotIndex: 100, slotsInEpoch: 432000 } } = {}) {
+async function token2022EvidenceFixture({ requireEpochEvidence = false, includeTransferFeeAmount = true, accountSlot = 555, epochInfo = { epoch: 10, absoluteSlot: 550, slotIndex: 100, slotsInEpoch: 432000 } } = {}) {
   const tokenProgramId = accountEvidence.TOKEN_2022_PROGRAM_ID;
   const decode58 = value => {
     const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -54,13 +54,15 @@ async function token2022EvidenceFixture({ requireEpochEvidence = false, accountS
   mintBytes[45] = 1; mintBytes[165] = 1;
   mintBytes[166] = 1; mintBytes[168] = feeConfig.length & 255; mintBytes[169] = feeConfig.length >>> 8;
   mintBytes.set(feeConfig, 170);
-  const tokenBytes = new Uint8Array(178);
+  const tokenBytes = new Uint8Array(includeTransferFeeAmount ? 178 : 166);
   tokenBytes.set(decode58(mint), 0);
   tokenBytes.set(decode58(wallet), 32);
   new DataView(tokenBytes.buffer).setBigUint64(64, 42n, true);
   tokenBytes[108] = 1; tokenBytes[165] = 2;
-  tokenBytes[166] = 2; tokenBytes[167] = 0; tokenBytes[168] = 8; tokenBytes[169] = 0;
-  new DataView(tokenBytes.buffer).setBigUint64(170, 3n, true);
+  if (includeTransferFeeAmount) {
+    tokenBytes[166] = 2; tokenBytes[167] = 0; tokenBytes[168] = 8; tokenBytes[169] = 0;
+    new DataView(tokenBytes.buffer).setBigUint64(170, 3n, true);
+  }
   const info = bytes => ({ owner: tokenProgramId, executable: false, lamports: 1000000,
     data: [Buffer.from(bytes).toString("base64"), "base64"] });
   return accountEvidence.fetchAndVerifyToken2022AtaEvidence({
@@ -257,4 +259,23 @@ test("route_v2 Token-2022 output evidence rejects wrong instruction, ATA, mint, 
   assert.equal(policy.bindJupiterRouteV2Token2022OutputEvidence({
     inspection, outputEvidence: { ...outputEvidence }
   }).ok, false);
+});
+
+test("route_v2 Token-2022 output binding rejects missing destination TransferFeeAmount extension and classic token program", async () => {
+  const outputEvidence = await token2022EvidenceFixture({ requireEpochEvidence: true, includeTransferFeeAmount: false });
+  assert.equal(outputEvidence.ok, true, outputEvidence.reason);
+  const inspection = {
+    ok: true, instruction: "route_v2", routeV2BaseAccountBindingsVerified: true,
+    feePayer: outputEvidence.wallet, destinationMint: outputEvidence.mint,
+    userDestinationTokenAccount: outputEvidence.derivedAta,
+    destinationTokenProgram: accountEvidence.TOKEN_2022_PROGRAM_ID
+  };
+  const missingExtension = policy.bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence });
+  assert.equal(missingExtension.ok, false);
+  assert.match(missingExtension.reason, /TransferFeeAmount/);
+  const classicProgram = policy.bindJupiterRouteV2Token2022OutputEvidence({
+    inspection: { ...inspection, destinationTokenProgram: TOKEN_PROGRAM_ID }, outputEvidence
+  });
+  assert.equal(classicProgram.ok, false);
+  assert.match(classicProgram.reason, /not canonical Token-2022/);
 });
