@@ -543,6 +543,6 @@ The isolated V29 workflow `50988001976` fetched the confirmed transaction and cu
 - The transaction has no address lookup table references; Stage 11 now explicitly verifies the empty lookup set instead of treating a valid no-ALT transaction as missing ALT evidence.
 - Current account snapshot slot: `484495794`, later than the transaction slot. It verifies current PoolState/AmmConfig/vault identity, not historical transaction-time pool bytes.
 
-Workflow result: `RAYDIUM_CPMM_TRANSACTION_EVIDENCE=PASS`. Artifact ID: `17517243665`; summary SHA-256: `5304401780564d4484efe57a800d74b903aa38bef4cdfdbab45bb9efa0f4e629`.
+Latest workflow result: `RAYDIUM_CPMM_TRANSACTION_EVIDENCE=PASS` in run `50988316140`. Latest artifact ID: `17517775689`; summary SHA-256: `8971e77736091394a8aad434d330731b54414c08295eb36fbb8073af225ad9b7`. Latest confirmed account snapshot slot: `484496324`. Node tests: `267/267 PASS`; isolated Transaction Guard tests: `201/201 PASS` on the latest code line.
 
 The direct CPMM evidence is deliberately separate from Jupiter V6 route binding: this transaction is a top-level Raydium CPMM swap, not a Jupiter route. It is audit evidence only; it does not bind a candidate unsigned transaction to the signing boundary and does not authorize execution. `historicalPoolStateVerified=false` and `executionApproval=BLOCKED` remain mandatory.
