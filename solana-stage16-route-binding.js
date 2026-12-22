@@ -228,6 +228,7 @@ function evaluateRouteBinding({ stage11Evidence, routeQuote } = {}) {
           (label === "meteoradlmm" && poolCpiMatches[0].programId === METEORA_DLMM_PROGRAM_ID) ||
           (label === "whirlpool" && poolCpiMatches[0].programId === ORCA_WHIRLPOOL_PROGRAM_ID),
         poolCpiProgramId: poolCpiMatches[0].programId,
+        poolCpiAccountKeys: Object.freeze([...poolCpiMatches[0].accountKeys]),
         poolAddress: quoted.swapInfo.ammKey,
         poolCpiInvocationCount: poolCpiMatches.length,
         poolIdentityVerified: false,
@@ -386,7 +387,10 @@ function evaluateRaydiumCpmmPoolIdentityBinding({ routeBinding, cpmmPdaVaultEvid
     if (matchingHops.length !== 1) throw new Error("exactly one Raydium CPMM route hop is required for this V29 evidence binding");
     const hop = matchingHops[0], pool = cpmmPdaVaultEvidence.poolFields;
     if (hop.poolAddress !== cpmmPdaVaultEvidence.poolAddress || hop.poolCpiProgramId !== cpmmEvidence.PROGRAM_ID ||
-        hop.poolCpiAssociationObserved !== true) throw new Error("Raydium CPMM pool address or CPI program identity does not match the verified route hop");
+        hop.poolCpiAssociationObserved !== true || !Array.isArray(hop.poolCpiAccountKeys) ||
+        !hop.poolCpiAccountKeys.includes(pool.token0Vault) || !hop.poolCpiAccountKeys.includes(pool.token1Vault)) {
+      throw new Error("Raydium CPMM pool address, CPI program, or both pool vaults are not bound to the same CPI invocation");
+    }
     const forward = hop.inputMint === pool.token0Mint && hop.outputMint === pool.token1Mint;
     const reverse = hop.inputMint === pool.token1Mint && hop.outputMint === pool.token0Mint;
     if (!forward && !reverse) throw new Error("Raydium CPMM route hop mint pair does not match the raw PoolState mint pair");
