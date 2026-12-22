@@ -302,3 +302,39 @@ test("Meteora mint/reserve binding rejects missing account snapshots", async () 
   assert.equal(missing.reserveAccountsVerified, false);
   assert.equal(missing.executionApproval, "BLOCKED");
 });
+
+test("Meteora route-hop verifier rejects forged route bindings and invalid hop indexes", async () => {
+  const forged = await evidence.verifyMeteoraDlmmRouteHopEvidence({
+    routeBinding: {
+      signature: "fake",
+      transactionSlot: 500,
+      boundHops: [{
+        protocolVariant: "MeteoraDlmm",
+        poolCpiProgramId: evidence.METEORA_DLMM_PROGRAM_ID,
+        poolCpiAssociationVerified: true,
+        poolCpiInvocationCount: 1,
+        poolAddress: "9t3EyC9FweyL7PBWvKz3mrXg8B9fwFc9SK3QxM4ENqhd",
+        inputMint: "BBZU4HYvY4qMGE5MbWsVxGweGBZJqGRsgH8tAEAKusNk",
+        outputMint: "31iVdsS8fkURXg737XQwYhXVAuGv2vNYHjyDiURStkaU"
+      }]
+    },
+    hopIndex: 0,
+    accountInfo: account(),
+    rpcRequest: async () => { throw Error("must not call RPC for forged route evidence"); }
+  });
+  assert.equal(forged.ok, false);
+  assert.match(forged.reason, /opaque verified Stage 16 route binding required/);
+  assert.equal(forged.routeHopBound, false);
+  assert.equal(forged.poolIdentityVerified, false);
+  assert.equal(forged.executionApproval, "BLOCKED");
+});
+
+test("Meteora route-hop verifier fails closed for an out-of-range hop", async () => {
+  const result = await evidence.verifyMeteoraDlmmRouteHopEvidence({
+    routeBinding: {},
+    hopIndex: 99
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.routeHopBound, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+});
