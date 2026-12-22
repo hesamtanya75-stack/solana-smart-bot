@@ -98,6 +98,40 @@ function validatePostSwapOutputAmount(input = {}) {
 
 // This gate accepts only an identity-tracked output ATA/mint RPC snapshot whose
 // epoch was fetched at confirmed commitment and proven not to cross a boundary.
+function deriveJupiterRouteV2MinimumOutputCandidate({ quotedOutAmount, slippageBps } = {}) {
+  try {
+    const quoted = amount(quotedOutAmount, "Jupiter route_v2 quotedOutAmount");
+    if (quoted === 0n) throw new Error("Jupiter route_v2 quotedOutAmount must be positive");
+    if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps >= 10000) {
+      throw new Error("Jupiter route_v2 slippageBps must be an integer from 0 through 9999");
+    }
+    // Candidate calculation follows Jupiter's documented/audited ceil-div
+    // slippage formula. Keep this explicitly unverified for route_v2 until
+    // the deployed V2 processor implementation is pinned and inspected.
+    const numerator = quoted * BigInt(10000 - slippageBps);
+    const denominator = 10000n;
+    const minimum = (numerator + denominator - 1n) / denominator;
+    if (minimum < 1n || minimum > U64_MAX) {
+      throw new Error("Jupiter route_v2 minimum-output candidate is outside u64 bounds");
+    }
+    return Object.freeze({
+      ok: true,
+      quotedOutAmount: quoted.toString(),
+      slippageBps,
+      minimumOutputCandidate: minimum.toString(),
+      formula: "ceil(quotedOutAmount * (10000 - slippageBps) / 10000)",
+      formulaSource: "Jupiter Aggregator April 2024 Offside Labs audit; route_v2 processor parity not yet verified",
+      minimumOutputVerified: false,
+      token2022FeeSemanticsVerified: false,
+      executionApproval: "BLOCKED",
+      signingAllowed: false,
+      submissionAllowed: false
+    });
+  } catch (error) {
+    return fail(error?.message || "Jupiter route_v2 minimum-output candidate rejected");
+  }
+}
+
 function bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence } = {}) {
   try {
     if (!inspection || inspection.ok !== true ||
@@ -119,6 +153,11 @@ function bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence 
     if (!outputEvidence.transferFeeConfig || outputEvidence.transferFeeAmount === null) {
       throw new Error("Token-2022 TransferFeeConfig and destination TransferFeeAmount evidence are both required");
     }
+    const minimumOutputCandidate = deriveJupiterRouteV2MinimumOutputCandidate({
+      quotedOutAmount: inspection.quotedOutAmount,
+      slippageBps: inspection.slippageBps
+    });
+    if (!minimumOutputCandidate.ok) throw new Error(minimumOutputCandidate.reason);
     return Object.freeze({
       ok: true,
       reason: "confirmed Token-2022 output ATA, mint, wallet, transfer-fee extension, and epoch evidence are bound to Jupiter route_v2",
@@ -132,6 +171,11 @@ function bindJupiterRouteV2Token2022OutputEvidence({ inspection, outputEvidence 
       epochEvidenceSlot: outputEvidence.epochEvidence.absoluteSlot,
       appliedEpochCandidate: outputEvidence.epochEvidence.epoch,
       transferFeeConfigPresent: true,
+      quotedOutAmount: minimumOutputCandidate.quotedOutAmount,
+      slippageBps: minimumOutputCandidate.slippageBps,
+      minimumOutputCandidate: minimumOutputCandidate.minimumOutputCandidate,
+      minimumOutputFormula: minimumOutputCandidate.formula,
+      minimumOutputFormulaSource: minimumOutputCandidate.formulaSource,
       minimumOutputVerified: false,
       token2022FeeSemanticsVerified: false,
       executionApproval: "BLOCKED",
@@ -198,5 +242,6 @@ module.exports = {
   validatePostSwapOutputAmount,
   validateToken2022NetOutputAmount,
   validateToken2022NetOutputFromEvidence,
+  deriveJupiterRouteV2MinimumOutputCandidate,
   bindJupiterRouteV2Token2022OutputEvidence
 };
