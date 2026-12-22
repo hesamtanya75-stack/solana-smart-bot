@@ -7,6 +7,7 @@ const TOKEN_2022_PROGRAM_ID = token2022Policy.TOKEN_2022_PROGRAM_ID;
 const verifiedToken2022AtaEvidence = new WeakSet();
 const verifiedToken2022EpochEvidence = new WeakSet();
 const verifiedWalletAtaEvidence = new WeakSet();
+const verifiedWrappedSolAtaEvidence = new WeakSet();
 const verifiedDestinationVaultEvidence = new WeakSet();
 const verifiedWalletRouteTokenEvidence = new WeakSet();
 const ASSOCIATED_TOKEN_PROGRAM_ID = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
@@ -175,6 +176,82 @@ function createSolanaRpcRequestFromEnv({ env = {}, fetchImpl = fetch, timeoutMs 
     endpoint = "https://api.mainnet-beta.solana.com";
   }
   return createSolanaRpcRequest({ endpoint, fetchImpl, timeoutMs });
+}
+
+async function verifyWrappedSolAtaEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("WSOL evidence input must be an object");
+    const { wallet, tokenAccountAddress, tokenAccountInfo, mintAccountInfo } = input;
+    const mint = WRAPPED_SOL_MINT;
+    decodeBase58(wallet); decodeBase58(tokenAccountAddress);
+    const derivedAta = await deriveAssociatedTokenAddress(wallet, mint, TOKEN_PROGRAM_ID);
+    if (tokenAccountAddress !== derivedAta) throw new Error("WSOL account is not the derived wallet associated token address");
+    if (tokenAccountInfo?.owner !== TOKEN_PROGRAM_ID) throw new Error("WSOL account program owner is not the classic SPL Token Program");
+    if (mintAccountInfo?.owner !== TOKEN_PROGRAM_ID) throw new Error("WSOL mint program owner is not the classic SPL Token Program");
+    const token = decodeAccountData(tokenAccountInfo, 165, "WSOL token");
+    const mintBytes = decodeAccountData(mintAccountInfo, 82, "WSOL mint");
+    if (!sameKey(token.subarray(0, 32), mint)) throw new Error("WSOL account mint does not match the canonical wrapped SOL mint");
+    if (!sameKey(token.subarray(32, 64), wallet)) throw new Error("WSOL account authority does not match the bot wallet");
+    if (token[108] !== 1) throw new Error("WSOL account is not initialized and unfrozen");
+    if (validateCOption(token, 72, "WSOL delegate") !== 0) throw new Error("delegated WSOL accounts are not supported");
+    if (validateCOption(token, 109, "WSOL native token", 8) !== 1) {
+      throw new Error("WSOL account is not marked native by the SPL Token Program");
+    }
+    if (validateCOption(token, 129, "WSOL close authority") !== 0) throw new Error("WSOL close authority is not supported");
+    if (mintBytes[45] !== 1 || mintBytes[44] !== 9) throw new Error("canonical WSOL mint is not initialized with 9 decimals");
+    const rentExemptReserve = readU64(token, 113);
+    if (rentExemptReserve <= 0n) throw new Error("WSOL native rent-exempt reserve is missing or invalid");
+    const lamports = BigInt(tokenAccountInfo.lamports);
+    if (lamports < rentExemptReserve) throw new Error("WSOL account lamports are below its native rent-exempt reserve");
+    const amount = readU64(token, 64);
+    if (amount !== lamports - rentExemptReserve) {
+      throw new Error("WSOL token amount does not equal account lamports minus native rent-exempt reserve");
+    }
+    return {
+      ok: true,
+      reason: "WSOL ATA, wallet, canonical mint, classic token owner, native reserve, lamports, and token amount validated",
+      derivedAta, wallet, mint, amount: amount.toString(), lamports: lamports.toString(),
+      rentExemptReserveLamports: rentExemptReserve.toString(), tokenProgramId: TOKEN_PROGRAM_ID
+    };
+  } catch (error) {
+    return { ok: false, reason: error?.message || "WSOL account evidence rejected" };
+  }
+}
+
+async function fetchAndVerifyWrappedSolAtaEvidence(input) {
+  try {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("WSOL RPC evidence input is required");
+    let rpcRequest = input.rpcRequest;
+    if (rpcRequest === undefined && typeof input.rpcUrl === "string") {
+      rpcRequest = createSolanaRpcRequest({ endpoint: input.rpcUrl, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+    }
+    if (rpcRequest === undefined && input.env && typeof input.env === "object") {
+      rpcRequest = createSolanaRpcRequestFromEnv({ env: input.env, fetchImpl: input.fetchImpl, timeoutMs: input.timeoutMs });
+    }
+    if (typeof rpcRequest !== "function") throw new Error("a read-only Solana RPC request function, HTTPS rpcUrl, or Worker env is required");
+    const wallet = input.wallet;
+    const ata = await deriveAssociatedTokenAddress(wallet, WRAPPED_SOL_MINT, TOKEN_PROGRAM_ID);
+    const response = await rpcRequest("getMultipleAccounts", [[ata, WRAPPED_SOL_MINT], { encoding: "base64", commitment: "confirmed" }]);
+    const result = response?.result, slot = result?.context?.slot;
+    if (!Number.isSafeInteger(slot) || slot <= 0) throw new Error("WSOL RPC context slot is missing or invalid");
+    if (!Array.isArray(result?.value) || result.value.length !== 2 || !result.value[0] || !result.value[1]) {
+      throw new Error("RPC did not return both WSOL ATA and canonical mint accounts");
+    }
+    const verified = await verifyWrappedSolAtaEvidence({
+      wallet, tokenAccountAddress: ata, tokenAccountInfo: result.value[0], mintAccountInfo: result.value[1]
+    });
+    if (!verified.ok) return verified;
+    const rpcEvidence = Object.freeze({ ...verified, slot, commitment: "confirmed", source: "solana-json-rpc" });
+    verifiedWrappedSolAtaEvidence.add(rpcEvidence);
+    verifiedWalletAtaEvidence.add(rpcEvidence);
+    return rpcEvidence;
+  } catch (error) {
+    return { ok: false, reason: error?.message || "WSOL RPC account evidence rejected" };
+  }
+}
+
+function isVerifiedWrappedSolAtaEvidence(evidence) {
+  return Boolean(evidence && verifiedWrappedSolAtaEvidence.has(evidence));
 }
 
 async function verifyClassicSplAtaEvidence(input) {
@@ -501,7 +578,8 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
       throw new Error("Jupiter route wallet or destination mint does not match the expected swap");
     }
     const validateEvidence = (evidence, name, expectedAta, expectedMint) => {
-      if (!evidence || !verifiedWalletAtaEvidence.has(evidence) || evidence.ok !== true || evidence.source !== "solana-json-rpc" ||
+      if (!evidence || !verifiedWalletAtaEvidence.has(evidence) ||
+          (expectedMint === WRAPPED_SOL_MINT && !verifiedWrappedSolAtaEvidence.has(evidence)) || evidence.ok !== true || evidence.source !== "solana-json-rpc" ||
           evidence.commitment !== "confirmed" || !Number.isSafeInteger(evidence.slot) ||
           evidence.slot <= 0 || evidence.wallet !== walletPublicKey ||
           evidence.mint !== expectedMint || evidence.derivedAta !== expectedAta ||
@@ -543,4 +621,4 @@ function bindJupiterRouteWalletTokenEvidence({ routeBinding, walletPublicKey, ex
   }
 }
 
-module.exports = { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyToken2022AtaEvidence, fetchAndVerifyToken2022AtaEvidence, isVerifiedToken2022AtaEvidence, isVerifiedToken2022EpochEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
+module.exports = { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID, WRAPPED_SOL_MINT, deriveAssociatedTokenAddress, createSolanaRpcRequest, createSolanaRpcRequestFromEnv, verifyWrappedSolAtaEvidence, fetchAndVerifyWrappedSolAtaEvidence, isVerifiedWrappedSolAtaEvidence, verifyClassicSplAtaEvidence, fetchAndVerifyClassicSplAtaEvidence, verifyToken2022AtaEvidence, fetchAndVerifyToken2022AtaEvidence, isVerifiedToken2022AtaEvidence, isVerifiedToken2022EpochEvidence, verifyClassicSplTokenVaultEvidence, fetchAndVerifyClassicSplTokenVaultEvidence, bindJupiterRouteWalletTokenEvidence, bindJupiterRouteDestinationVaultEvidence };
