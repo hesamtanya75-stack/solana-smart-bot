@@ -154,3 +154,128 @@ test("Orca route-hop verifier rejects caller-forged Stage 16 route evidence", as
   assert.equal(result.routeHopBound, false);
   assert.equal(result.executionApproval, "BLOCKED");
 });
+
+
+test("rejects a Whirlpool pool owned by the wrong program", async () => {
+  const f = await fixture();
+  f.poolInfo.owner = TOKEN;
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /owner or metadata invalid/);
+});
+
+test("rejects truncated Whirlpool state data", async () => {
+  const f = await fixture();
+  f.poolInfo = account(PROGRAM, Buffer.from(f.poolInfo.data[0], "base64").subarray(0, evidence.WHIRLPOOL_LEN - 1));
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /length unsupported/);
+});
+
+test("rejects a Whirlpool discriminator mismatch", async () => {
+  const f = await fixture();
+  const b = Buffer.from(f.poolInfo.data[0], "base64");
+  b[0] ^= 1;
+  f.poolInfo = account(PROGRAM, b);
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /discriminator mismatch/);
+});
+
+test("rejects zero tick spacing and zero sqrt price", async () => {
+  for (const mutate of [
+    b => { b.writeUInt16LE(0, 41); },
+    b => { b.fill(0, 65, 81); }
+  ]) {
+    const f = await fixture();
+    const b = Buffer.from(f.poolInfo.data[0], "base64");
+    mutate(b);
+    f.poolInfo = account(PROGRAM, b);
+    const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /tick spacing invalid|sqrt price is zero/);
+  }
+});
+
+test("rejects a non-canonical or duplicate Whirlpool mint pair", async () => {
+  const f = await fixture();
+  const b = Buffer.from(f.poolInfo.data[0], "base64");
+  b.copy(b, 101, 181, 213);
+  f.poolInfo = account(PROGRAM, b);
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /mint order invalid/);
+});
+
+test("rejects a WhirlpoolsConfig account with the wrong owner", async () => {
+  const f = await fixture();
+  f.values[1].owner = TOKEN;
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /owner or metadata invalid/);
+});
+
+test("rejects a WhirlpoolsConfig discriminator mismatch", async () => {
+  const f = await fixture();
+  const b = Buffer.from(f.values[1].data[0], "base64");
+  b[0] ^= 1;
+  f.values[1] = account(PROGRAM, b);
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /WhirlpoolsConfig discriminator mismatch/);
+});
+
+test("rejects a Whirlpool vault whose mint does not match the pool state", async () => {
+  const f = await fixture();
+  const b = Buffer.from(f.values[4].data[0], "base64");
+  b[0] ^= 1;
+  f.values[4] = account(TOKEN, b);
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /mint mismatch/);
+});
+
+test("rejects Whirlpool vaults with a configured delegate", async () => {
+  const f = await fixture();
+  const b = Buffer.from(f.values[4].data[0], "base64");
+  b[72] = 1;
+  f.values[4] = account(TOKEN, b);
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /delegated token account unsupported/);
+});
+
+test("rejects Whirlpool vaults with a configured close authority", async () => {
+  const f = await fixture();
+  const b = Buffer.from(f.values[4].data[0], "base64");
+  b[129] = 1;
+  f.values[4] = account(TOKEN, b);
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /close-authority token account unsupported/);
+});
+
+test("rejects a pool account that changes between the initial read and confirmed snapshot", async () => {
+  const f = await fixture();
+  const b = Buffer.from(f.poolInfo.data[0], "base64");
+  b[49] ^= 1;
+  f.values[0] = account(PROGRAM, b);
+  const r = await evidence.verifyOrcaWhirlpoolPoolEvidence({ poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /changed between reads/);
+});
+
+test("rejects incomplete confirmed RPC snapshots and invalid minimum context slots", async () => {
+  const f = await fixture();
+  const incomplete = await evidence.verifyOrcaWhirlpoolPoolEvidence({
+    poolAddress: f.derived.address, accountInfo: f.poolInfo,
+    rpcRequest: async () => ({ result: { context: { slot: 700 }, value: [f.values[0], null, ...f.values.slice(2)] } })
+  });
+  assert.equal(incomplete.ok, false);
+  assert.match(incomplete.reason, /snapshot incomplete/);
+  const invalidSlot = await evidence.verifyOrcaWhirlpoolPoolEvidence({
+    poolAddress: f.derived.address, accountInfo: f.poolInfo, rpcRequest: f.rpcRequest, minimumContextSlot: 0
+  });
+  assert.equal(invalidSlot.ok, false);
+  assert.match(invalidSlot.reason, /minimum RPC context slot invalid/);
+});
