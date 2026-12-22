@@ -433,7 +433,6 @@ async function verifyMeteoraMintAndReserveAccounts({
 
     const [poolSnapshot, mintXInfo, mintYInfo, reserveXInfo, reserveYInfo] = result.value;
     const pinnedPool = decodeBase64(accountInfo.data);
-    const fetchedPool = decodeClassicTokenAccount; // keep pool-owner validation separate from token accounts
     if (!poolSnapshot || poolSnapshot.owner !== METEORA_DLMM_PROGRAM_ID ||
         poolSnapshot.executable !== false ||
         !Number.isSafeInteger(poolSnapshot.lamports) || poolSnapshot.lamports <= 0) {
