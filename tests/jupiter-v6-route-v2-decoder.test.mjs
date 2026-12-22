@@ -97,3 +97,85 @@ test("rejects excessive route-plan count and out-of-range fee basis points", () 
   assert.equal(decode(routeV2({ steps:[step(u8(0))], platformFee:10001 })).ok, false);
   assert.equal(decode(routeV2({ steps:[step(u8(0))], positiveSlippage:10001 })).ok, false);
 });
+
+test("route_v2 account binder accepts only the pinned base roles and non-signer remaining accounts", () => {
+  const keys = [
+    "wallet", "source-token-account", "destination-token-account",
+    "source-mint", "destination-mint", "classic-token-program",
+    "token-2022-program", PROGRAM, "event-authority", PROGRAM, "remaining-account"
+  ];
+  const privileges = [
+    { signer: true, writable: true },
+    { signer: false, writable: true },
+    { signer: false, writable: true },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: true }
+  ];
+  const input = {
+    programId: PROGRAM,
+    feePayer: "wallet",
+    accountKeys: keys,
+    accountIndexes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    accountPrivileges: privileges
+  };
+  const valid = decoder.validateJupiterV6RouteV2AccountBindings(input);
+  assert.equal(valid.ok, true, valid.reason);
+  assert.equal(valid.baseAccountBindingsVerified, true);
+  assert.equal(valid.remainingAccountsBound, false);
+  assert.deepEqual(valid.remainingAccounts, ["remaining-account"]);
+
+  const noRemaining = decoder.validateJupiterV6RouteV2AccountBindings({
+    ...input, accountIndexes: input.accountIndexes.slice(0, 10)
+  });
+  assert.equal(noRemaining.ok, true, noRemaining.reason);
+  assert.equal(noRemaining.remainingAccountsBound, true);
+  assert.equal(noRemaining.remainingAccountBindingStatus, undefined);
+});
+
+test("route_v2 account binder rejects fee-payer mismatch, mint/account aliases, writable escalation and remaining signers", () => {
+  const keys = [
+    "wallet", "source-token-account", "destination-token-account",
+    "source-mint", "destination-mint", "classic-token-program",
+    "token-2022-program", PROGRAM, "event-authority", PROGRAM, "remaining-account"
+  ];
+  const privileges = [
+    { signer: true, writable: true },
+    { signer: false, writable: true },
+    { signer: false, writable: true },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: false },
+    { signer: false, writable: true }
+  ];
+  const base = {
+    programId: PROGRAM, feePayer: "wallet", accountKeys: keys,
+    accountIndexes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    accountPrivileges: privileges
+  };
+  assert.equal(decoder.validateJupiterV6RouteV2AccountBindings({
+    ...base, feePayer: "different-wallet"
+  }).ok, false);
+  assert.equal(decoder.validateJupiterV6RouteV2AccountBindings({
+    ...base, accountIndexes: [0, 1, 2, 3, 3, 5, 6, 7, 8, 9, 10]
+  }).ok, false);
+  const escalated = privileges.map(p => ({ ...p }));
+  escalated[3].writable = true;
+  assert.equal(decoder.validateJupiterV6RouteV2AccountBindings({
+    ...base, accountPrivileges: escalated
+  }).ok, false);
+  const remainingSigner = privileges.map(p => ({ ...p }));
+  remainingSigner[10].signer = true;
+  assert.equal(decoder.validateJupiterV6RouteV2AccountBindings({
+    ...base, accountPrivileges: remainingSigner
+  }).ok, false);
+});
