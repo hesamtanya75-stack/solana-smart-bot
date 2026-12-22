@@ -70,3 +70,26 @@ Do not relabel the 21 source paths as 21 audited handlers or as 14/14 audit matc
 This is a documentation-only coverage record. No runtime decoder, account policy, signer boundary, worker, Cloudflare resource, secret, namespace, Durable Object, or live state is changed.
 
 Fail-Closed remains ON. Mainnet trading/signing/submission remain OFF. Execution Approval remains BLOCKED. No PR merge or production deployment is authorized.
+
+## External Proof-of-Audits cross-check — 2026-12-22
+
+The current public Raydium CPMM evidence page was rechecked on 2026-12-22. Its recorded snapshot is observed at slot `472718301` and reports 15 open questions.
+
+- The pinned Raydium IDL exposes 14 instructions, while POA's deployed-source review reports 21 instructions in the deployed source; the seven newer source handlers are not decoded by POA:
+  - `collect_creator_fee_permissionless`
+  - `create_creator_fee_share`
+  - `close_creator_fee_share`
+  - `initialize_v2`
+  - `create_support_mint_associated`
+  - `close_support_mint_associated`
+  - `collect_excess_lamports`
+- POA's proof chain for the 14 IDL instructions reports: 14/14 decoded; 14/14 live code rebuilt; 0/14 with a report-named handler file; 0/14 with a reviewed commit tied to the handler; 0/14 where reviewed code is shown to be the live code.
+- POA lists Mad Shield's final reviewed commit as `8f10f25` and Sec3's fix-review commit as `f361e34`. Neither report names source file paths. POA records 41 files changed under `programs/cp-swap` between `8f10f25` and the rebuilt-live source commit `3d69122` (+3,263 / -590 lines). Sec3 is recorded as another commit with no recorded diff.
+- POA says the deployed source has 21 instructions, but its proof chain counts 14 pinned-IDL instructions. The seven newer handlers therefore remain outside that 14-instruction traceability count and must not be counted as audited or matched.
+- POA independently reports that its rebuild of `3d69122` reproduces the on-chain executable hash. This is consistent with the isolated V29 CPMM source-equivalence workflow result, but it does not establish that either audit reviewed the deployed source, nor does it verify POA's provider inputs.
+
+**V29 consequence:** the local 21-row mapping in this document proves source-path navigation only. It does not prove auditor review, scope, or deployed-code equivalence. The CPMM Audit-to-Live traceability gate remains BLOCKED; do not change the 0/14 result or infer coverage for the seven newer instructions. The narrow direct `swap_base_output` evidence remains the only CPMM transaction shape bound by the current V29 evaluator.
+
+Source: https://proofofaudits.com/explorer/solana/protocols/raydium-cpmm (accessed 2026-12-22).
+
+No runtime code, tests, execution path, signing, submission, worker, Cloudflare resource, secret, namespace, Durable Object, or live state was changed by this cross-check. Fail-Closed remains ON; Mainnet trading/signing/submission remain OFF; Execution Approval remains BLOCKED.
