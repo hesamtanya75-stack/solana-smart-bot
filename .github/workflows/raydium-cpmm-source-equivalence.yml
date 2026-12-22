@@ -5,6 +5,13 @@ on:
     branches: [v29-completion-isolated]
     paths:
       - ".github/workflows/raydium-cpmm-source-equivalence.yml"
+      - "raydium-cpmm-pda-evidence.js"
+      - "scripts/verify-raydium-cpmm-pda-vault.mjs"
+      - "tests/raydium-cpmm-pda-evidence.test.mjs"
+      - "solana-stage16-route-binding.js"
+      - "tx-guard.js"
+      - "tests/solana-stage16-cpmm-binding.test.mjs"
+      - ".github/workflows/tx-guard-tests.yml"
   workflow_dispatch:
 
 permissions:
