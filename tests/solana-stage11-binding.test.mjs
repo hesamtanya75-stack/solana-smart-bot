@@ -41,7 +41,7 @@ function altAccountData({ deactivationSlot = U64_MAX, lastExtendedSlot = 5n } = 
   return Buffer.from(bytes).toString("base64");
 }
 function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot = 5n,
-  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2], staticAccountKeys = null, messageHeader = null, cpiInstructions = null, blockTime = 1700000000 } = {}) {
+  rpcSlot = 11, deactivationSlot = U64_MAX, cpiProgram = TOKEN, signature = SIGNATURE, jupiterInstruction = null, cpiAccounts = [0], cpiGroupIndex = null, jupiterAccounts = [0, 1, 0, 1, 0, 1, 0, 1, 2], staticAccountKeys = null, messageHeader = null, cpiInstructions = null, blockTime = 1700000000, noAlt = false } = {}) {
   const transaction = {
     slot: 10,
     blockTime,
@@ -53,12 +53,12 @@ function fixture({ loadedWritable = [A], loadedReadonly = [B], lastExtendedSlot 
         instructions: jupiterInstruction
           ? [{ programIdIndex: 0, accounts: [], data: "" }, { programIdIndex: staticAccountKeys ? staticAccountKeys.indexOf(JUPITER) : 2, accounts: jupiterAccounts, data: jupiterInstruction }]
           : [{ programIdIndex: 0, accounts: [], data: "" }],
-        addressTableLookups: [{ accountKey: TABLE, writableIndexes: [0], readonlyIndexes: [1] }]
+        addressTableLookups: noAlt ? [] : [{ accountKey: TABLE, writableIndexes: [0], readonlyIndexes: [1] }]
       }
     },
     meta: {
       err: null,
-      loadedAddresses: { writable: loadedWritable, readonly: loadedReadonly },
+      loadedAddresses: { writable: noAlt ? [] : loadedWritable, readonly: noAlt ? [] : loadedReadonly },
       innerInstructions: [{ index: cpiGroupIndex === null ? (jupiterInstruction ? 1 : 0) : cpiGroupIndex, instructions: cpiInstructions || [{ programId: cpiProgram, accounts: cpiAccounts, stackHeight: 2 }] }]
     }
   };
@@ -99,6 +99,18 @@ test("Stage 11 binds CPI and ALT indexes to the same confirmed RPC transaction",
   assert.equal(Object.isFrozen(result), true);
   assert.equal(Object.isFrozen(result.cpi.observedProgramIds), true);
   assert.throws(() => { result.transactionSlot = 999; }, TypeError);
+});
+
+test("Stage 11 accepts a confirmed CPI transaction with no ALT and proves the empty lookup set", async () => {
+  const input = fixture({ noAlt: true });
+  const result = await verify(input);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.alt.lookupTablesPresent, false);
+  assert.deepEqual(result.alt.tableBindings, []);
+  assert.deepEqual(result.alt.loadedWritableAddresses, []);
+  assert.deepEqual(result.alt.loadedReadonlyAddresses, []);
+  assert.equal(result.cpiEvidenceVerified, undefined);
+  assert.equal(stage11.isVerifiedStage11Evidence(result), true);
 });
 
 test("Stage 11 rejects loaded writable or readonly addresses differing from on-chain ALT resolution", async () => {
