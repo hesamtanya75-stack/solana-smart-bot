@@ -107,6 +107,16 @@ const entries = [
     name: "Raydium CPMM",
     programId: PROGRAM_IDS.raydiumCpmm,
     evidenceScope: "confirmed-direct-transaction-instruction-cpi-and-current-pool-pda-vault-evidence-only",
+    swapAccountContract: Object.freeze({
+      sourceRepository: "raydium-io/raydium-cp-swap",
+      sourceCommit: "3d69122790e97cd6aff24e8ba95940793773f58c",
+      swapContextAccountCount: 13,
+      swapContextRemainingAccounts: false,
+      transferCheckedCpiForwardsDynamicRemainingAccounts: false,
+      token2022TransferHookSupported: false,
+      unsupportedTransferHookExtensionType: 14,
+      unsupportedAccountsPolicy: "reject-and-fail-closed"
+    }),
     implementation: "docs/RAYDIUM_CPMM_EVIDENCE_V29.md",
     schemaSource: {
       repository: "raydium-io/raydium-cp-swap",
@@ -182,7 +192,7 @@ const entries = [
     transactionTimeStateVerified: false,
     poolIdentityVerified: false,
     executionApproved: false,
-    blocker: "Current confirmed RPC evidence validates raw PoolState/AmmConfig bytes, stored AmmConfig PDA identity, CPMM authority and pool/vault/LP/observation PDA derivations, and both vault token-account mint/authority states including the narrowly supported Token-2022 TransferFeeAmount vault TLV. The supplied confirmed transaction's top-level swap_base_output instruction and same-instruction input/output transferChecked CPI accounts are bound to that pool (workflow run 50988316140). However, the account snapshot is later than the transaction and does not prove historical transaction-time PoolState/vault bytes. A Helius getHistoricalAccountInfo adapter now resolves the exact transactionIndex through getTransactionsForAddress and validates lastUpdatedAt, but no live historical API response has been obtained (Helius Historical Accounts requires Business plan or higher); the published audit-to-live comparison still reports 0/14 instructions matched; deployedProgramSourceEquivalenceVerified remains false at manifest level; this direct CPMM transaction is not a Jupiter V6 route and is not bound to the unsigned Jupiter signing guard. The ZOGE mint's MetadataPointer/TokenMetadata extensions and fee-aware net-output calculation remain unsupported, so gross/minimum output semantics are not fully authenticated. Remain fail-closed."
+    blocker: "Current confirmed RPC evidence validates raw PoolState/AmmConfig bytes, stored AmmConfig PDA identity, CPMM authority and pool/vault/LP/observation PDA derivations, and both vault token-account mint/authority states including the narrowly supported Token-2022 TransferFeeAmount vault TLV. The supplied confirmed transaction's top-level swap_base_output instruction and same-instruction input/output transferChecked CPI accounts are bound to that pool (workflow run 50988316140). However, the account snapshot is later than the transaction and does not prove historical transaction-time PoolState/vault bytes. A Helius getHistoricalAccountInfo adapter now resolves the exact transactionIndex through getTransactionsForAddress and validates lastUpdatedAt, but no live historical API response has been obtained (Helius Historical Accounts requires Business plan or higher); the published audit-to-live comparison still reports 0/14 instructions matched; deployedProgramSourceEquivalenceVerified remains false at manifest level; this direct CPMM transaction is not a Jupiter V6 route and is not bound to the unsigned Jupiter signing guard. The pinned CPMM swap context has exactly 13 fixed accounts and its transfer_checked CPI helpers do not forward dynamic remaining accounts; TransferHook extension type 14 is outside the pinned source mint-extension allowlist and is rejected by the V29 raw mint evidence parser. The ZOGE mint's MetadataPointer/TokenMetadata extensions and fee-aware net-output calculation remain unsupported in the broader Jupiter net-output evidence path, so gross/minimum output semantics are not fully authenticated. Remain fail-closed."
   },
   {
     name: "Meteora DLMM",
