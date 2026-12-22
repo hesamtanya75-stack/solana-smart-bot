@@ -20,7 +20,8 @@ const PROGRAM_IDS = Object.freeze({
   raydiumCpmm: "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
   meteoraDlmm: "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
   orcaWhirlpool: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-  pumpFun: "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+  pumpFun: "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  pumpSwap: "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 });
 
 const entries = [
@@ -240,6 +241,27 @@ const entries = [
     transactionTimeStateVerified: false,
     executionApproved: false,
     blocker: "A successful Solscan-decoded Pump.fun Buy transaction records Bonding Curve at explorer account #4 and Associated Bonding Curve at #5. This is an explorer observation only; raw JSON-RPC transaction reconstruction, pinned instruction schema/decoder, account-meta privilege verification, pool-state validation, historical state proof, and Transaction Guard binding are not implemented. Remain fail-closed."
+  },
+  {
+    name: "PumpSwap",
+    programId: PROGRAM_IDS.pumpSwap,
+    evidenceScope: "explorer-observed-pool-account-order-only",
+    implementation: "docs/PUMPFUN_TRANSACTION_OBSERVATION_V29.md",
+    observedTransactionSignature: "5rWFmjQJ9FGH1fLnsP7iVANuKcuCCHkhxq5qh3rUB2exU6gXnYAXDMasoNNxDMCS4nNSzBXiGVBEg1dTgSZAVkUu",
+    observedTransactionSlot: 484474451,
+    observedInstructionPath: "#3.13",
+    observedInstruction: "buy_exact_quote_in_v2",
+    poolAccountIndexOneBased: 1,
+    poolAddress: "4VDz6wr3xeCpdARgbXSxY9G2fYfByzCZodYDYSBvfTCz",
+    baseMint: "3Vg9auz3GbPoXSdUsW4eSnYEHT9MvWgUZ6j5Mxx1pump",
+    quoteMint: "So11111111111111111111111111111111111111112",
+    rawRpcTransactionVerified: false,
+    instructionDecoderImplemented: false,
+    transactionGuardBindingImplemented: false,
+    poolIdentityVerified: false,
+    transactionTimeStateVerified: false,
+    executionApproved: false,
+    blocker: "Solscan displays the PumpSwap Buy_exact_quote_in_v2 inner instruction with RAYC base mint, WSOL quote mint, and Pool at instruction account #1. This is explorer-observed ordering only; raw JSON-RPC reconstruction, pinned PumpSwap schema/decoder, account-meta privilege verification, PDA/state validation, historical state proof, and Transaction Guard binding are not implemented. Remain fail-closed."
   },
   {
     name: "Raydium CLMM",
