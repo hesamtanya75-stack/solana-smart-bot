@@ -101,8 +101,8 @@ test("rejects excessive route-plan count and out-of-range fee basis points", () 
 test("route_v2 account binder accepts only the pinned base roles and non-signer remaining accounts", () => {
   const keys = [
     "wallet", "source-token-account", "destination-token-account",
-    "source-mint", "destination-mint", "classic-token-program",
-    "token-2022-program", PROGRAM, "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", PROGRAM, "remaining-account"
+    "source-mint", "destination-mint", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", PROGRAM, "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf", PROGRAM, "remaining-account"
   ];
   const privileges = [
     { signer: true, writable: true },
@@ -141,8 +141,8 @@ test("route_v2 account binder accepts only the pinned base roles and non-signer 
 test("route_v2 account binder rejects fee-payer mismatch, mint/account aliases, writable escalation and remaining signers", () => {
   const keys = [
     "wallet", "source-token-account", "destination-token-account",
-    "source-mint", "destination-mint", "classic-token-program",
-    "token-2022-program", PROGRAM, "event-authority", PROGRAM, "remaining-account"
+    "source-mint", "destination-mint", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", PROGRAM, "event-authority", PROGRAM, "remaining-account"
   ];
   const privileges = [
     { signer: true, writable: true },
