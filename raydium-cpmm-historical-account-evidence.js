@@ -52,12 +52,31 @@ function verifyHistoricalVault(info, label, expectedOwner, expectedMint, expecte
   }
   if (!bytes.subarray(0, 32).equals(decodeBase58(expectedMint))) throw new Error(label + " mint does not match PoolState token mint");
   if (bytes[108] !== 1) throw new Error(label + " token account is not initialized");
+
+  let transferFeeAmount = null;
+  if (expectedOwner === TOKEN_2022_PROGRAM_ID) {
+    // Token-2022 extended accounts: base Account[0..165], AccountType at 165,
+    // then TLV entries at 166. TransferFeeAmount is extension type 2 with u64 value.
+    if (bytes[165] !== 2) throw new Error(label + " Token-2022 account type is not Account (2)");
+    const extensionType = bytes.readUInt16LE(166);
+    const extensionLength = bytes.readUInt16LE(168);
+    if (extensionType !== 2) throw new Error(label + " Token-2022 TransferFeeAmount extension (type 2) is missing or unsupported");
+    if (extensionLength !== 8 || bytes.length !== 170 + extensionLength) {
+      throw new Error(label + " Token-2022 TransferFeeAmount TLV length or trailing extensions are invalid");
+    }
+    transferFeeAmount = Object.freeze({
+      extensionType,
+      withheldAmount: bytes.readBigUInt64LE(170).toString()
+    });
+  }
+
   return Object.freeze({
     mint: expectedMint,
     tokenProgram: expectedOwner,
     state: bytes[108],
     amount: bytes.readBigUInt64LE(64).toString(),
-    byteLength: bytes.length
+    byteLength: bytes.length,
+    transferFeeAmount
   });
 }
 
