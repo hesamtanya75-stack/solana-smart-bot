@@ -665,7 +665,7 @@ Arithmetic consistency check at the displayed six-decimal precision:
 - `43.585080 × 0.97 = 42.2775276`, which rounds to `42.277528` at six decimals; the screenshot-reported `42.277527` is retained verbatim and must not be silently changed.
 - `42.277527 × 0.97 = 41.00920119`, which rounds to the reported final `41.009201`.
 
-The first displayed transition differs by one unit at the sixth decimal from conventional rounding of the stated 3% calculation. Preserve the screenshot-reported values as observations; do not claim an independently recomputed exact fee result from raw historical Token-2022 mint bytes. The prior finalized transaction event evidence separately records gross output `43,585,080` raw units and event-reported output fee `1,307,553` raw units; those event values remain transaction metadata, not a substitute for historical mint TLV bytes.
+The displayed transitions are consistent with a 3% transfer fee rounded up to the next whole raw token unit: the first fee is 1.307553 ZOGE, leaving 42.277527 ZOGE; the second fee is 1.268326 ZOGE, leaving 41.009201 ZOGE. This arithmetic is a cross-check of the displayed amounts, not an independent decode of historical Token-2022 mint TLV bytes. The prior finalized transaction event evidence separately records gross output `43,585,080` raw units and event-reported output fee `1,307,553` raw units; those event values remain transaction metadata, not a substitute for historical mint TLV bytes.
 
 ### Explicit unresolved evidence
 
