@@ -644,3 +644,36 @@ The isolated V29 transaction workflow now preserves the complete JSON-RPC `getTr
 - Node CI run `51026436854` on the same commit: **272/272 PASS**, 0 failures.
 
 This closes the raw transaction JSON collection item. It does **not** close the historical PoolState/AmmConfig item. The historical verifier remains read-only and requires an archive endpoint that actually supports the historical `slot` parameter and returns context slot `484262363`. No paid archive plan was used or enabled for this run. Until the exact historical raw account bytes are returned and decoded, `historicalPoolStateVerified=false`, `historicalAmmConfigVerified=false`, and execution approval remains **BLOCKED**.
+
+
+## 12. Supplied Solscan screenshot reconciliation — 2026-12-22
+
+This section records the transaction-flow amounts supplied by the user from Solscan screenshots. It is a transaction-level observation record; it does not upgrade historical PoolState/AmmConfig account bytes or review any additional program.
+
+- Transaction: `4y9wM2cukoYRJnoS3vNNai9CJmrcdXWjaQNMuRx8rKrDyizFvWPmyBJtGSE8RWyMTgaZkrVD8EejaJwfPwjtFMEg`
+- Slot: `484262363`; result reported as SUCCESS.
+- Venue/instruction: Raydium CPMM.
+- Input: `0.00005037 ZEC`.
+- Output mint: ZOGE, `61ZExsqwkQdbSBDjkPYya4UFHGvCtDCTAzz34iYuf4A4`.
+- Reported transfer path:
+  - Vault → `3Vdbsh...`: `43.585080 ZOGE`.
+  - `3Vdbsh...` → `9LWBep...`: `42.277527 ZOGE`.
+  - Final received: `41.009201 ZOGE`.
+- Reported Token-2022 transfer fee: `300 bps` (3%) applied twice.
+
+Arithmetic consistency check at the displayed six-decimal precision:
+- `43.585080 × 0.97 = 42.2775276`, which rounds to `42.277528` at six decimals; the screenshot-reported `42.277527` is retained verbatim and must not be silently changed.
+- `42.277527 × 0.97 = 41.00920119`, which rounds to the reported final `41.009201`.
+
+The first displayed transition differs by one unit at the sixth decimal from conventional rounding of the stated 3% calculation. Preserve the screenshot-reported values as observations; do not claim an independently recomputed exact fee result from raw historical Token-2022 mint bytes. The prior finalized transaction event evidence separately records gross output `43,585,080` raw units and event-reported output fee `1,307,553` raw units; those event values remain transaction metadata, not a substitute for historical mint TLV bytes.
+
+### Explicit unresolved evidence
+
+- Historical PoolState raw bytes/decoded state at slot `484262363`: **UNVERIFIED / BLOCKED**.
+- Historical AmmConfig raw bytes/decoded state at slot `484262363`: **UNVERIFIED / BLOCKED**.
+- Program `EmTX93...zE4oEU`: **NOT REVIEWED**. Its full address and program identity must not be inferred from the abbreviated label.
+- Solscan screenshots support the transaction-level observations above only; they do not prove transaction-time PoolState/AmmConfig raw account contents.
+
+### Safety state
+
+**CLOSED.** Fail-Closed remains active. Execution approval remains **BLOCKED**. Mainnet signing, submission, and trading remain **OFF**. No runtime, worker, secrets, Cloudflare state, or execution path was changed.
