@@ -17,7 +17,7 @@
   "kv_namespaces": [
     {
       "binding": "BOT_STATE",
-      "id": "REPLACE_WITH_NEW_STAGING_KV_NAMESPACE_ID"
+      "id": "9b7b17998f9c43e9be8077026ef6b2d7"
     }
   ],
   "triggers": {
