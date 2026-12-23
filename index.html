@@ -919,6 +919,7 @@ async function getQuote(inMint,outMint,amount){
   return q;
 }
 async function execSwap(quote){
+  throw new Error("Live swap and Phantom submission are disabled in staging.");
   const p=phantom();if(!p||!wKey)throw new Error("Phantom نەبەستراوە");
   const sw=await jup("/swap",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
     quoteResponse:quote,userPublicKey:wKey,dynamicComputeUnitLimit:true,
@@ -931,6 +932,7 @@ async function execSwap(quote){
 }
 function sigLink(sig){return `<br>✅ ناردرا: <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer">${ltr(esc(sig.slice(0,12))+"…")}</a><br>باڵانس دوای چەند چرکەیەک نوێ دەبێتەوە.`}
 async function liveBuy(){
+  liveMsg("<span class='bad'>Live trading لە Staging داخراوە.</span>"); return;
   if(!(wKey&&last&&last.ok))return;
   if(!$("liveRisk").checked){liveMsg("<span class='bad'>سەرەتا خانەی ئاگادارییەکە دیاری بکە.</span>");return}
   $("liveBuy").disabled=true;liveMsg("نرخ لە Jupiter وەردەگیرێت…");
@@ -948,6 +950,7 @@ async function liveBuy(){
   finally{updateLive()}
 }
 async function liveSell(){
+  liveMsg("<span class='bad'>Live trading لە Staging داخراوە.</span>"); return;
   if(!(wKey&&last&&last.mint))return;
   $("liveSell").disabled=true;liveMsg("باڵانسی کۆین دەخوێندرێتەوە…");
   try{
@@ -2247,6 +2250,7 @@ async function analyze(as, raw) {
   return { plan, warns, danger, known, fee };
 }
 async function execute(as, info, say) {
+  throw new Error("Phantom signing and transaction submission are disabled in staging.");
   const p = phantom(); if (!p) throw new Error("Phantom نەبەستراوە");
   const cur = p.publicKey?.toString(); if (cur && cur !== W.addr) throw new Error("والێتی Phantom گۆڕاوە؛ لاپەڕەکە نوێ بکەرەوە.");
   const bh = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
