@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "solana-smart-bot-v29-staging",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-06",
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/",
+      "/index.html",
+      "/api/*",
+      "/health",
+      "/version"
+    ]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "BOT_STATE",
+      "id": "REPLACE_WITH_NEW_STAGING_KV_NAMESPACE_ID"
+    }
+  ]
+}
