@@ -53,6 +53,30 @@ jobs:
           echo "PASS: index.html is included by the ignore policy."
           echo "PASS: representative code, config, docs, and workflow files are excluded."
 
+      - name: Audit the tracked static-asset allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -d '' candidates < <(git ls-files -co --exclude-standard -z)
+          included=()
+
+          for path in "${candidates[@]}"; do
+            if ! git -c core.excludesFile=.assetsignore check-ignore --no-index -q "$path"; then
+              included+=("$path")
+            fi
+          done
+
+          printf 'Static-asset candidates allowed by .assetsignore:\n'
+          printf '%s\n' "${included[@]}"
+
+          if [[ "${#included[@]}" -ne 1 || "${included[0]}" != "index.html" ]]; then
+            echo "::error::Expected exactly index.html in the tracked static-asset allowlist."
+            exit 1
+          fi
+
+          echo "PASS: the tracked asset allowlist contains only index.html."
+
       - name: Compile Worker without deploying
         run: npx --yes wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
 
