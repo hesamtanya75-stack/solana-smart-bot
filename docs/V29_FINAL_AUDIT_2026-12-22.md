@@ -360,3 +360,32 @@ Safety gates remain unchanged: Fail-Closed ON; Mainnet trading/signing/submissio
 - Node tests workflow run `51131133839`: SUCCESS; **361 PASS / 0 FAIL**. Safety tests and isolated V29 ZIP/SHA-256 packaging/upload steps also completed successfully.
 - This commit changes the audit document only; it does not change executable code, transaction guards, signing boundaries, or live configuration.
 - CPMM Source Equivalence run `51129367373` remains separately in progress at the pinned Raydium CPMM binary rebuild step; its final rebuilt-hash comparison has not yet completed.
+
+## Isolated V29 continuation verification — 2026-12-23
+
+Verified branch: `v29-completion-isolated`
+Verified HEAD: `4ddf38c891f89a856bb6b17a1bf5037a0bd7ed83`
+
+### CI results at this HEAD
+
+- Node tests workflow run [51244737289](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51244737289): SUCCESS; **361/361 PASS, 0 FAIL**.
+- The Node workflow also packaged and uploaded the isolated branch snapshot and checksum successfully.
+- CPMM source-equivalence workflow run [51244737410](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51244737410): SUCCESS.
+- CPMM workflow checked out the exact isolated event commit, completed read-only account decoding and PDA/vault validation, rebuilt the pinned candidate source, and reported:
+  - Mainnet-observed executable hash: `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`
+  - Rebuilt executable hash: `7e691824f591590ed44f5716ffc5e1040914e3aaa9ee4effdc47f50951a4f83e`
+  - Raw rebuilt ELF SHA-256: `2d9e1c76fd3f760542b19067f3eafaef5febb66bcbfe86bb09f5c7c7b16591de`
+  - Workflow's Mainnet observation slot: `472718301`
+  - Result: `SOURCE_EQUIVALENCE=PASS`
+
+### Evidence boundary and unresolved blockers
+
+This source-equivalence result is tied to the workflow's recorded Mainnet observation at slot `472718301`. It is **not** historical PoolState/AmmConfig evidence for transaction slot `484262363`, and it must not be used as a substitute for that requested historical snapshot.
+
+The latest CI pass does not resolve:
+- Historical PoolState/AmmConfig and vault account bytes at slot `484262363`.
+- Proof-of-Audits audit-to-live traceability (reported 0/14 matched).
+- Deployed Jupiter `route_v2` minimum-output processor semantics or Token-2022 gross/net fee semantics.
+
+The code and workflow inspection found no justified runtime-code change to make in this continuation. No runtime files were changed by this audit update. Fail-Closed remains ON; execution approval remains BLOCKED; mainnet trading/signing/submission remain OFF. No PR merge or production deployment is authorized.
+
