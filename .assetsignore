@@ -1,0 +1,4 @@
+# Only the self-contained public dashboard is uploaded as a static asset.
+# All other repository files (including worker code, config, docs, tests, and secrets) stay private.
+*
+!index.html
