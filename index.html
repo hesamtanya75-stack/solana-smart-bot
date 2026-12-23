@@ -920,15 +920,6 @@ async function getQuote(inMint,outMint,amount){
 }
 async function execSwap(quote){
   throw new Error("Live swap and Phantom submission are disabled in staging.");
-  const p=phantom();if(!p||!wKey)throw new Error("Phantom نەبەستراوە");
-  const sw=await jup("/swap",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-    quoteResponse:quote,userPublicKey:wKey,dynamicComputeUnitLimit:true,
-    prioritizationFeeLamports:{priorityLevelWithMaxLamports:{maxLamports:1000000,priorityLevel:"high"}}})});
-  if(!sw.swapTransaction)throw new Error("مامەڵە دروست نەکرا");
-  const res=await p.request({method:"signAndSendTransaction",params:{message:b58(b64bytes(sw.swapTransaction))}});
-  const sig=res?.signature||res;
-  if(!sig||typeof sig!=="string")throw new Error("واژۆ وەرنەگیرا");
-  return sig;
 }
 function sigLink(sig){return `<br>✅ ناردرا: <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer">${ltr(esc(sig.slice(0,12))+"…")}</a><br>باڵانس دوای چەند چرکەیەک نوێ دەبێتەوە.`}
 async function liveBuy(){
@@ -2251,31 +2242,6 @@ async function analyze(as, raw) {
 }
 async function execute(as, info, say) {
   throw new Error("Phantom signing and transaction submission are disabled in staging.");
-  const p = phantom(); if (!p) throw new Error("Phantom نەبەستراوە");
-  const cur = p.publicKey?.toString(); if (cur && cur !== W.addr) throw new Error("والێتی Phantom گۆڕاوە؛ لاپەڕەکە نوێ بکەرەوە.");
-  const bh = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
-  const ixs = []; const f = info.fee;
-  if (S.fast) { ixs.push(ixCuLimit(f.limit), ixCuPrice(Number(f.price))); }
-  if (as.id === "SOL") ixs.push(ixTransfer(W.addr, info.plan.to, info.raw));
-  else {
-    if (info.plan.needAta) ixs.push(ixCreateAta(W.addr, info.plan.ata, info.plan.to, as.id, as.prog));
-    ixs.push(ixTransferChecked(info.plan.srcAta, as.id, info.plan.ata, W.addr, info.raw, as.dec, as.prog));
-  }
-  const tx = serializeTx(buildMessage(W.addr, bh.value.blockhash, ixs));
-  say("لە Phantom واژۆ بکە…");
-  const res = await p.request({ method: "signAndSendTransaction", params: { message: enc58(tx) } });
-  const sig = res?.signature || res; if (!sig || typeof sig !== "string") throw new Error("واژۆ وەرنەگیرا");
-  say("ناردرا؛ چاوەڕێی پشتڕاستکردنەوە…");
-  const t0 = Date.now();
-  while (Date.now() - t0 < 75000) {
-    await new Promise(r => setTimeout(r, 1500));
-    try {
-      const st = (await rpc("getSignatureStatuses", [[sig], { searchTransactionHistory: true }]))?.value?.[0];
-      if (st?.err) { const er = new Error("مامەڵەکە لەسەر تۆڕ شکستی هێنا: " + JSON.stringify(st.err)); er.sig = sig; throw er; }
-      if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) return sig;
-    } catch (e) { if (e.sig) throw e; }
-  }
-  const er = new Error("هێشتا پشتڕاست نەکراوەتەوە؛ لە Solscan بیپشکنە."); er.sig = sig; throw er;
 }
 
 /* ------------------------------------------------------------------ events + connection */
