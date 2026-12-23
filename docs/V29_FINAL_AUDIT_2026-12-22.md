@@ -389,3 +389,22 @@ The latest CI pass does not resolve:
 
 The code and workflow inspection found no justified runtime-code change to make in this continuation. No runtime files were changed by this audit update. Fail-Closed remains ON; execution approval remains BLOCKED; mainnet trading/signing/submission remain OFF. No PR merge or production deployment is authorized.
 
+
+
+## Exact isolated documentation HEAD CI follow-up — 2026-12-23
+
+- Documentation commit under test: `654d3bd7cd883989b4d7d7869b6dde869e75055b`.
+- Node workflow run [51259391859](https://github.com/hesamtanya75-stack/solana-smart-bot/actions/runs/51259391859) checked out this exact commit on `v29-completion-isolated` and completed SUCCESS.
+- Raw job log confirms **361 tests, 361 pass, 0 fail, 0 skipped**. Safety tests completed successfully.
+- The workflow packaged the isolated snapshot and checksum and uploaded artifact ID `17632091908`. ZIP SHA-256: `736e37a01511ad58434d645bb3d1a75d55f9605970e2592cb931335950a0c56b`.
+- This is an exact-HEAD Node test and packaging PASS. It is not a fresh Transaction Guard workflow run or a new CPMM source-equivalence run on this documentation-only commit. The previously recorded Transaction Guard and CPMM source-equivalence results remain tied to their stated code commits.
+- The combined commit status also reports the separate Deno Deploy status check as FAILURE. This is not a Node test failure and no deployment was attempted. The earlier audit records the Deno organization billing-suspension message; this check does not independently establish a changed billing state.
+- Only this audit document changed in commit `654d3bd`; no runtime files, workflow definitions, worker, Cloudflare resources, secrets, namespace, Durable Objects, or live state were modified.
+
+### Remaining external evidence requests — closure criteria
+
+1. **Historical CPMM transaction-position state:** obtain provider-authenticated Base64 account responses for PoolState, AmmConfig, Token-2022 Vault0, and SPL Vault1 at slot `484262363` and the exact target transaction index, including owner, executable flag, context/lastUpdatedAt cursor, byte length, and SHA-256. Validate all four against the pinned layouts and PDA/mint/vault identities. Do not substitute current snapshots or token-balance metadata.
+2. **Audit-to-live 14/14 mapping:** obtain from each audit provider the exact reviewed commit, report identifier, instruction name, handler source path(s), review scope and exclusions, and an independently checkable mapping from that reviewed source to the POA-rebuilt live-source commit. Require one row per instruction; do not infer mappings from program-level reports.
+3. **Jupiter V6 route_v2 semantics:** obtain the exact deployed processor/source revision and authoritative evidence for the minimum-output arithmetic, rounding, comparison operand, Token-2022 fee calculation/order, and gross-versus-net behavior. Correlate with confirmed transactions and raw mint/destination-account fee-extension state at the relevant epoch. Until independently verified, retain both verification flags as false.
+
+These are external evidence dependencies, not code tasks that can be truthfully closed by adding local fixtures or changing approval flags. V29 remains **BLOCKED — NOT APPROVED FOR LIVE EXECUTION**.
