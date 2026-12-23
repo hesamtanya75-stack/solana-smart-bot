@@ -800,7 +800,25 @@ function paperBuyNow(){
   P.trades.push({mint:last.mint,name:last.name,symbol:last.symbol,amount:5,buy:last.price,cur:last.price,tokens:5/last.price,sold:false,bAt:Date.now()});
   saveP();renderP();status("کڕینی خەیاڵی ($5) ئەنجام درا؛ هیچ پارەی ڕاستەقینە نەچووە.");
 }
-function paintAuto(){$("botStart").style.opacity=autoOn?.55:1;$("botStop").style.opacity=autoOn?1:.55}
+function paintAuto(){
+  $("botStart").style.opacity=autoOn?.55:1;$("botStop").style.opacity=autoOn?1:.55;
+  const state=$("paperBotState");
+  if(state)state.textContent=autoOn?"🟢 بۆتی خەیاڵی چالاکە":"🔴 بۆتی خەیاڵی ڕاوەستاوە";
+}
+function setPaperAutoLocal(v){
+  if(TOKEN){
+    const m=$("paperMsg");
+    if(m)m.textContent="بۆتی خەیاڵیی ناوخۆیی تەنها کاتێک بەکاردێت کە لە بۆتی سێرڤەر دەرچووبیت؛ هیچ گۆڕانکارییەکی سێرڤەر ناکرێت.";
+    return false;
+  }
+  autoOn=!!v;
+  try{localStorage.setItem("ssb_auto",autoOn?"1":"0")}catch(e){}
+  paintAuto();
+  const m=$("paperMsg");
+  if(m)m.textContent=autoOn?"بۆتی خەیاڵی چالاک بوو؛ تەنها لەم براوزەرە و بە $5ـی خەیاڵی کار دەکات.":"بۆتی خەیاڵی ڕاوەستاوە.";
+  return true;
+}
+window.paperSetAutoLocal=setPaperAutoLocal;
 async function setAuto(v){
   if(TOKEN){
     try{
@@ -1266,12 +1284,18 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
     pb.className = "btns2";
     pb.style.marginTop = "10px";
     pb.innerHTML =
+      '<button type="button" class="btn green sm" id="paperStart">▶️ دەستپێکردنی بۆتی خەیاڵی</button>' +
+      '<button type="button" class="btn red sm" id="paperStop">⏸️ ڕاوەستاندنی بۆتی خەیاڵی</button>' +
+      '<p class="note" id="paperBotState" role="status" style="grid-column:1/-1"></p>' +
       '<button type="button" class="btn red sm" id="paperClear">🗑️ سڕینەوەی کرێنە داخراوەکان</button>' +
       '<button type="button" class="btn sm" id="paperResetAll" style="background:#252058;border:1px solid var(--line)">♻️ ڕیسێتی تەواو ($100)</button>' +
       '<p class="note" id="paperMsg" role="status" style="grid-column:1/-1"></p>';
     paper.appendChild(pb);
+    pb.querySelector("#paperStart").addEventListener("click", function () { window.paperSetAutoLocal(true); });
+    pb.querySelector("#paperStop").addEventListener("click", function () { window.paperSetAutoLocal(false); });
     pb.querySelector("#paperClear").addEventListener("click", function () { window.paperServerReset("history"); });
     pb.querySelector("#paperResetAll").addEventListener("click", function () { window.paperServerReset("all"); });
+    if (typeof window.paperSetAutoLocal === "function") window.paperSetAutoLocal(false);
     if (trades) paper.appendChild(trades);
     card.parentNode.insertBefore(paper, card.nextSibling);
   }
