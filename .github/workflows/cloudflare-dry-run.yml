@@ -33,8 +33,28 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Validate .assetsignore policy
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if git check-ignore --no-index -q index.html; then
+            echo "::error::index.html is unexpectedly ignored"
+            exit 1
+          fi
+
+          for path in worker.js package.json wrangler.jsonc README.md .github/workflows/cloudflare-dry-run.yml; do
+            if ! git check-ignore --no-index -q "$path"; then
+              echo "::error::$path is not ignored by .assetsignore"
+              exit 1
+            fi
+          done
+
+          echo "PASS: index.html is included by the ignore policy."
+          echo "PASS: representative code, config, docs, and workflow files are excluded."
+
       - name: Compile Worker without deploying
-        run: npx --yes wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
+        run: npx --yes wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run" --log-level debug
 
       - name: Record dry-run output files
         if: success()
