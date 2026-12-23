@@ -16,3 +16,7 @@ Wallet-embed.js
 
 bot/worker.js
 bot/wrangler.jsonc
+
+# Never publish repository metadata or installed dependencies as static assets.
+.git/
+node_modules/
