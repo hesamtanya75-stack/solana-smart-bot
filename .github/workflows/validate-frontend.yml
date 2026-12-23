@@ -7,6 +7,8 @@ on:
       - "index.html"
       - "worker.js"
       - "staging-worker.js"
+      - "wrangler.jsonc"
+      - ".assetsignore"
       - ".github/workflows/validate-frontend.yml"
   pull_request:
     branches: [main]
@@ -26,7 +28,7 @@ jobs:
         with:
           node-version: 20
 
-      - name: Validate inline JavaScript
+      - name: Validate inline JavaScript and Workers
         shell: bash
         run: |
           python3 - <<'PY'
@@ -34,10 +36,10 @@ jobs:
           import re
 
           html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script>", html, re.IGNORECASE)
+          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", html, re.IGNORECASE)
           if not scripts:
               raise SystemExit("No inline JavaScript blocks found")
-          Path("/tmp/frontend-check.js").write_text("\n;\n".join(scripts), encoding="utf-8")
+          Path("/tmp/frontend-check.js").write_text("\\n;\\n".join(scripts), encoding="utf-8")
           print(f"Found {len(scripts)} inline JavaScript block(s)")
           PY
           node --check /tmp/frontend-check.js
@@ -45,3 +47,6 @@ jobs:
           node --check /tmp/worker-check.mjs
           cp staging-worker.js /tmp/staging-worker-check.mjs
           node --check /tmp/staging-worker-check.mjs
+
+      - name: Wrangler deploy dry-run (no deployment)
+        run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/wrangler-dry-run --config wrangler.jsonc
