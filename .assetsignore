@@ -12,6 +12,7 @@ wrangler.jsonc
 README.md
 .github/
 assetsignore
+Wallet-embed.js
 
 bot/worker.js
 bot/wrangler.jsonc
