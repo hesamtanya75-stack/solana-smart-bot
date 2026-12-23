@@ -23,14 +23,29 @@ concurrency:
 
 jobs:
   reproducible-build:
+    # Never run this evidence workflow from main or another branch.
+    if: github.ref == 'refs/heads/v29-completion-isolated'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - name: Checkout isolated V29 branch
+      - name: Checkout exact isolated V29 event commit
         uses: actions/checkout@v4
         with:
-          ref: v29-completion-isolated
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Assert immutable isolated-branch checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/v29-completion-isolated"
+          checked_out="$(git rev-parse HEAD)"
+          test "$checked_out" = "$GITHUB_SHA"
+          {
+            echo "event_branch=$GITHUB_REF_NAME"
+            echo "event_commit=$GITHUB_SHA"
+            echo "checked_out_commit=$checked_out"
+          } | tee raydium-cpmm-checkout-evidence.txt
 
       - name: Record pinned CPMM deployment evidence
         shell: bash
