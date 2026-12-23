@@ -1,0 +1,64 @@
+name: V29 Staging Config Dry Run
+
+on:
+  push:
+    branches:
+      - v29-completion-isolated
+    paths:
+      - ".github/workflows/v29-staging-dry-run.yml"
+      - "wrangler.staging.jsonc"
+      - ".assetsignore"
+      - "worker.js"
+      - "index.html"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v29-staging-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  staging-config-dry-run:
+    if: github.ref == 'refs/heads/v29-completion-isolated'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated V29 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v29-completion-isolated
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate staging configuration and asset allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF_NAME}" = "v29-completion-isolated"
+          test -f wrangler.staging.jsonc
+          test -f worker.js
+          test -f index.html
+          test -f .assetsignore
+          node <<'NODE'
+          const fs = require("node:fs");
+          const assert = require("node:assert/strict");
+          const config = JSON.parse(fs.readFileSync("wrangler.staging.jsonc", "utf8"));
+          assert.equal(config.name, "solana-smart-bot-v29-staging", "Unexpected Worker name");
+          assert.equal(config.main, "worker.js", "Unexpected Worker entry point");
+          assert.equal(config.kv_namespaces?.length, 1, "Expected exactly one staging KV binding");
+          assert.equal(config.kv_namespaces[0].id, "9b7b17998f9c43e9be8077026ef6b2d7", "Unexpected KV namespace ID");
+          assert.deepEqual(config.triggers?.crons, [], "Cron triggers must remain disabled");
+          assert.equal(config.routes, undefined, "Custom routes are not allowed in staging dry-run config");
+          const ignore = fs.readFileSync(".assetsignore", "utf8");
+          assert.match(ignore, /^\*\s*$/m, "Asset ignore-all rule is missing");
+          assert.match(ignore, /^!index\.html\s*$/m, "Only index.html should be allowlisted");
+          console.log("Staging config and static-asset allowlist checks passed.");
+          NODE
+
+      - name: Wrangler compile-only dry run (no deployment)
+        run: npx --yes wrangler@4 deploy --dry-run --config wrangler.staging.jsonc
