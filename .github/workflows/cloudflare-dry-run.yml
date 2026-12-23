@@ -8,6 +8,7 @@ on:
     paths:
       - ".assetsignore"
       - "wrangler.jsonc"
+      - "wrangler.staging.jsonc"
       - "worker.js"
       - ".github/workflows/cloudflare-dry-run.yml"
 
@@ -78,7 +79,7 @@ jobs:
           echo "PASS: the tracked asset allowlist contains only index.html."
 
       - name: Compile Worker without deploying
-        run: npx --yes wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
+        run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
 
       - name: Record dry-run output files
         if: success()
