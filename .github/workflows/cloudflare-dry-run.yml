@@ -54,7 +54,7 @@ jobs:
           echo "PASS: representative code, config, docs, and workflow files are excluded."
 
       - name: Compile Worker without deploying
-        run: npx --yes wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run" --log-level debug
+        run: npx --yes wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
 
       - name: Record dry-run output files
         if: success()
