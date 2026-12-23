@@ -38,13 +38,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          if git check-ignore --no-index -q index.html; then
+          if git check-ignore --no-index --exclude-from=.assetsignore -q index.html; then
             echo "::error::index.html is unexpectedly ignored"
             exit 1
           fi
 
           for path in worker.js package.json wrangler.jsonc README.md .github/workflows/cloudflare-dry-run.yml; do
-            if ! git check-ignore --no-index -q "$path"; then
+            if ! git check-ignore --no-index --exclude-from=.assetsignore -q "$path"; then
               echo "::error::$path is not ignored by .assetsignore"
               exit 1
             fi
