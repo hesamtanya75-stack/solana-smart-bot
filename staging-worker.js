@@ -5,6 +5,7 @@
 import base from "./worker.js";
 
 const blocked = new Set(["/api/live"]);
+const blockedPrefixes = ["/api/live/"];
 
 function disabledResponse() {
   return new Response(JSON.stringify({
@@ -22,7 +23,7 @@ function disabledResponse() {
 export default {
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
-    if (blocked.has(path) || path === "/live" || path.startsWith("/live/")) {
+    if (blocked.has(path) || blockedPrefixes.some(prefix => path.startsWith(prefix)) || path === "/live" || path.startsWith("/live/")) {
       return disabledResponse();
     }
     return base.fetch(request, env, ctx);
