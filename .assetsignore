@@ -1,0 +1,14 @@
+# Server-side code/config: bundle worker.js through staging-worker.js,
+# but never publish these files as browser-accessible static assets.
+worker.js
+live-worker.js
+live-trading.js
+staging-worker.js
+server.js
+main.ts
+package.json
+package-lock.json
+wrangler.jsonc
+README.md
+.github/
+assetsignore
