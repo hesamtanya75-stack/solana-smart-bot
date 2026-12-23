@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "solana-smart-bot-new",
-  "main": "live-worker.js",
+  "name": "solana-smart-bot-new-design-staging",
+  "main": "staging-worker.js",
   "compatibility_date": "2026-11-06",
   "observability": {
     "logs": {
@@ -23,12 +23,7 @@
   "kv_namespaces": [
     {
       "binding": "BOT_STATE",
-      "id": "f51746fea25e4b56a28bdcf2aa9b4065"
+      "id": "2890ba4fc83841ea91bb453fb0df17b9"
     }
-  ],
-  "triggers": {
-    "crons": [
-      "* * * * *"
-    ]
-  }
+  ]
 }
