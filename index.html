@@ -1292,6 +1292,21 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
   var start = fresh("botStart");
   var stop = fresh("botStop");
 
+  // Staging is intentionally read-only for the real trading controls.
+  // Keep both controls visibly disabled; never send live settings/automation writes.
+  [start, stop].forEach(function (button) {
+    if (!button) return;
+    button.disabled = true;
+    button.setAttribute("aria-disabled", "true");
+    button.title = "Live trading is disabled in Staging";
+  });
+  var stagingNotice = document.createElement("div");
+  stagingNotice.className = "live-staging-notice";
+  stagingNotice.setAttribute("role", "status");
+  stagingNotice.style.cssText = "margin-top:12px;padding:11px 13px;border:1px solid rgba(251,191,36,.5);border-radius:12px;background:rgba(251,191,36,.10);color:#fde68a;font-size:13px;line-height:1.7";
+  stagingNotice.textContent = "🔒 Staging: دەستپێکردن و وەستاندنی بۆتی ڕاستەقینە لێرە ناچالاکە. تەنها دۆخی خوێندنەوە و بۆتی خەیاڵی بۆ تاقیکردنەوە بەکاربهێنە.";
+  card.appendChild(stagingNotice);
+
   function tok() { try { return localStorage.getItem("ssb_token") || ""; } catch (e) { return ""; } }
   function call(path, method, body) {
     return fetch(path, {
@@ -1339,21 +1354,7 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
     }).catch(function (e) { msg.textContent = "هەڵە: " + e.message; });
   }
 
-  if (start) start.addEventListener("click", function () {
-    if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
-    if (!confirm("بۆتی ڕاستەقینە دەست پێدەکات و بە پارەی ڕاستەقینە دەکڕێت. دڵنیایت؟")) return;
-    call("/live/settings", "POST", { enabled: true }).then(function (r) {
-      if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
-      return call("/api/automation", "POST", { enabled: true, paused: false }).then(refresh);
-    });
-  });
-  if (stop) stop.addEventListener("click", function () {
-    if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
-    call("/live/settings", "POST", { enabled: false }).then(function (r) {
-      if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
-      return call("/api/automation", "POST", { enabled: false }).then(refresh);
-    });
-  });
+  // No POST /live/settings or /api/automation calls are permitted from Staging.
 
   refresh();
   setInterval(refresh, 6000);
