@@ -1,0 +1,43 @@
+name: Cloudflare Wrangler dry run
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - v29-completion-isolated
+    paths:
+      - ".assetsignore"
+      - "wrangler.jsonc"
+      - "worker.js"
+      - ".github/workflows/cloudflare-dry-run.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-dry-run-v29-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wrangler-dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out isolated V29 branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Compile Worker without deploying
+        run: npx --yes wrangler@4 deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run"
+
+      - name: Record dry-run output files
+        if: success()
+        run: |
+          echo "Wrangler dry-run completed. Output directory contents:"
+          find "$RUNNER_TEMP/wrangler-dry-run" -maxdepth 2 -type f -printf '%P\n' | sort
