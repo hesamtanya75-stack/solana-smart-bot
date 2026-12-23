@@ -12,3 +12,6 @@ wrangler.jsonc
 README.md
 .github/
 assetsignore
+
+bot/worker.js
+bot/wrangler.jsonc
