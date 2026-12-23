@@ -139,6 +139,20 @@ main>#demoPanel{grid-column:1/-1;min-width:0;min-height:0;padding:12px!important
 
 
 
+
+/* V29 verified engineering status panel — display only; no execution controls */
+#v29Status{display:block!important;min-width:0;padding:13px;border:1px solid #3b5285;border-radius:16px;background:linear-gradient(135deg,#111b3b,#071b2c);box-shadow:0 0 16px #5141a522}
+#v29Status h2{margin:0 0 5px;color:#e2dcff;font-size:16px}
+#v29Status .v29-sub{margin:0 0 10px;color:#b9cbe5;font-size:10px;line-height:1.5}
+#v29Status .v29-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#v29Status .v29-item{min-width:0;padding:9px;border:1px solid #2b426d;border-radius:10px;background:#0a1931}
+#v29Status .v29-item b{display:block;margin-bottom:4px;font-size:11px}
+#v29Status .v29-item span{display:block;font-size:10px;line-height:1.5;color:#c4d2e8;overflow-wrap:anywhere}
+#v29Status .v29-pass{color:#39e7a4}
+#v29Status .v29-block{color:#ffd166}
+#v29Status .v29-foot{margin:9px 0 0!important;color:#ffd166;font-size:10px!important;line-height:1.5}
+@media(max-width:390px){#v29Status{padding:10px}#v29Status .v29-grid{gap:6px}#v29Status .v29-item{padding:7px}}
+
 </style>
 <style id="SB_FINAL_PURPLE_GLASS">
 /* ===== USER DESIGN ADAPTATION: purple glass / compact mobile ===== */
@@ -272,6 +286,21 @@ main>.panel{
 <p>پشکنینی لیکوییدیتی، خاوەنەکان و مەترسی</p>
 </header>
 <div class="safety-strip"><span class="safety-dot"></span><strong>پشکنینی سەلامەتیی Solana</strong><span>تەنها تاقیکردنەوەی خەیاڵی</span></div>
+
+<section id="v29Status" aria-label="دۆخی پڕۆژەی V29">
+  <h2>🧩 دۆخی پڕۆژەی Solana Smart Bot – V29</h2>
+  <p class="v29-sub">پوختەی بەڵگە و تاقیکردنەوەکانی Branch ـی v29-completion-isolated. ئەم بەشە تەنها پیشاندانی دۆخە و هیچ مامەڵە یان واژۆیەک جێبەجێ ناکات.</p>
+  <div class="v29-grid">
+    <div class="v29-item"><b class="v29-pass">✓ Node CI — PASS</b><span>دوایین workflow ـی پشتڕاستکراو سەرکەوتوو بوو؛ Run #3998.</span></div>
+    <div class="v29-item"><b class="v29-pass">✓ Raydium CPMM Transaction Evidence — PASS</b><span>بەڵگەی مامەڵە و مشتەقکردنی PDA پشتڕاست کراوەتەوە؛ بەڵگەی تەواوی historical state نییە.</span></div>
+    <div class="v29-item"><b class="v29-block">! Audit-to-Live — BLOCKED</b><span>0/14 MATCH. بەڵگەی ڕاپۆرت و commit ـی پشکنراو بۆ هەر handler پێویستە.</span></div>
+    <div class="v29-item"><b class="v29-block">! Jupiter V6 / Token-2022 — BLOCKED</b><span>Minimum output و fee semantics هێشتا پشتڕاست نەکراونەتەوە.</span></div>
+    <div class="v29-item"><b class="v29-block">! Historical CPMM Accounts — BLOCKED</b><span>Raw PoolState، AmmConfig و Vault bytes لە slot 484262363 بەردەست نین.</span></div>
+    <div class="v29-item"><b class="v29-block">! Execution Approval — BLOCKED</b><span>Mainnet trading، signing و submission ناچالاکن؛ Fail-Closed چالاکە.</span></div>
+  </div>
+  <p class="v29-foot">تێبینی: PASS ـی CI بە مانای تەواوبوونی audit یان مۆڵەتی trading نییە. هیچ deploy ـێکی production لەم گۆڕانکارییەدا نەکراوە.</p>
+</section>
+
 
 <details id="extraInfo" open><summary>➕ بەشی زانیارییە زیادەکان (باڵانس و ئاماری تاقیکردنەوە)</summary>
 <section class="dashboard" aria-label="پوختەی داشبۆرد">
