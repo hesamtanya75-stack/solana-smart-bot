@@ -1295,7 +1295,7 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
     pb.querySelector("#paperStop").addEventListener("click", function () { window.paperSetAutoLocal(false); });
     pb.querySelector("#paperClear").addEventListener("click", function () { window.paperServerReset("history"); });
     pb.querySelector("#paperResetAll").addEventListener("click", function () { window.paperServerReset("all"); });
-    if (typeof window.paperSetAutoLocal === "function") window.paperSetAutoLocal(false);
+    if (typeof paintAuto === "function") paintAuto();
     if (trades) paper.appendChild(trades);
     card.parentNode.insertBefore(paper, card.nextSibling);
   }
