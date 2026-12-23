@@ -19,5 +19,8 @@
       "binding": "BOT_STATE",
       "id": "REPLACE_WITH_NEW_STAGING_KV_NAMESPACE_ID"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": []
+  }
 }
