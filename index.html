@@ -343,6 +343,70 @@ nav.bar>div{pointer-events:auto}
 body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-padding-bottom:calc(260px + env(safe-area-inset-bottom))!important}
 .wl-toast{bottom:calc(210px + env(safe-area-inset-bottom))!important}
 }}
+
+/* ===== Staging visual refresh: layout and readability only ===== */
+:root{
+  --bg:#070b18;--line:rgba(148,163,255,.22);--text:#f5f7ff;--muted:#aeb8d0;
+  --violet:#8b7bff;--green:#22c55e;--blue:#4388ff;--red:#f05270;--amber:#f6c453;
+}
+body{
+  padding-left:14px!important;padding-right:14px!important;
+  background:radial-gradient(ellipse 90% 24% at 50% 0,rgba(91,55,190,.22),transparent 72%),#070b18!important;
+}
+.wrap{zoom:1!important;max-width:920px!important;gap:14px!important}
+.box,.box.half{
+  border:1px solid rgba(148,163,255,.18)!important;border-radius:18px!important;
+  background:linear-gradient(155deg,rgba(20,27,54,.98),rgba(10,15,34,.98))!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.22)!important;padding:16px!important;
+}
+.box.half{background:linear-gradient(155deg,rgba(22,29,59,.98),rgba(11,17,38,.98))!important}
+h2{font-size:17px!important;line-height:1.45;margin-bottom:12px!important;gap:9px!important}
+.note,.hint,.extra,#liveOut,.trade,details,summary,.wallet,.wallet button{font-size:14px}
+.search{height:54px;border-radius:14px;background:#0b1328;border-color:rgba(148,163,255,.3)}
+.btn{min-height:48px;border-radius:13px;font-size:14px;box-shadow:none!important}
+.btn.blue{background:linear-gradient(110deg,#2563eb,#477cf5)}
+.btn.green{background:linear-gradient(110deg,#059669,#16a36b)}
+.btn.red{background:linear-gradient(110deg,#d93655,#ef526c)}
+.stats{gap:4px}
+.stats span{font-size:12px}
+.stats b{font-size:16px}
+.botcard{background:linear-gradient(145deg,#21154e,#101a3b)!important;border-color:rgba(167,139,250,.32)!important}
+.live{background:linear-gradient(145deg,#281727,#15172e)!important;border-color:rgba(240,82,112,.3)!important}
+nav.bar{background:rgba(7,11,24,.94)!important}
+nav.bar>div{max-width:920px;border-color:rgba(148,163,255,.2);background:rgba(14,20,42,.97);box-shadow:0 8px 28px rgba(0,0,0,.35)}
+nav.bar button[aria-selected="true"]{background:#3b327e}
+@media(max-width:640px){
+  body{padding-left:10px!important;padding-right:10px!important}
+  .wrap{grid-template-columns:minmax(0,1fr)!important;gap:11px!important}
+  .box.half{grid-column:1/-1}
+  .box,.box.half{padding:14px!important;border-radius:16px!important}
+  header.box{padding:4px 2px 8px!important}
+  .title h1{font-size:clamp(18px,5vw,24px)!important}
+  .title p{font-size:13px!important}
+  .shield{width:60px!important;font-size:10px!important}
+  .shield svg{width:36px!important;height:36px!important}
+  .sol{width:42px!important}
+  .av{width:66px!important;height:66px!important}
+  .tm h3{font-size:21px!important}
+  .chg{min-width:82px!important;font-size:17px!important}
+  .stats b{font-size:14px!important}
+  .stats span{font-size:11px!important}
+  .botcard .bot{grid-template-columns:minmax(0,1fr) 112px!important}
+  .sg{gap:6px!important}
+  .sg div{padding:10px 5px!important}
+  .sg b{font-size:14px!important}
+  .hero .big{font-size:27px!important}
+  .acts .btn{min-height:50px!important;font-size:14px!important}
+  nav.bar{padding-left:8px!important;padding-right:8px!important}
+}
+@media(max-width:370px){
+  .botcard .bot{grid-template-columns:minmax(0,1fr)!important}
+  .btns,.btns2{gap:6px!important}
+  .btn{font-size:12px!important;padding-left:5px!important;padding-right:5px!important}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;row-gap:10px}
+  .stats div:nth-child(3){border-inline-start:0}
+}
+
 </style>
 </head>
 <body data-tab="scan">
