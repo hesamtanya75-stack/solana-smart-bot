@@ -2639,6 +2639,8 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
       put("v29LiveState",data.liveTradingEnabled===false&&data.signingEnabled===false&&data.submissionEnabled===false?"OFF":"BLOCKED");
       put("v29Manifest",data.manifestStatus||"BLOCKED");
       put("v29ProgramCount",(Number(data.approvedProgramCount)||0)+" / "+(Number(data.programCount)||0)+" approved");
+      var countEl=document.getElementById("v29ProgramCount");
+      if(countEl){countEl.dir="ltr";countEl.style.unicodeBidi="isolate";countEl.style.textAlign="left";}
       put("v29MinOutput",flag(data.jupiter&&data.jupiter.minimumOutputVerified));
       put("v29TokenFees",flag(data.jupiter&&data.jupiter.token2022FeeSemanticsVerified));
       var time=data.transactionTimeEvidence||{};
