@@ -2628,7 +2628,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   function put(id,value){var el=document.getElementById(id);if(el)el.textContent=String(value);}
   function flag(value){return value===true?"PASS":value===false?"UNVERIFIED":"UNVERIFIED";}
   async function loadV29Status(force){
-    if(busy||!window.TOKEN)return;
+    if(busy||!(typeof TOKEN!=="undefined"&&TOKEN))return;
     if(!force&&Date.now()-lastLoaded<20000)return;
     busy=true;put("v29LoadState","پشکنین دەکرێت…");
     try{
@@ -2664,7 +2664,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   var btn=document.getElementById("v29Refresh");
   if(btn)btn.addEventListener("click",function(){loadV29Status(true)});
   setInterval(function(){
-    if(document.body.dataset.tab==="profile"&&window.TOKEN)loadV29Status(false);
+    if(document.body.dataset.tab==="profile"&&typeof TOKEN!=="undefined"&&TOKEN)loadV29Status(false);
   },5000);
   window.addEventListener("v29-status-refresh",function(){loadV29Status(true)});
 })();
