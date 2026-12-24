@@ -2118,8 +2118,8 @@ const CSS = `
 #wl{grid-column:1/-1;display:grid;gap:10px;font-family:inherit;color:#f4f2ff}
 body:not([data-tab="wal"]) [data-t="wal"]{display:none!important}
 body[data-tab="wal"] .wrap>*:not([data-t="wal"]):not(header){display:none!important}
-nav.bar>div.wl5{grid-template-columns:repeat(5,1fr)!important}
-nav.bar>div.wl5 button{font-size:11px}
+nav.bar>div.wl5{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+nav.bar>div.wl5 button{font-size:10px;min-width:0;padding-left:1px;padding-right:1px}
 .wlc{background:linear-gradient(180deg,#0a0c34,#040b26);border:1.5px solid #4a2ba8;border-radius:18px;padding:14px;box-shadow:0 0 14px rgba(88,40,200,.4),inset 0 0 22px rgba(70,30,190,.3);min-width:0}
 .wl-hero{background:linear-gradient(155deg,#4c1db8 0%,#24106f 48%,#06194a 100%);border-color:#7c5cff;position:relative;overflow:hidden}
 .wl-hero::after{content:"";position:absolute;inset:-40% -20% auto auto;width:240px;height:240px;background:radial-gradient(circle,rgba(20,241,149,.22),transparent 65%);pointer-events:none}
