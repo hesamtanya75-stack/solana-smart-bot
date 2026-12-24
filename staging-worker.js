@@ -172,5 +172,8 @@ export default {
       return disabledResponse();
     }
     return base.fetch(request, env, ctx);
+  },
+  async scheduled(controller, env) {
+    await paperScheduled(env);
   }
 };
