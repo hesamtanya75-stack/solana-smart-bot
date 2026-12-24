@@ -114,4 +114,7 @@ test("dashboard V29 panel displays status through the existing authenticated rea
   assert.match(html, /کڕین و فرۆشتنی ڕاستەقینە، واژۆ و ناردنی مامەڵە ناچالاکن/);
   assert.match(html, /id="liveBuy" class="btn green" disabled aria-disabled="true"/);
   assert.match(html, /id="liveSell" class="btn red" disabled aria-disabled="true"/);
+  assert.match(html, /id="pWinDetail"/);
+  assert.match(html, /validClosed\.filter\(t=>Number\(t\.saleValue\)>Number\(t\.amount\)\)/);
+  assert.match(html, /wins\/validClosed\.length/);
 });
