@@ -110,4 +110,8 @@ test("dashboard V29 panel displays status through the existing authenticated rea
   assert.match(html, /Live Trading \/ Signing \/ Submission/);
   assert.match(html, /countEl\.dir="ltr";countEl\.style\.unicodeBidi="isolate";countEl\.style\.textAlign="left"/);
   assert.doesNotMatch(html, /window\.TOKEN/);
+  assert.match(html, /id="mainnetStagingLock"/);
+  assert.match(html, /کڕین و فرۆشتنی ڕاستەقینە، واژۆ و ناردنی مامەڵە ناچالاکن/);
+  assert.match(html, /id="liveBuy" class="btn green" disabled aria-disabled="true"/);
+  assert.match(html, /id="liveSell" class="btn red" disabled aria-disabled="true"/);
 });
