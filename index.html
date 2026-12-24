@@ -963,7 +963,7 @@ async function discover(){
   try{
     const list=(await getJSON("https://api.dexscreener.com/token-profiles/latest/v1")).filter(t=>t.chainId==="solana"&&t.tokenAddress);
     const addrs=[...new Set(list.map(t=>t.tokenAddress))].slice(0,30);
-    const fresh=a=>{const c=safeCache.get(a);return c&&(c.ok||Date.now()-c.at<30*60*1000)};
+    const fresh=a=>{const c=safeCache.get(a);return c&&Date.now()-c.at<3*60*1000;};
     const todo=addrs.filter(a=>!fresh(a)).slice(0,8);
     renderFound(addrs);
     let idx=0,done=0;
@@ -980,7 +980,8 @@ async function discover(){
     status(safeN
       ?"تەنها کۆینە سەلامەتەکان نیشان دراون ("+safeN+"). یەکێک هەڵبژێرە بۆ پشکنینی وردتر."+(waiting?" "+waiting+" ماون؛ دووبارە دابگرە بۆ پشکنینی زیاتر.":"")
       :"هیچ کۆینێکی سەلامەت نەدۆزرایەوە."+(waiting?" "+waiting+" ماون بۆ پشکنین؛ دووبارە دوگمەکە دابگرە.":" کۆینە نوێیەکان زۆربەیان مەترسیدارن؛ دواتر دووبارە هەوڵ بدە."));
-  }catch(e){status("دۆزینەوە شکستی هێنا: "+e.message)}
+    return addrs.filter(a=>safeCache.get(a)?.ok);
+  }catch(e){status("دۆزینەوە شکستی هێنا: "+e.message);return []}
   finally{$("discover").disabled=false}
 }
 $("copyMint").onclick=async()=>{
@@ -1034,6 +1035,27 @@ function setPaperAutoLocal(v){
   return true;
 }
 window.paperSetAutoLocal=setPaperAutoLocal;
+/* Automatic paper discovery: latest Solana token profiles -> full fail-closed safety checks -> local-only simulated buy. */
+let paperAutoBusy=false,lastPaperDiscoveryAt=0;
+async function paperAutoDiscover(){
+  if(!paperLocalOn||paperAutoBusy||document.hidden||Date.now()-lastPaperDiscoveryAt<45000)return;
+  if(LP.balance<5){const m=$("paperMsg");if(m)m.textContent="باڵانسی خەیاڵی بۆ کڕینی داهاتوو بەس نییە.";return}
+  paperAutoBusy=true;lastPaperDiscoveryAt=Date.now();
+  try{
+    const candidates=await discover();
+    for(const mint of candidates){
+      if(!paperLocalOn||LP.balance<5)break;
+      if(LP.trades.some(t=>!t.sold&&t.mint===mint))continue;
+      $("mint").value=mint;
+      await scan();
+      if(last&&last.mint===mint&&last.ok&&LP.trades.some(t=>!t.sold&&t.mint===mint)){
+        const m=$("paperMsg");if(m)m.textContent="کڕینی خەیاڵی خۆکار ئەنجام درا بە $5؛ باڵانسی ماوە: $"+LP.balance.toFixed(2)+".";
+        break;
+      }
+    }
+  }catch(e){const m=$("paperMsg");if(m)m.textContent="دۆزینەوەی خۆکار کاتییەکی کێشەی هەبوو؛ خۆکارانە دووبارە هەوڵ دەدرێتەوە."}
+  finally{paperAutoBusy=false}
+}
 async function setAuto(v){
   if(TOKEN){
     try{
@@ -1450,7 +1472,7 @@ $("srvBtn").onclick=async()=>{
 };
 $("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
 function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
-updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
+updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
 try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
 </script>
