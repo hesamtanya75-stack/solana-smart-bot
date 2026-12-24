@@ -2213,7 +2213,8 @@ function ensureUI() {
     b.onclick = () => { if (typeof window.goTab === "function") window.goTab("wal"); else { document.body.dataset.tab = "wal"; window.scrollTo(0, 0); } bar.querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b)); lsSet("ssb_tab_w", 1); refresh(true); };
     bar.appendChild(b);
     /* Keep the existing Profile tab visible after Wallet adds its own tab. */
-    bar.style.setProperty("grid-template-columns", "repeat(6, minmax(0, 1fr))", "important");
+    const tabGrid = bar.querySelector(":scope > div");
+    if (tabGrid) tabGrid.style.setProperty("grid-template-columns", "repeat(6, minmax(0, 1fr))", "important");
     const profileTab = bar.querySelector('button[data-go="profile"]');
     if (profileTab) {
       profileTab.style.setProperty("display", "flex", "important");
