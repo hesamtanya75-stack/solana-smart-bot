@@ -544,7 +544,13 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
     <div class="stg-t">زانیاری کەسی</div>
     <div class="pf-card">
       <label class="pf-field"><span>ناوی پیشاندراو</span><input id="pfName" maxlength="40" placeholder="ناوی خۆت بنووسە" autocomplete="nickname"></label>
-      <div class="pf-field"><span>ئیمەیڵ</span><b class="pf-muted" id="pfEmail">لە سیستەمی ئێستادا بەردەست نییە</b></div>
+      <label class="pf-field"><span>ئیمەیڵ</span><input id="pfEmailInput" type="email" maxlength="254" placeholder="name@example.com" autocomplete="email"></label>
+      <label class="pf-field"><span>ژمارەی مۆبایل (کۆدی نێودەوڵەتی)</span><input id="pfPhoneInput" type="tel" maxlength="20" placeholder="+9647xxxxxxxxx" autocomplete="tel"></label>
+      <button type="button" class="mini" id="pfSaveAccount">پاشەکەوتکردنی زانیاری هەژمار</button>
+      <div class="pf-actions"><button type="button" class="mini" id="pfEmailSend">ناردنی کۆدی ئیمەیڵ</button><button type="button" class="mini" id="pfPhoneSend">ناردنی کۆدی SMS</button></div>
+      <label class="pf-field"><span>کۆدی پشتڕاستکردنەوە</span><input id="pfVerifyCode" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code"></label>
+      <div class="pf-actions"><button type="button" class="mini" id="pfEmailVerify">پشتڕاستکردنەوەی ئیمەیڵ</button><button type="button" class="mini" id="pfPhoneVerify">پشتڕاستکردنەوەی مۆبایل</button></div>
+      <div class="pf-field"><span>دۆخی پشتڕاستکردنەوە</span><b class="pf-muted" id="pfVerifyState">پێویستی بە چوونەژوورەوەی سێرڤەر هەیە</b></div>
       <div class="pf-field"><span>ناسنامەی هەژمار</span><b class="pf-muted">بە Backend ـەوە پەیوەست نەکراوە</b></div>
       <button type="button" class="btn blue" id="pfSave">پاشەکەوتکردنی ناو</button>
       <p class="note" id="pfMsg" role="status">ناوەکەت تەنها لەم ئامێرە پاشەکەوت دەکرێت.</p>
@@ -559,8 +565,13 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
     <div class="stg-t">ئاسایش و چوونەژوورەوە</div>
     <div class="pf-card">
       <div class="pf-row"><span>سێشنی سێرڤەر</span><b id="pfSessionState">پشکنین دەکرێت…</b></div>
-      <div class="pf-row"><span>2FA / Authenticator</span><b class="pf-muted">دۆخی پشتڕاستکردنەوە لە Backend ـەوە بەردەست نییە</b></div>
-      <div class="pf-row"><span>بەڕێوەبردنی سێشنەکان</span><b class="pf-muted">لیستی سێشنەکان بەردەست نییە</b></div>
+      <div class="pf-row"><span>2FA / Authenticator</span><b id="pfTotpState" class="pf-muted">پشکنین دەکرێت…</b></div>
+      <div class="pf-actions"><button type="button" class="mini" id="pfTotpSetup">چالاککردنی Authenticator</button><button type="button" class="mini" id="pfTotpDisable">ناچالاککردن</button></div>
+      <div class="pf-field"><span>کلیلی نهێنی بۆ Authenticator</span><b class="pf-muted" id="pfTotpSecret" dir="ltr">—</b></div>
+      <label class="pf-field"><span>کۆدی Authenticator</span><input id="pfTotpCode" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code"></label>
+      <button type="button" class="mini" id="pfTotpVerify">پشتڕاستکردنەوە و چالاککردن</button>
+      <div class="pf-row"><span>بەڕێوەبردنی سێشنەکان</span><button type="button" class="mini" id="pfSessionsRefresh">نوێکردنەوە</button></div>
+      <div id="pfSessions" class="pf-muted">لیستی سێشنەکان پشکنین دەکرێت…</div>
       <button type="button" class="btn red" id="pfLogout">دەرچوون لە هەژماری سێرڤەر</button>
       <p class="note">دەرچوون تەنها سێشنی سێرڤەر دەبڕێت؛ Wallet ـی Phantom بە جیاوازی بەڕێوە دەبرێت.</p>
     </div>
@@ -694,7 +705,41 @@ document.querySelectorAll("nav.bar button").forEach(b=>b.onclick=()=>goTab(b.dat
   $("pfWalletGo").onclick=()=>{if(typeof goTab==="function")goTab("set")};
   $("pfLogout").onclick=()=>{const b=$("srvOut");if(read("ssb_token","")&&b)b.click();else $("pfMsg").textContent="هیچ سێشنێکی سێرڤەر چالاک نییە.";setTimeout(paint,500)};
   $("pfNotify").onchange=e=>{write("ssb_profile_notify",e.target.checked?"1":"0")};
-  paint();
+  const msg=t=>{$("pfMsg").textContent=t};
+  async function loadAccountProfile(){
+    if(!TOKEN){$("pfVerifyState").textContent="بۆ زانیاری Backend بچۆ ژوورەوە";$("pfTotpState").textContent="چالاک نییە / چوونەژوورەوە پێویستە";$("pfSessions").textContent="چوونەژوورەوە پێویستە";return}
+    try{
+      const r=await api("/api/profile");
+      $("pfEmailInput").value=r.profile.email||"";$("pfPhoneInput").value=r.profile.phone||"";
+      $("pfVerifyState").textContent="ئیمەیڵ: "+(r.profile.emailVerified?"پشتڕاستکراوە":"پشتڕاست نەکراوەتەوە")+" · مۆبایل: "+(r.profile.phoneVerified?"پشتڕاستکراوە":"پشتڕاست نەکراوەتەوە");
+      $("pfTotpState").textContent=r.profile.totpEnabled?"چالاکە":"ناچالاکە";
+    }catch(e){$("pfVerifyState").textContent=e.message;$("pfTotpState").textContent="نەتوانرا دۆخ بخوێندرێتەوە"}
+  }
+  $("pfSaveAccount").onclick=async()=>{try{await api("/api/profile",{method:"POST",body:JSON.stringify({email:$("pfEmailInput").value,phone:$("pfPhoneInput").value})});msg("زانیاری هەژمار لە Backend پاشەکەوت کرا.");await loadAccountProfile()}catch(e){msg(e.message)}};
+  async function sendCode(kind){try{await api("/api/verify/"+kind+"/send",{method:"POST",body:"{}"});msg("کۆد نێردرا؛ تکایە پۆستی ئیمەیڵ یان SMS بپشکنە.")}catch(e){msg(e.message)}}
+  async function verifyCode(kind){try{await api("/api/verify/"+kind+"/confirm",{method:"POST",body:JSON.stringify({code:$("pfVerifyCode").value.trim()})});msg("پشتڕاستکردنەوە سەرکەوتوو بوو.");await loadAccountProfile()}catch(e){msg(e.message)}}
+  $("pfEmailSend").onclick=()=>sendCode("email");$("pfPhoneSend").onclick=()=>sendCode("phone");
+  $("pfEmailVerify").onclick=()=>verifyCode("email");$("pfPhoneVerify").onclick=()=>verifyCode("phone");
+  $("pfTotpSetup").onclick=async()=>{try{const r=await api("/api/totp/setup",{method:"POST",body:"{}"});$("pfTotpSecret").textContent=r.secret;msg("کلیلەکە لە Authenticator زیاد بکە، پاشان کۆدی ٦ ژمارەیی بنووسە.")}catch(e){msg(e.message)}};
+  $("pfTotpVerify").onclick=async()=>{try{const r=await api("/api/totp/verify",{method:"POST",body:JSON.stringify({code:$("pfTotpCode").value.trim()})});$("pfTotpSecret").textContent="—";msg(r.totpEnabled?"Authenticator چالاک کرا.":"پشتڕاستکردنەوە سەرکەوتوو بوو.");await loadAccountProfile()}catch(e){msg(e.message)}};
+  $("pfTotpDisable").onclick=async()=>{try{await api("/api/totp/disable",{method:"POST",body:JSON.stringify({code:$("pfTotpCode").value.trim()})});msg("Authenticator ناچالاک کرا.");await loadAccountProfile()}catch(e){msg(e.message)}};
+  async function loadSessions(){
+    if(!TOKEN){$("pfSessions").textContent="بۆ بینینی سێشنەکان بچۆ ژوورەوە.";return}
+    try{
+      const r=await api("/api/profile/sessions");$("pfSessions").replaceChildren();
+      if(!r.sessions.length){$("pfSessions").textContent="هیچ سێشنێکی چالاک نییە.";return}
+      r.sessions.forEach(v=>{
+        const row=document.createElement("div");row.className="pf-row";
+        const label=document.createElement("span");label.textContent=(v.current?"ئەم ئامێرە · ":"سێشنی تر · ")+new Date(v.expiresAt).toLocaleString();
+        row.appendChild(label);
+        if(!v.current){const b=document.createElement("button");b.type="button";b.className="mini";b.textContent="هەڵوەشاندنەوە";b.onclick=async()=>{if(!confirm("ئەم سێشنە هەڵبوەشێنرێتەوە؟"))return;try{await api("/api/profile/sessions",{method:"DELETE",body:JSON.stringify({sessionId:v.sessionId})});await loadSessions()}catch(e){msg(e.message)}};row.appendChild(b)}
+        else {const tag=document.createElement("b");tag.textContent="چالاک";row.appendChild(tag)}
+        $("pfSessions").appendChild(row);
+      });
+    }catch(e){$("pfSessions").textContent=e.message}
+  }
+  $("pfSessionsRefresh").onclick=loadSessions;
+  paint();loadAccountProfile();loadSessions();
   setInterval(()=>{if(document.body.dataset.tab==="profile")paint()},2000);
 })();
 /* ---- scan history (stored in this browser only) ---- */
