@@ -575,6 +575,21 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
       <button type="button" class="btn red" id="pfLogout">دەرچوون لە هەژماری سێرڤەر</button>
       <p class="note">دەرچوون تەنها سێشنی سێرڤەر دەبڕێت؛ Wallet ـی Phantom بە جیاوازی بەڕێوە دەبرێت.</p>
     </div>
+    <div class="stg-t">دۆخی پاراستنی V29</div>
+    <div class="pf-card" id="v29StatusCard" aria-live="polite">
+      <div class="pf-row"><span>دۆخی پشکنین</span><b id="v29LoadState" class="pf-muted">چاوەڕوانی چوونەژوورەوە</b></div>
+      <div class="pf-row"><span>Fail-Closed</span><b id="v29FailClosed" class="pf-safe">—</b></div>
+      <div class="pf-row"><span>Execution Approval</span><b id="v29Approval" class="pf-muted">BLOCKED</b></div>
+      <div class="pf-row"><span>Live Trading / Signing / Submission</span><b id="v29LiveState" class="pf-safe">OFF</b></div>
+      <div class="pf-row"><span>Program Manifest</span><b id="v29Manifest" class="pf-muted">BLOCKED</b></div>
+      <div class="pf-row"><span>Program evidence</span><b id="v29ProgramCount" class="pf-muted">—</b></div>
+      <div class="pf-row"><span>Jupiter Minimum Output</span><b id="v29MinOutput" class="pf-muted">UNVERIFIED</b></div>
+      <div class="pf-row"><span>Token-2022 Fee Semantics</span><b id="v29TokenFees" class="pf-muted">UNVERIFIED</b></div>
+      <div class="pf-row"><span>Historical / trusted-time evidence</span><b id="v29TimeEvidence" class="pf-muted">UNVERIFIED</b></div>
+      <div class="pf-actions"><button type="button" class="mini" id="v29Refresh">نوێکردنەوەی دۆخی V29</button></div>
+      <p class="note" id="v29StatusNote">ئەم بەشە تەنها دۆخی Manifest ـی هەڵگیراوی V29 دەخوێنێتەوە؛ هیچ مامەڵەیەک جێبەجێ ناکات و پەسەندی جێبەجێکردن نادات.</p>
+      <div id="v29EvidenceList" class="pf-muted"></div>
+    </div>
     <div class="stg-t">هەڵبژاردەکان</div>
     <div class="pf-card">
       <div class="pf-row"><span>زمان</span><b>کوردی (سۆرانی) · ڕووکار</b></div>
@@ -2607,5 +2622,53 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 })();
 </script>
 <style>#srvBot{zoom:1!important}[data-sub=paper] #srvBot{display:none!important}.pf-address{unicode-bidi:plaintext}</style><script>pfName.oninput=()=>pfName.d=1;for(let b of[pfSave,pfCopyWallet,pfLogout])b.addEventListener("click",()=>{pfName.d=0;b.after(pfMsg)});setInterval(()=>pfStatus.style.color=localStorage.ssb_token?"":"gray",99)</script>
+<script id="v29-status-ui">
+(function(){
+  var busy=false,lastLoaded=0;
+  function put(id,value){var el=document.getElementById(id);if(el)el.textContent=String(value);}
+  function flag(value){return value===true?"PASS":value===false?"UNVERIFIED":"UNVERIFIED";}
+  async function loadV29Status(force){
+    if(busy||!window.TOKEN)return;
+    if(!force&&Date.now()-lastLoaded<20000)return;
+    busy=true;put("v29LoadState","پشکنین دەکرێت…");
+    try{
+      var data=await api("/api/v29/status");
+      put("v29LoadState","خوێندرایەوە · Read-only");
+      put("v29FailClosed",data.failClosed===true?"ON":"BLOCKED");
+      put("v29Approval",data.executionApproval||"BLOCKED");
+      put("v29LiveState",data.liveTradingEnabled===false&&data.signingEnabled===false&&data.submissionEnabled===false?"OFF":"BLOCKED");
+      put("v29Manifest",data.manifestStatus||"BLOCKED");
+      put("v29ProgramCount",(Number(data.approvedProgramCount)||0)+" / "+(Number(data.programCount)||0)+" approved");
+      put("v29MinOutput",flag(data.jupiter&&data.jupiter.minimumOutputVerified));
+      put("v29TokenFees",flag(data.jupiter&&data.jupiter.token2022FeeSemanticsVerified));
+      var time=data.transactionTimeEvidence||{};
+      put("v29TimeEvidence",time.independentTrustedTimeVerified===true&&time.historicalAccountStateVerified===true?"PASS":"UNVERIFIED / BLOCKED");
+      var list=document.getElementById("v29EvidenceList");
+      if(list){
+        list.replaceChildren();
+        (Array.isArray(data.entries)?data.entries:[]).forEach(function(entry){
+          var row=document.createElement("div");row.className="pf-row";
+          var name=document.createElement("span");name.textContent=entry.name||entry.programId||"Program";
+          var state=document.createElement("b");state.textContent=entry.executionApproved===true?"APPROVED":"BLOCKED · "+(entry.evidenceScope||"UNVERIFIED");
+          row.append(name,state);list.appendChild(row);
+        });
+      }
+      put("v29StatusNote","تەنها خوێندنەوەی Manifest ـی V29 · هیچ signing، submission یان live action ناکرێت.");
+      lastLoaded=Date.now();
+    }catch(error){
+      put("v29LoadState","نەخوێندرایەوە");
+      put("v29StatusNote",error&&error.message?error.message:"V29 status unavailable");
+      put("v29Approval","BLOCKED");put("v29LiveState","OFF");
+    }finally{busy=false;}
+  }
+  var btn=document.getElementById("v29Refresh");
+  if(btn)btn.addEventListener("click",function(){loadV29Status(true)});
+  setInterval(function(){
+    if(document.body.dataset.tab==="profile"&&window.TOKEN)loadV29Status(false);
+  },5000);
+  window.addEventListener("v29-status-refresh",function(){loadV29Status(true)});
+})();
+</script>
+
 </body>
 </html>
