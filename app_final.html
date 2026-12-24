@@ -145,12 +145,13 @@ details h4{margin-top:10px;font-size:12px;color:#fff}
 .foot{order:2}
 .live{order:3}
 body:not([data-tab="bot"]) .extra,body:not([data-tab="bot"]) #trades{display:none}
-body[data-tab="hist"] .botcard,body[data-tab="set"] .botcard{display:none}
+body[data-tab="hist"] .botcard,body[data-tab="set"] .botcard,body[data-tab="profile"] .botcard{display:none}
 /* ---- tabs + bottom bar ---- */
 body:not([data-tab="scan"]) [data-t="scan"],
 body:not([data-tab="bot"]) [data-t="bot"],
 body:not([data-tab="hist"]) [data-t="hist"],
-body:not([data-tab="set"]) [data-t="set"]{display:none}
+body:not([data-tab="set"]) [data-t="set"],
+body:not([data-tab="profile"]) [data-t="profile"]{display:none}
 .hl{list-style:none}
 .hl li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 0;border-bottom:1px solid rgba(124,92,255,.25)}
 .hl li:last-child{border:0}
@@ -166,8 +167,27 @@ body:not([data-tab="set"]) [data-t="set"]{display:none}
 .sw[aria-pressed="true"]{background:var(--green)}
 .sw[aria-pressed="true"]::after{inset-inline-start:23px}
 .mini{height:38px;padding:0 14px;border-radius:10px;font-size:12.5px;font-weight:800;background:#252058;border:1px solid var(--line)}
+/* ---- Profile tab: isolated, local-only user details ---- */
+.profile-hero{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #6040c8;border-radius:16px;background:linear-gradient(135deg,#2b176f,#10133f);margin-bottom:10px;min-width:0}
+.profile-avatar{width:58px;height:58px;flex:none;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#8b5cf6,#2563eb);border:2px solid #c4b5fd;font-size:25px;font-weight:900;color:#fff;box-shadow:0 0 16px rgba(139,92,246,.4)}
+.profile-identity{flex:1;min-width:0}.profile-identity h2{font-size:18px;margin:0 0 3px;overflow-wrap:anywhere}
+.profile-identity p,.profile-note{font-size:12px;color:var(--muted);line-height:1.65}
+.profile-tag{flex:none;font-size:10px;letter-spacing:1px;font-weight:900;color:#c4b5fd;border:1px solid #7656d8;border-radius:99px;padding:4px 8px}
+.profile-card{padding:13px;margin-top:10px;border:1px solid rgba(124,92,255,.42);border-radius:14px;background:linear-gradient(180deg,#10103d,#070d2b);min-width:0}
+.profile-card h2{font-size:16px;margin-bottom:12px}
+.profile-label{display:block;font-size:13px;color:#d8d2ff;font-weight:700;margin:10px 0 5px}
+.profile-input{display:block;width:100%;min-height:44px;border:1px solid #4934a5;border-radius:10px;background:#050a24;color:#f4f2ff;padding:10px 12px;font:inherit;font-size:15px;outline:0}
+.profile-input:focus{border-color:#a78bfa;box-shadow:0 0 0 2px rgba(139,92,246,.18)}
+.profile-textarea{resize:vertical;min-height:86px}
+.profile-save{width:100%;min-height:46px;margin-top:12px;border-radius:11px;background:linear-gradient(90deg,#6d3be8,#315fe8);font:inherit;font-size:14px;font-weight:900}
+.profile-info-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid rgba(124,92,255,.22);font-size:13px}
+.profile-info-row:last-of-type{border:0}.profile-info-row span{color:var(--muted)}
+.profile-info-row b{max-width:65%;overflow-wrap:anywhere;text-align:end}
+.profile-security p{font-size:13px;color:var(--muted);line-height:1.8}
+@media(max-width:390px){.profile-tag{display:none}.profile-hero{gap:9px;padding:11px}.profile-avatar{width:50px;height:50px}.profile-identity h2{font-size:16px}}
+
 nav.bar{position:fixed;inset:auto 0 0;z-index:30;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(1,0,20,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-nav.bar>div{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;border:1px solid var(--line);border-radius:20px;background:rgba(12,10,48,.95);box-shadow:0 0 18px rgba(124,77,255,.3)}
+nav.bar>div{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:6px;border:1px solid var(--line);border-radius:20px;background:rgba(12,10,48,.95);box-shadow:0 0 18px rgba(124,77,255,.3)}
 nav.bar button{background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0;border-radius:14px;font-size:12px;font-weight:700}
 nav.bar .ic{width:24px;height:24px}
 nav.bar button[aria-selected="true"]{background:#2b1fa3;color:#fff}
@@ -367,6 +387,33 @@ nav.bar,.hl,.setrow{zoom:1}
     <div id="liveOut" role="status"></div>
   </section>
 
+  <section class="box full" data-t="profile" id="profilePanel">
+    <div class="profile-hero">
+      <div class="profile-avatar" id="profileAvatar" aria-hidden="true">U</div>
+      <div class="profile-identity"><h2 id="profileHeading">پڕۆفایلی بەکارهێنەر</h2><p id="profileSubtitle">بەڕێوەبردنی زانیارییەکانی پڕۆفایل</p></div>
+      <span class="profile-tag">PROFILE</span>
+    </div>
+    <div class="profile-card">
+      <h2><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 3.6-6 8-6s7.2 2 8 6"/></svg>زانیارییەکانی پڕۆفایل</h2>
+      <label class="profile-label" for="profileName">ناوی پیشاندان</label>
+      <input class="profile-input" id="profileName" maxlength="40" autocomplete="nickname" placeholder="ناوی خۆت بنووسە">
+      <label class="profile-label" for="profileAbout">دەربارەی بەکارهێنەر</label>
+      <textarea class="profile-input profile-textarea" id="profileAbout" maxlength="180" rows="3" placeholder="کورتەیەک دەربارەی خۆت بنووسە (ئیختیاری)"></textarea>
+      <button class="profile-save" id="profileSave" type="button">پاشەکەوتکردنی پڕۆفایل</button>
+      <p class="profile-note" id="profileMessage" role="status">زانیارییەکان تەنها لەم براوزەرەدا پاشەکەوت دەکرێن.</p>
+    </div>
+    <div class="profile-card">
+      <h2><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg>دۆخی والێت</h2>
+      <div class="profile-info-row"><span>دۆخی بەستنەوە</span><b id="profileWalletStatus">پشکنین دەکرێت…</b></div>
+      <div class="profile-info-row"><span>ناونیشانی گشتی</span><b id="profileWalletAddress" dir="ltr">—</b></div>
+      <p class="profile-note">تەنها زانیاریی گشتیی والێت پیشان دەدرێت. Seed Phrase و کلیلی تایبەتی داوا ناکرێن.</p>
+    </div>
+    <div class="profile-card profile-security">
+      <h2><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>پاراستنی زانیاری</h2>
+      <p>پڕۆفایلەکە لە ئامێرەکەتدا پاشەکەوت دەکرێت. ئەم بەشە هیچ دەستکارییەک لە Wallet، بۆت، KV یان داتای سێرڤەر ناکات.</p>
+    </div>
+  </section>
+
   <section class="box full" data-t="hist">
     <h2><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>مێژووی پشکنینەکان</h2>
     <ul class="hl" id="histList"></ul>
@@ -393,6 +440,7 @@ nav.bar,.hl,.setrow{zoom:1}
 <nav class="bar" aria-label="بەشەکان"><div role="tablist">
   <button role="tab" data-go="scan" aria-selected="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>پشکنین</button>
   <button role="tab" data-go="bot" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/></svg>بۆت</button>
+  <button role="tab" data-go="profile" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 3.6-6 8-6s7.2 2 8 6"/></svg>Profile</button>
   <button role="tab" data-go="hist" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>مێژوو</button>
   <button role="tab" data-go="set" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>ڕێکخستن</button>
 </div></nav>
@@ -421,9 +469,31 @@ function goTab(t){
   document.body.dataset.tab=t;try{localStorage.setItem("ssb_tab",t)}catch(e){}
   document.querySelectorAll("nav.bar button").forEach(b=>b.setAttribute("aria-selected",b.dataset.go===t));
   if(t==="hist")renderHist();
+  if(t==="profile")renderProfile();
   window.scrollTo(0,0);
 }
 document.querySelectorAll("nav.bar button").forEach(b=>b.onclick=()=>goTab(b.dataset.go));
+
+/* ---- Profile: user-editable details stay on this device only ---- */
+const PROFILE_KEY="ssb_profile_local";
+let PROFILE={name:"",about:""};
+try{const saved=JSON.parse(localStorage.getItem(PROFILE_KEY)||"null");if(saved&&typeof saved==="object")PROFILE={name:String(saved.name||"").slice(0,40),about:String(saved.about||"").slice(0,180)}}catch(e){}
+function renderProfile(){
+  const name=$("profileName"),about=$("profileAbout");if(!name||!about)return;
+  name.value=PROFILE.name;about.value=PROFILE.about;
+  const title=PROFILE.name.trim()||"بەکارهێنەر";
+  $("profileHeading").textContent=title;
+  $("profileSubtitle").textContent=PROFILE.about.trim()||"بەڕێوەبردنی زانیارییەکانی پڕۆفایل";
+  $("profileAvatar").textContent=title.charAt(0).toUpperCase()||"U";
+  const ws=window.SSBWallet&&window.SSBWallet.state,connected=!!(ws&&ws.addr);
+  $("profileWalletStatus").textContent=connected?(ws.mode==="phantom"?"Phantom بەستراوەتەوە":"دۆخی تەنها بینین"):"والێت نەبەستراوە";
+  $("profileWalletAddress").textContent=connected?(ws.addr.slice(0,6)+"…"+ws.addr.slice(-5)):"—";
+}
+$("profileSave").addEventListener("click",()=>{
+  PROFILE={name:$("profileName").value.trim().slice(0,40),about:$("profileAbout").value.trim().slice(0,180)};
+  try{localStorage.setItem(PROFILE_KEY,JSON.stringify(PROFILE));$("profileMessage").textContent="زانیاریی پڕۆفایل پاشەکەوت کرا ✓";renderProfile()}
+  catch(e){$("profileMessage").textContent="پاشەکەوتکردن لەم براوزەرەدا بەردەست نییە."}
+});
 
 /* ---- scan history (stored in this browser only) ---- */
 let H={on:true,items:[]};
@@ -1449,7 +1519,7 @@ const CSS = `
 #wl{grid-column:1/-1;display:grid;gap:10px;font-family:inherit;color:#f4f2ff}
 body:not([data-tab="wal"]) [data-t="wal"]{display:none!important}
 body[data-tab="wal"] .wrap>*:not([data-t="wal"]):not(header){display:none!important}
-nav.bar>div.wl5{grid-template-columns:repeat(5,1fr)!important}
+nav.bar>div.wl5{grid-template-columns:repeat(6,1fr)!important}
 nav.bar>div.wl5 button{font-size:11px}
 .wlc{background:linear-gradient(180deg,#0a0c34,#040b26);border:1.5px solid #4a2ba8;border-radius:18px;padding:14px;box-shadow:0 0 14px rgba(88,40,200,.4),inset 0 0 22px rgba(70,30,190,.3);min-width:0}
 .wl-hero{background:linear-gradient(155deg,#4c1db8 0%,#24106f 48%,#06194a 100%);border-color:#7c5cff;position:relative;overflow:hidden}
