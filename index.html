@@ -510,7 +510,7 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
 <span class="pbal-bar"><i id="pbFill"></i></span>
 <span class="pbal-row">
 <span class="pbal-cell"><small>کراوە / داخراو</small><b id="pCount">0 / 0</b></span>
-<span class="pbal-cell"><small>ڕێژەی بردن</small><b id="pWin">0%</b></span>
+<span class="pbal-cell"><small>ڕێژەی بردن</small><b id="pWin">—</b><small id="pWinDetail" class="pbal-sub">هیچ مامەڵەیەکی داخراو نییە</small></span>
 <span class="pbal-cell"><small>قازانجی خاڵی</small><b id="pNet">—</b></span>
 </span></span><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٥٠٪ / −٢٠٪ / Trailing Stop.</p>
     <div id="trades"></div>
@@ -1015,11 +1015,13 @@ function renderP(){
   const Q=LP;
   const closed=Q.trades.filter(t=>t.sold),open=Q.trades.filter(t=>!t.sold);
   const profit=closed.reduce((a,t)=>a+Math.max(0,t.saleValue-t.amount),0),loss=closed.reduce((a,t)=>a+Math.max(0,t.amount-t.saleValue),0);
-  const wins=closed.filter(t=>t.saleValue>t.amount).length;
+  const validClosed=closed.filter(t=>Number.isFinite(Number(t.amount))&&Number(t.amount)>0&&Number.isFinite(Number(t.saleValue))&&Number(t.saleValue)>=0);
+  const wins=validClosed.filter(t=>Number(t.saleValue)>Number(t.amount)).length;
   $("pProfit").textContent="+$"+profit.toFixed(2);$("pLoss").textContent="$"+loss.toFixed(2);
   $("pTotal").textContent=Q.trades.length;
   $("pBal").textContent="$"+Q.balance.toFixed(2);$("pCount").textContent=open.length+" / "+closed.length;
-  $("pWin").textContent=(closed.length?(wins/closed.length*100).toFixed(0):0)+"%";
+  $("pWin").textContent=validClosed.length?(wins/validClosed.length*100).toFixed(0)+"%":"—";
+  $("pWinDetail").textContent=validClosed.length?`${wins} / ${validClosed.length} مامەڵەی داخراو بردراوەتەوە`:"هیچ مامەڵەیەکی داخراوی دروست نییە";
   try{if(CH.candles.length)drawChart()}catch(e){}
   $("trades").innerHTML=Q.trades.slice().reverse().slice(0,10).map(t=>{
     const v=t.sold?t.saleValue:t.tokens*(t.cur||t.buy),pnl=v-t.amount;
