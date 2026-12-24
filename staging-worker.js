@@ -5,6 +5,7 @@
 // The only scheduled handler below is an isolated monitor-only Paper heartbeat; it never calls base scheduled().
 import base from "./worker.js";
 import { liveStatus } from "./live-trading.js";
+import programManifest from "./program-manifest.js";
 
 
 // Isolated Paper Trading control plane. This engine is monitor-only until
@@ -170,6 +171,53 @@ export default {
     }
     if (path === "/live/status" && request.method === "GET") {
       return readOnlyLiveStatus(request, env);
+    }
+    if (path === "/api/v29/status") {
+      if (request.method !== "GET") {
+        return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
+      }
+      if (!await paperSession(request, env)) {
+        return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+      }
+      // Read-only snapshot of the checked-in V29 manifest. This endpoint
+      // never reads or changes live settings, wallets, signatures, or orders.
+      const manifest = programManifest.getProgramManifest();
+      const entries = manifest.entries.map(entry => ({
+        name: entry.name,
+        programId: entry.programId,
+        evidenceScope: entry.evidenceScope || "UNVERIFIED",
+        executionApproved: entry.executionApproved === true,
+        poolIdentityVerified: entry.poolIdentityVerified === true,
+        transactionTimeStateVerified: entry.transactionTimeStateVerified === true,
+        blocker: entry.blocker || "No explicit verification record; remain fail-closed."
+      }));
+      const jupiter = manifest.entries.find(entry => entry.name === "Jupiter Aggregator V6");
+      const token2022 = manifest.entries.find(entry => entry.name === "Token-2022 Program");
+      return jsonResponse({
+        ok: true,
+        source: "checked-in-v29-program-manifest",
+        manifestVersion: manifest.version,
+        manifestStatus: manifest.status,
+        failClosed: true,
+        liveTradingEnabled: false,
+        signingEnabled: false,
+        submissionEnabled: false,
+        executionApproval: "BLOCKED",
+        executionApprovalGranted: false,
+        approvedProgramCount: entries.filter(entry => entry.executionApproved).length,
+        programCount: entries.length,
+        transactionTimeEvidence: manifest.transactionBlockTimeEvidence,
+        jupiter: {
+          minimumOutputVerified: jupiter?.minimumOutputVerified === true,
+          token2022FeeSemanticsVerified: jupiter?.token2022FeeSemanticsVerified === true,
+          poolIdentityVerified: jupiter?.poolIdentityVerified === true
+        },
+        token2022: {
+          minimumOutputVerified: token2022?.minimumOutputVerified === true,
+          token2022FeeSemanticsVerified: token2022?.token2022FeeSemanticsVerified === true
+        },
+        entries
+      });
     }
     if (blocked.has(path) || blockedPrefixes.some(prefix => path.startsWith(prefix)) || path === "/live" || path.startsWith("/live/")) {
       return disabledResponse();
