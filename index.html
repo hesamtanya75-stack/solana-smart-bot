@@ -1014,12 +1014,16 @@ const saveP=()=>{try{localStorage.setItem("ssb_paper_local_v1",JSON.stringify(LP
 function renderP(){
   const Q=LP;
   const closed=Q.trades.filter(t=>t.sold),open=Q.trades.filter(t=>!t.sold);
-  const profit=closed.reduce((a,t)=>a+Math.max(0,t.saleValue-t.amount),0),loss=closed.reduce((a,t)=>a+Math.max(0,t.amount-t.saleValue),0);
+  // Use the exact same validated, per-trade rounded PnL values for the
+  // summary and the trade cards, so hidden/invalid records cannot skew totals.
   const validClosed=closed.filter(t=>Number.isFinite(Number(t.amount))&&Number(t.amount)>0&&Number.isFinite(Number(t.saleValue))&&Number(t.saleValue)>=0);
-  const wins=validClosed.filter(t=>Number(t.saleValue)>Number(t.amount)).length;
+  const realizedPnls=validClosed.map(t=>Number((Number(t.saleValue)-Number(t.amount)).toFixed(2)));
+  const profit=Number(realizedPnls.reduce((a,p)=>a+Math.max(0,p),0).toFixed(2));
+  const loss=Number(realizedPnls.reduce((a,p)=>a+Math.max(0,-p),0).toFixed(2));
+  const wins=realizedPnls.filter(p=>p>0).length;
   $("pProfit").textContent="+$"+profit.toFixed(2);$("pLoss").textContent="$"+loss.toFixed(2);
   $("pTotal").textContent=Q.trades.length;
-  $("pBal").textContent="$"+Q.balance.toFixed(2);$("pCount").textContent=open.length+" / "+closed.length;
+  $("pBal").textContent="$"+Number(Q.balance||0).toFixed(2);$("pCount").textContent=open.length+" / "+validClosed.length;
   $("pWin").textContent=validClosed.length?(wins/validClosed.length*100).toFixed(0)+"%":"—";
   $("pWinDetail").textContent=validClosed.length?`${wins} / ${validClosed.length} مامەڵەی داخراو بردراوەتەوە`:"هیچ مامەڵەیەکی داخراوی دروست نییە";
   try{if(CH.candles.length)drawChart()}catch(e){}
