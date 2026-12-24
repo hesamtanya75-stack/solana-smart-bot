@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import stagingWorker from "../staging-worker.js";
 
 test("staging blocks every live trading and submission route", async () => {
@@ -95,4 +96,17 @@ test("V29 status endpoint rejects non-GET methods without reaching the base work
     method: "POST"
   }), {});
   assert.equal(response.status, 405);
+});
+
+
+test("dashboard V29 panel displays status through the existing authenticated read-only API", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /id="v29StatusCard"/);
+  assert.match(html, /id="v29Refresh"/);
+  assert.match(html, /api\("\/api\/v29\/status"\)/);
+  assert.match(html, /Execution Approval/);
+  assert.match(html, /Jupiter Minimum Output/);
+  assert.match(html, /Token-2022 Fee Semantics/);
+  assert.match(html, /Live Trading \/ Signing \/ Submission/);
+  assert.doesNotMatch(html, /window\.TOKEN/);
 });
