@@ -1015,16 +1015,21 @@ const saveP=()=>{try{localStorage.setItem("ssb_paper_local_v1",JSON.stringify(LP
 function renderP(){
   const Q=LP;
   const closed=Q.trades.filter(t=>t.sold),open=Q.trades.filter(t=>!t.sold);
-  // Use the exact same validated, per-trade rounded PnL values for the
-  // summary and the trade cards, so hidden/invalid records cannot skew totals.
+  // Portfolio equity includes available cash plus marked open positions.
+  // Summary PnL includes realized and unrealized results, using rounded per-trade values.
   const validClosed=closed.filter(t=>Number.isFinite(Number(t.amount))&&Number(t.amount)>0&&Number.isFinite(Number(t.saleValue))&&Number(t.saleValue)>=0);
+  const validOpen=open.filter(t=>Number.isFinite(Number(t.amount))&&Number(t.amount)>0&&Number.isFinite(Number(t.tokens))&&Number(t.tokens)>0&&Number.isFinite(Number(t.cur||t.buy))&&Number(t.cur||t.buy)>0);
   const realizedPnls=validClosed.map(t=>Number((Number(t.saleValue)-Number(t.amount)).toFixed(2)));
-  const profit=Number(realizedPnls.reduce((a,p)=>a+Math.max(0,p),0).toFixed(2));
-  const loss=Number(realizedPnls.reduce((a,p)=>a+Math.max(0,-p),0).toFixed(2));
+  const unrealizedPnls=validOpen.map(t=>Number((Number(t.tokens)*(Number(t.cur)||Number(t.buy))-Number(t.amount)).toFixed(2)));
+  const allPnls=realizedPnls.concat(unrealizedPnls);
+  const profit=Number(allPnls.reduce((a,p)=>a+Math.max(0,p),0).toFixed(2));
+  const loss=Number(allPnls.reduce((a,p)=>a+Math.max(0,-p),0).toFixed(2));
+  const openValue=Number(validOpen.reduce((a,t)=>a+Number(t.tokens)*(Number(t.cur)||Number(t.buy)),0).toFixed(2));
+  const equity=Number((Number(Q.balance||0)+openValue).toFixed(2));
   const wins=realizedPnls.filter(p=>p>0).length;
   $("pProfit").textContent="+$"+profit.toFixed(2);$("pLoss").textContent="$"+loss.toFixed(2);
   $("pTotal").textContent=Q.trades.length;
-  $("pBal").textContent="$"+Number(Q.balance||0).toFixed(2);$("pCount").textContent=open.length+" / "+validClosed.length;
+  $("pBal").textContent="$"+equity.toFixed(2);$("pCount").textContent=open.length+" / "+validClosed.length;
   $("pWin").textContent=validClosed.length?(wins/validClosed.length*100).toFixed(0)+"%":"—";
   $("pWinDetail").textContent=validClosed.length?`${wins} / ${validClosed.length} مامەڵەی داخراو بردراوەتەوە`:"هیچ مامەڵەیەکی داخراوی دروست نییە";
   try{if(CH.candles.length)drawChart()}catch(e){}
