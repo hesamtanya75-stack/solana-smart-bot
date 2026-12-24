@@ -105,6 +105,9 @@ test("dashboard V29 panel displays status through the existing authenticated rea
   assert.match(html, /id="v29Refresh"/);
   assert.match(html, /api\("\/api\/v29\/status"\)/);
   assert.match(html, /Execution Approval/);
+  assert.match(html, /پرۆگرامە پەسەندکراوەکان/);
+  assert.match(html, /Manifest تەنها لیستی ناسنامە و بەڵگەیە، نەک لیستی ڕێگەپێدانی execution/);
+  assert.match(html, /" لە "/);
   assert.match(html, /Jupiter Minimum Output/);
   assert.match(html, /Token-2022 Fee Semantics/);
   assert.match(html, /Live Trading \/ Signing \/ Submission/);
