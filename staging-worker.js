@@ -66,6 +66,40 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
+    // Staging-only session inventory and revocation. Never exposes bearer tokens.
+    if (path === "/api/profile/sessions" && (request.method === "GET" || request.method === "DELETE")) {
+      const match = (request.headers.get("Authorization") || "").match(/^Bearer ([0-9a-f-]{36})$/i);
+      if (!match || !env?.BOT_STATE) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      const currentId = match[1];
+      const current = await env.BOT_STATE.get("session:" + currentId, "json");
+      if (!current || !Number.isFinite(Number(current.expiresAt)) || Number(current.expiresAt) <= Date.now()) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      }
+      if (request.method === "DELETE") {
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const target = String(body.sessionId || "");
+        if (!/^[0-9a-f-]{36}$/i.test(target)) return new Response(JSON.stringify({ error: "Invalid session" }), { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+        if (target === currentId) return new Response(JSON.stringify({ error: "Use sign out to revoke the current session." }), { status: 400, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+        await env.BOT_STATE.delete("session:" + target);
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+      }
+      const sessions = [];
+      let cursor;
+      do {
+        const page = await env.BOT_STATE.list({ prefix: "session:", limit: 100, ...(cursor ? { cursor } : {}) });
+        for (const key of page.keys || []) {
+          const id = key.name.slice("session:".length);
+          if (!/^[0-9a-f-]{36}$/i.test(id)) continue;
+          const value = await env.BOT_STATE.get(key.name, "json");
+          if (!value || !Number.isFinite(Number(value.expiresAt)) || Number(value.expiresAt) <= Date.now()) continue;
+          sessions.push({ sessionId: id, expiresAt: Number(value.expiresAt), current: id === currentId });
+        }
+        cursor = page.list_complete ? undefined : page.cursor;
+      } while (cursor && sessions.length < 500);
+      sessions.sort((a, b) => Number(b.current) - Number(a.current) || a.expiresAt - b.expiresAt);
+      return new Response(JSON.stringify({ ok: true, sessions }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+    }
     if (path === "/live/status" && request.method === "GET") {
       return readOnlyLiveStatus(request, env);
     }
