@@ -582,12 +582,12 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
       <div class="pf-row"><span>Execution Approval</span><b id="v29Approval" class="pf-muted">BLOCKED</b></div>
       <div class="pf-row"><span>Live Trading / Signing / Submission</span><b id="v29LiveState" class="pf-safe">OFF</b></div>
       <div class="pf-row"><span>Program Manifest</span><b id="v29Manifest" class="pf-muted">BLOCKED</b></div>
-      <div class="pf-row"><span>Program evidence</span><b id="v29ProgramCount" class="pf-muted">—</b></div>
+      <div class="pf-row"><span>پرۆگرامە پەسەندکراوەکان</span><b id="v29ProgramCount" class="pf-muted">—</b></div>
       <div class="pf-row"><span>Jupiter Minimum Output</span><b id="v29MinOutput" class="pf-muted">UNVERIFIED</b></div>
       <div class="pf-row"><span>Token-2022 Fee Semantics</span><b id="v29TokenFees" class="pf-muted">UNVERIFIED</b></div>
       <div class="pf-row"><span>Historical / trusted-time evidence</span><b id="v29TimeEvidence" class="pf-muted">UNVERIFIED</b></div>
       <div class="pf-actions"><button type="button" class="mini" id="v29Refresh">نوێکردنەوەی دۆخی V29</button></div>
-      <p class="note" id="v29StatusNote">ئەم بەشە تەنها دۆخی Manifest ـی هەڵگیراوی V29 دەخوێنێتەوە؛ هیچ مامەڵەیەک جێبەجێ ناکات و پەسەندی جێبەجێکردن نادات.</p>
+      <p class="note" id="v29StatusNote">ژمارەی 0 لە 12 واتە هیچ پرۆگرامێک پەسەندی جێبەجێکردنی وەرنەگرتووە. Manifest تەنها لیستی ناسنامە و بەڵگەیە، نەک لیستی ڕێگەپێدانی execution؛ هەر پرۆگرامێک تا تەواوبوونی پشکنینی سەربەخۆ BLOCKED دەمێنێتەوە. ئەم پەڕەیە تەنها خوێندنەوەیە و هیچ مامەڵەیەک جێبەجێ ناکات.</p>
       <div id="v29EvidenceList" class="pf-muted"></div>
     </div>
     <div class="stg-t">هەڵبژاردەکان</div>
@@ -2644,7 +2644,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
       put("v29Approval",data.executionApproval||"BLOCKED");
       put("v29LiveState",data.liveTradingEnabled===false&&data.signingEnabled===false&&data.submissionEnabled===false?"OFF":"BLOCKED");
       put("v29Manifest",data.manifestStatus||"BLOCKED");
-      put("v29ProgramCount",(Number(data.approvedProgramCount)||0)+" / "+(Number(data.programCount)||0)+" approved");
+      put("v29ProgramCount",(Number(data.approvedProgramCount)||0)+" لە "+(Number(data.programCount)||0)+" پەسەندکراو");
       var countEl=document.getElementById("v29ProgramCount");
       if(countEl){countEl.dir="ltr";countEl.style.unicodeBidi="isolate";countEl.style.textAlign="left";}
       put("v29MinOutput",flag(data.jupiter&&data.jupiter.minimumOutputVerified));
