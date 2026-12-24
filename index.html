@@ -2212,6 +2212,16 @@ function ensureUI() {
     const b = document.createElement("button"); b.setAttribute("role", "tab"); b.dataset.go = "wal"; b.setAttribute("aria-selected", "false"); b.innerHTML = IC.wallet + "والێت";
     b.onclick = () => { if (typeof window.goTab === "function") window.goTab("wal"); else { document.body.dataset.tab = "wal"; window.scrollTo(0, 0); } bar.querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b)); lsSet("ssb_tab_w", 1); refresh(true); };
     bar.appendChild(b);
+    /* Keep the existing Profile tab visible after Wallet adds its own tab. */
+    bar.style.setProperty("grid-template-columns", "repeat(6, minmax(0, 1fr))", "important");
+    const profileTab = bar.querySelector('button[data-go="profile"]');
+    if (profileTab) {
+      profileTab.style.setProperty("display", "flex", "important");
+      profileTab.style.setProperty("visibility", "visible", "important");
+      profileTab.style.setProperty("opacity", "1", "important");
+      profileTab.style.setProperty("min-width", "0", "important");
+      profileTab.style.setProperty("grid-column", "auto", "important");
+    }
   }
   root.addEventListener("click", onRoot);
   root.addEventListener("input", e => { if (e.target.id === "wlWatch") { /* noop */ } });
