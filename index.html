@@ -206,10 +206,31 @@ details.logd>*:not(summary){max-height:240px;overflow:auto;font-size:11.5px}
 .an td:first-child,.an th:first-child{text-align:left}
 .an .w{color:#4ade80}.an .l{color:#fb7185}
 .an .tip{margin:8px 0 10px;padding:9px 11px;border-radius:12px;background:rgba(245,158,11,.12);border:1px solid rgba(251,191,36,.4);color:#fde68a;font-size:13px;line-height:1.7}
+/* Profile-only presentation; existing dashboard styles remain untouched */
+#profileBox .pf-hero{display:flex;align-items:center;gap:13px;padding:15px;margin:12px 0;border:1px solid var(--line);border-radius:16px;background:rgba(124,92,255,.08)}
+#profileBox .pf-avatar{width:58px;height:58px;flex:none;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#9945ff,#14b8a6);color:#fff;font-size:23px;font-weight:900}
+#profileBox .pf-identity{display:grid;gap:4px;min-width:0;flex:1}
+#profileBox .pf-identity b{font-size:17px;overflow-wrap:anywhere}
+#profileBox .pf-identity small,#profileBox .pf-muted{color:var(--muted);font-size:12px}
+#profileBox .pf-status{font-size:11px;color:#4ade80;font-weight:800}
+#profileBox .pf-card{display:grid;gap:12px;padding:14px;margin:8px 0 16px;border:1px solid var(--line);border-radius:15px;background:rgba(12,10,40,.42)}
+#profileBox .pf-field{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+#profileBox .pf-field input{width:100%;min-width:0;min-height:43px;border:1px solid var(--line);border-radius:11px;padding:0 12px;background:#0b0a26;color:var(--text);font:inherit}
+#profileBox .pf-field b{overflow-wrap:anywhere}
+#profileBox .pf-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:3px 0;font-size:13px}
+#profileBox .pf-row>b{text-align:end;max-width:65%;overflow-wrap:anywhere}
+#profileBox .pf-address{padding:11px;border-radius:10px;background:#09081f;border:1px solid var(--line);font-size:11px;overflow-wrap:anywhere;text-align:center;color:#c4b5fd}
+#profileBox .pf-actions{display:flex;gap:8px;flex-wrap:wrap}
+#profileBox .pf-safe{color:#4ade80}
+#profileBox .pf-toggle{display:flex;align-items:center;gap:8px;font-size:12px}
+#profileBox .pf-toggle input{accent-color:#14b8a6;width:18px;height:18px}
+#profileBox #pfMsg{min-height:18px}
+@media(max-width:520px){#profileBox .pf-hero{padding:12px;gap:10px}#profileBox .pf-avatar{width:50px;height:50px}#profileBox .pf-row{font-size:12px}#profileBox .pf-actions>*{flex:1}}
 /* ---- tabs + bottom bar ---- */
 body:not([data-tab="scan"]) [data-t="scan"],
 body:not([data-tab="bot"]) [data-t="bot"],
 body:not([data-tab="hist"]) [data-t="hist"],
+body:not([data-tab="profile"]) [data-t="profile"],
 body:not([data-tab="set"]) [data-t="set"]{display:none}
 .hl{list-style:none}
 .hl li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 0;border-bottom:1px solid rgba(124,92,255,.25)}
@@ -513,6 +534,51 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
     <div id="liveOut" role="status"></div>
   </section>
 
+  <section class="box full" data-t="profile" id="profileBox">
+    <div class="stg-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21c0-4.2 3.3-7 8-7s8 2.8 8 7"/></svg><div><h2>پرۆفایل</h2><small>بەڕێوەبردنی زانیاری و ئاسایشی هەژمار</small></div></div>
+    <div class="pf-hero">
+      <div class="pf-avatar" id="pfAvatar">U</div>
+      <div class="pf-identity"><b id="pfDisplayName">بەکارهێنەر</b><small id="pfAccountState">هەژماری ناوخۆیی</small><span class="pf-status" id="pfStatus">● چاوەڕوانی دۆخ</span></div>
+      <button type="button" class="mini" id="pfEditBtn">دەستکاری</button>
+    </div>
+    <div class="stg-t">زانیاری کەسی</div>
+    <div class="pf-card">
+      <label class="pf-field"><span>ناوی پیشاندراو</span><input id="pfName" maxlength="40" placeholder="ناوی خۆت بنووسە" autocomplete="nickname"></label>
+      <div class="pf-field"><span>ئیمەیڵ</span><b class="pf-muted" id="pfEmail">لە سیستەمی ئێستادا بەردەست نییە</b></div>
+      <div class="pf-field"><span>ناسنامەی هەژمار</span><b class="pf-muted">بە Backend ـەوە پەیوەست نەکراوە</b></div>
+      <button type="button" class="btn blue" id="pfSave">پاشەکەوتکردنی ناو</button>
+      <p class="note" id="pfMsg" role="status">ناوەکەت تەنها لەم ئامێرە پاشەکەوت دەکرێت.</p>
+    </div>
+    <div class="stg-t">زانیاری Wallet</div>
+    <div class="pf-card">
+      <div class="pf-row"><span>دۆخی Phantom</span><b id="pfWalletState">نەبەستراوە</b></div>
+      <div class="pf-address" id="pfWalletAddress" dir="ltr">—</div>
+      <div class="pf-actions"><button type="button" class="mini" id="pfCopyWallet">کۆپیکردنی ناونیشان</button><button type="button" class="mini" id="pfWalletGo">چوون بۆ ڕێکخستنی Wallet</button></div>
+      <p class="note">تەنها ناونیشانی گشتی پیشان دەدرێت. Seed Phrase و کلیلە تایبەتییەکان هەرگیز داوا ناکرێن.</p>
+    </div>
+    <div class="stg-t">ئاسایش و چوونەژوورەوە</div>
+    <div class="pf-card">
+      <div class="pf-row"><span>سێشنی سێرڤەر</span><b id="pfSessionState">پشکنین دەکرێت…</b></div>
+      <div class="pf-row"><span>2FA / Authenticator</span><b class="pf-muted">دۆخی پشتڕاستکردنەوە لە Backend ـەوە بەردەست نییە</b></div>
+      <div class="pf-row"><span>بەڕێوەبردنی سێشنەکان</span><b class="pf-muted">لیستی سێشنەکان بەردەست نییە</b></div>
+      <button type="button" class="btn red" id="pfLogout">دەرچوون لە هەژماری سێرڤەر</button>
+      <p class="note">دەرچوون تەنها سێشنی سێرڤەر دەبڕێت؛ Wallet ـی Phantom بە جیاوازی بەڕێوە دەبرێت.</p>
+    </div>
+    <div class="stg-t">هەڵبژاردەکان</div>
+    <div class="pf-card">
+      <div class="pf-row"><span>زمان</span><b>کوردی (سۆرانی) · ڕووکار</b></div>
+      <div class="pf-row"><span>ناوچەی کات</span><b id="pfTimezone">—</b></div>
+      <div class="pf-row"><span>ئاگادارکردنەوەی ناوخۆیی</span><label class="pf-toggle"><input type="checkbox" id="pfNotify"><span>چالاک</span></label></div>
+      <p class="note" id="pfNotifyNote">ئەم هەڵبژاردەیە تەنها پەسەندی ئاگادارکردنەوە لەم ئامێرە پاشەکەوت دەکات؛ ئاگادارکردنەوەی Push لە Backend ـدا دانەمەزراوە.</p>
+    </div>
+    <div class="stg-t">دۆخی هەژمار</div>
+    <div class="pf-card">
+      <div class="pf-row"><span>جۆری هەژمار</span><b>هەژماری بەکارهێنەری وێبسایت</b></div>
+      <div class="pf-row"><span>پلانی بەکارهێنان</span><b class="pf-muted">پلانی پارەدان لەم وەشانەدا نییە</b></div>
+      <div class="pf-row"><span>دۆخی Staging</span><b class="pf-safe">پارێزراو · مامەڵەی Mainnet ناچالاکە</b></div>
+    </div>
+  </section>
+
   <section class="box full" data-t="hist">
     <h2><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>مێژووی پشکنینەکان</h2>
     <div class="hsum" id="histSum"></div>
@@ -558,6 +624,7 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
   <button role="tab" data-go="scan" aria-selected="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>پشکنین</button>
   <button role="tab" data-go="bot" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/></svg>بۆت</button>
   <button role="tab" data-go="hist" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>مێژوو</button>
+  <button role="tab" data-go="profile" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21c0-4.2 3.3-7 8-7s8 2.8 8 7"/></svg>پرۆفایل</button>
   <button role="tab" data-go="set" aria-selected="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>ڕێکخستن</button>
 </div></nav>
 
@@ -589,6 +656,47 @@ function goTab(t){
 }
 document.querySelectorAll("nav.bar button").forEach(b=>b.onclick=()=>goTab(b.dataset.go));
 
+/* Profile: only local display preferences + already-available session/Phantom state */
+(function(){
+  const $=id=>document.getElementById(id);
+  const read=(k,d="")=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
+  const write=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
+  const short=a=>a&&a.length>18?a.slice(0,8)+"…"+a.slice(-8):a||"—";
+  function walletAddress(){
+    try{return window.phantom?.solana?.publicKey?.toString()||window.solana?.publicKey?.toString()||""}catch(e){return ""}
+  }
+  function paint(){
+    const name=read("ssb_profile_name","").trim()||"بەکارهێنەر";
+    $("pfDisplayName").textContent=name;$("pfAvatar").textContent=[...name][0]||"U";
+    $("pfName").value=name==="بەکارهێنەر"?"":name;
+    const token=read("ssb_token","");
+    $("pfSessionState").textContent=token?"چوویتە ژوورەوە":"نەچوویتە ژوورەوە";
+    $("pfAccountState").textContent=token?"سێشنی سێرڤەر چالاکە":"هەژماری ناوخۆیی";
+    $("pfStatus").textContent=token?"● سێشن چالاکە":"● سێشن نییە";
+    const addr=walletAddress();
+    $("pfWalletState").textContent=addr?"بەستراوە":"نەبەستراوە";
+    $("pfWalletAddress").textContent=addr||"هیچ Wallet ـێک نەبەستراوە";
+    $("pfTimezone").textContent=(Intl.DateTimeFormat().resolvedOptions().timeZone||"نەزانراوە");
+    $("pfNotify").checked=read("ssb_profile_notify","0")==="1";
+  }
+  $("pfSave").onclick=()=>{
+    const v=$("pfName").value.trim();
+    if(!v){$("pfMsg").textContent="تکایە ناوێک بنووسە.";return}
+    if(write("ssb_profile_name",v)){$("pfMsg").textContent="ناوەکەت لەم ئامێرە پاشەکەوت کرا.";paint()}
+    else $("pfMsg").textContent="پاشەکەوتکردن سەرکەوتوو نەبوو؛ ڕێگەپێدانی Local Storage بپشکنە.";
+  };
+  $("pfEditBtn").onclick=()=>$("pfName").focus();
+  $("pfCopyWallet").onclick=async()=>{
+    const a=walletAddress();if(!a){$("pfMsg").textContent="سەرەتا Phantom ببەستەوە.";return}
+    try{await navigator.clipboard.writeText(a);$("pfMsg").textContent="ناونیشانی Wallet کۆپی کرا."}
+    catch(e){$("pfMsg").textContent="کۆپیکردن لەم براوزەرەدا بەردەست نییە."}
+  };
+  $("pfWalletGo").onclick=()=>{if(typeof goTab==="function")goTab("set")};
+  $("pfLogout").onclick=()=>{const b=$("srvOut");if(read("ssb_token","")&&b)b.click();else $("pfMsg").textContent="هیچ سێشنێکی سێرڤەر چالاک نییە.";setTimeout(paint,500)};
+  $("pfNotify").onchange=e=>{write("ssb_profile_notify",e.target.checked?"1":"0")};
+  paint();
+  setInterval(()=>{if(document.body.dataset.tab==="profile")paint()},2000);
+})();
 /* ---- scan history (stored in this browser only) ---- */
 let H={on:true,items:[]};
 try{const s=JSON.parse(localStorage.getItem("ssb_hist")||"null");if(s&&Array.isArray(s.items))H=s}catch(e){}
