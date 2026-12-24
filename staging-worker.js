@@ -165,7 +165,10 @@ export default {
       sessions.sort((a, b) => Number(b.current) - Number(a.current) || a.expiresAt - b.expiresAt);
       return new Response(JSON.stringify({ ok: true, sessions }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     }
-    if (path === "/api/paper/status" || path === "/api/paper/start" || path === "/api/paper/stop" || path === "/api/paper/reset") {\n      return paperApi(request, env, path);\n    }\n    if (path === "/live/status" && request.method === "GET") {
+    if (path === "/api/paper/status" || path === "/api/paper/start" || path === "/api/paper/stop" || path === "/api/paper/reset") {
+      return paperApi(request, env, path);
+    }
+    if (path === "/live/status" && request.method === "GET") {
       return readOnlyLiveStatus(request, env);
     }
     if (blocked.has(path) || blockedPrefixes.some(prefix => path.startsWith(prefix)) || path === "/live" || path.startsWith("/live/")) {
