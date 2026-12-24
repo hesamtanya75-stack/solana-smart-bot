@@ -21,3 +21,11 @@ bot/wrangler.jsonc
 # Never publish repository metadata or installed dependencies as static assets.
 .git/
 node_modules/
+docs/
+tests/
+scripts/
+bot/
+display-*.html
+*.mjs
+*.js
+!bot-wallet.js
