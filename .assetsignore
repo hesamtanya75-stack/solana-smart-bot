@@ -3,6 +3,7 @@
 worker.js
 live-worker.js
 live-trading.js
+app_final.html
 staging-worker.js
 server.js
 main.ts

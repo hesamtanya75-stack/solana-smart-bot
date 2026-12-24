@@ -2,7 +2,7 @@
 // Only the authenticated, read-only /live/status endpoint is enabled for the dashboard wallet display.
 // All live trading, wallet mutation, send, and /api/live endpoints remain blocked.
 // All other requests are delegated to the unchanged base worker.js.
-// No scheduled() handler is exported; staging has no Cron trigger.
+// The only scheduled handler below is an isolated monitor-only Paper heartbeat; it never calls base scheduled().
 import base from "./worker.js";
 import { liveStatus } from "./live-trading.js";
 
