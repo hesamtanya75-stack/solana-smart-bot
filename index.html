@@ -524,13 +524,13 @@ nav.bar button[aria-selected="true"]{background:#3b327e}
   </section>
 
   <section class="box full live" data-t="bot"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fb7185" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>کڕین و فرۆشتنی ڕاستەقینە (Mainnet)</h2>
-    <p class="hint">پارەی ڕاستەقینە بەکاردێت. پێویستە Phantom ببەستیتەوە (لە بەشی ڕێکخستن)؛ هەر مامەڵەیەک تۆ خۆت لە Phantom واژۆی دەکەیت و ئەم ماڵپەڕە هیچ کلیلێکت نابینێت. کڕین تەنها بۆ ئەو کۆینانەیە کە هەموو پشکنینەکان تێدەپەڕێنن.</p>
+    <div id="mainnetStagingLock" role="status" aria-live="polite" style="margin:10px 0 14px;padding:13px 14px;border:1px solid rgba(251,191,36,.65);border-radius:14px;background:rgba(251,191,36,.12);color:#fde68a;font-weight:700;line-height:1.8">🔒 Staging ـە: کڕین و فرۆشتنی ڕاستەقینە، واژۆ و ناردنی مامەڵە ناچالاکن. ئەم بەشە تەنها بۆ پیشاندانی دۆخە؛ هیچ پارەیەکی ڕاستەقینە بەکارناهێنرێت.</div>
     <div id="mnChk" class="ck"></div>
     <div class="row"><span class="note">بڕی کڕین:</span>
       <select id="liveAmt" aria-label="بڕی کڕین"><option value="0.01">0.01 SOL</option><option value="0.05" selected>0.05 SOL</option><option value="0.1">0.1 SOL</option><option value="0.25">0.25 SOL</option></select>
       <span class="note">Slippage: 3٪</span></div>
     <label class="chk2"><input type="checkbox" id="liveRisk"><span>دەزانم پشکنینەکان گەرەنتی نین و دەکرێت هەموو ئەو پارەیە لەدەست بدەم کە دەیکڕم.</span></label>
-    <div class="btns" style="grid-template-columns:1fr 1fr"><button id="liveBuy" class="btn green" disabled>کڕینی ڕاستەقینە</button><button id="liveSell" class="btn red" disabled>فرۆشتنی هەموو</button></div>
+    <div class="btns" style="grid-template-columns:1fr 1fr"><button id="liveBuy" class="btn green" disabled aria-disabled="true">🔒 کڕینی ڕاستەقینە (ناچالاک لە Staging)</button><button id="liveSell" class="btn red" disabled aria-disabled="true">🔒 فرۆشتنی ڕاستەقینە (ناچالاک لە Staging)</button></div>
     <div id="liveOut" role="status"></div>
   </section>
 
