@@ -6,6 +6,71 @@
 import base from "./worker.js";
 import { liveStatus } from "./live-trading.js";
 
+
+// Isolated Paper Trading control plane. This engine is monitor-only until
+// server-side market validation is independently implemented and tested.
+// It never imports or calls base scheduled(), wallet, signing, or live APIs.
+const PAPER_PREFIX = "paper:v1:";
+const PAPER_STATE_KEY = PAPER_PREFIX + "state";
+const jsonResponse = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+});
+async function paperSession(request, env) {
+  const match = (request.headers.get("Authorization") || "").match(/^Bearer ([0-9a-f-]{36})$/i);
+  if (!match || !env?.BOT_STATE) return false;
+  const session = await env.BOT_STATE.get("session:" + match[1], "json");
+  return !!session && Number.isFinite(Number(session.expiresAt)) && Number(session.expiresAt) > Date.now();
+}
+async function getPaperState(env) {
+  return await env.BOT_STATE.get(PAPER_STATE_KEY, "json") || {
+    enabled: false, mode: "monitor-only", failClosed: true,
+    tradingEnabled: false, balance: 100, trades: [], lastRunAt: null
+  };
+}
+async function paperApi(request, env, path) {
+  if (!await paperSession(request, env)) return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+  if (request.method === "GET" && path === "/api/paper/status") {
+    return jsonResponse({ ok: true, state: await getPaperState(env) });
+  }
+  if (request.method === "POST" && path === "/api/paper/start") {
+    const state = await getPaperState(env);
+    state.enabled = true;
+    state.mode = "monitor-only";
+    state.failClosed = true;
+    state.tradingEnabled = false;
+    state.updatedAt = new Date().toISOString();
+    await env.BOT_STATE.put(PAPER_STATE_KEY, JSON.stringify(state));
+    return jsonResponse({ ok: true, state });
+  }
+  if (request.method === "POST" && path === "/api/paper/stop") {
+    const state = await getPaperState(env);
+    state.enabled = false;
+    state.updatedAt = new Date().toISOString();
+    await env.BOT_STATE.put(PAPER_STATE_KEY, JSON.stringify(state));
+    return jsonResponse({ ok: true, state });
+  }
+  if (request.method === "POST" && path === "/api/paper/reset") {
+    const state = {
+      enabled: false, mode: "monitor-only", failClosed: true,
+      tradingEnabled: false, balance: 100, trades: [], lastRunAt: null,
+      updatedAt: new Date().toISOString()
+    };
+    await env.BOT_STATE.put(PAPER_STATE_KEY, JSON.stringify(state));
+    return jsonResponse({ ok: true, state });
+  }
+  return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
+}
+async function paperScheduled(env) {
+  if (!env?.BOT_STATE) return;
+  const state = await getPaperState(env);
+  if (!state.enabled) return;
+  // Heartbeat only. No discovery, simulated orders, wallet access, or live calls.
+  state.lastRunAt = new Date().toISOString();
+  state.failClosed = true;
+  state.tradingEnabled = false;
+  await env.BOT_STATE.put(PAPER_STATE_KEY, JSON.stringify(state));
+}
+
 const blocked = new Set(["/api/live"]);
 const blockedPrefixes = ["/api/live/"];
 
@@ -100,7 +165,7 @@ export default {
       sessions.sort((a, b) => Number(b.current) - Number(a.current) || a.expiresAt - b.expiresAt);
       return new Response(JSON.stringify({ ok: true, sessions }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     }
-    if (path === "/live/status" && request.method === "GET") {
+    if (path === "/api/paper/status" || path === "/api/paper/start" || path === "/api/paper/stop" || path === "/api/paper/reset") {\n      return paperApi(request, env, path);\n    }\n    if (path === "/live/status" && request.method === "GET") {
       return readOnlyLiveStatus(request, env);
     }
     if (blocked.has(path) || blockedPrefixes.some(prefix => path.startsWith(prefix)) || path === "/live" || path.startsWith("/live/")) {
