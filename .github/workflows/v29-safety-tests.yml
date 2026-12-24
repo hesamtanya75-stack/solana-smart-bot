@@ -6,6 +6,7 @@ on:
       - new-bot-design-staging
     paths:
       - "*.js"
+      - "*.mjs"
       - "tests/**"
       - "scripts/**"
       - "package.json"
