@@ -489,6 +489,7 @@ function renderProfile(){
   $("profileWalletStatus").textContent=connected?(ws.mode==="phantom"?"Phantom بەستراوەتەوە":"دۆخی تەنها بینین"):"والێت نەبەستراوە";
   $("profileWalletAddress").textContent=connected?(ws.addr.slice(0,6)+"…"+ws.addr.slice(-5)):"—";
 }
+window.addEventListener("ssb:wallet-state",()=>{if(document.body.dataset.tab==="profile")renderProfile()});
 $("profileSave").addEventListener("click",()=>{
   PROFILE={name:$("profileName").value.trim().slice(0,40),about:$("profileAbout").value.trim().slice(0,180)};
   try{localStorage.setItem(PROFILE_KEY,JSON.stringify(PROFILE));$("profileMessage").textContent="زانیاریی پڕۆفایل پاشەکەوت کرا ✓";renderProfile()}
@@ -846,12 +847,9 @@ function b58(bytes){let n=0n;for(const x of bytes)n=n*256n+BigInt(x);let o="";wh
 function b64bytes(b){return Uint8Array.from(atob(b),c=>c.charCodeAt(0))}
 function liveMsg(h){$("liveOut").innerHTML=h}
 function updateLive(){
-  $("liveBuy").disabled=!(wKey&&last&&last.ok);
-  $("liveSell").disabled=!(wKey&&last&&last.mint);
-  if(!wKey)liveMsg("سەرەتا Phantom ببەستەوە (بەشی ڕێکخستن).");
-  else if(!last)liveMsg("سەرەتا کۆینێک پشکنین بکە.");
-  else if(!last.ok)liveMsg("ئەم کۆینە پشکنینەکانی تێنەپەڕاندووە؛ کڕین ناچالاکە. فرۆشتن ڕێگەپێدراوە ئەگەر هەتە.");
-  else liveMsg("");
+  $("liveBuy").disabled=true;
+  $("liveSell").disabled=true;
+  liveMsg("⛔ مامەڵەی ڕاستەقینە، واژۆ و ناردنی Transaction لە Mainnet بە یاسای پاراستن داخراون.");
 }
 async function jup(path,opt){
   const r=await fetch(JUP+path,{...opt,signal:AbortSignal.timeout(15000)});
@@ -865,6 +863,7 @@ async function getQuote(inMint,outMint,amount){
   return q;
 }
 async function execSwap(quote){
+  throw new Error("Mainnet signing and transaction submission are disabled by the safety policy.");
   const p=phantom();if(!p||!wKey)throw new Error("Phantom نەبەستراوە");
   const sw=await jup("/swap",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
     quoteResponse:quote,userPublicKey:wKey,dynamicComputeUnitLimit:true,
@@ -877,6 +876,8 @@ async function execSwap(quote){
 }
 function sigLink(sig){return `<br>✅ ناردرا: <a href="https://solscan.io/tx/${encodeURIComponent(sig)}" target="_blank" rel="noopener noreferrer">${ltr(esc(sig.slice(0,12))+"…")}</a><br>باڵانس دوای چەند چرکەیەک نوێ دەبێتەوە.`}
 async function liveBuy(){
+  liveMsg("⛔ کڕینی ڕاستەقینە لە Mainnet داخراوە.");
+  return;
   if(!(wKey&&last&&last.ok))return;
   if(!$("liveRisk").checked){liveMsg("<span class='bad'>سەرەتا خانەی ئاگادارییەکە دیاری بکە.</span>");return}
   $("liveBuy").disabled=true;liveMsg("نرخ لە Jupiter وەردەگیرێت…");
@@ -894,6 +895,8 @@ async function liveBuy(){
   finally{updateLive()}
 }
 async function liveSell(){
+  liveMsg("⛔ فرۆشتنی ڕاستەقینە لە Mainnet داخراوە.");
+  return;
   if(!(wKey&&last&&last.mint))return;
   $("liveSell").disabled=true;liveMsg("باڵانسی کۆین دەخوێندرێتەوە…");
   try{
@@ -1225,14 +1228,21 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
     }).catch(function (e) { msg.textContent = "هەڵە: " + e.message; });
   }
 
-  if (start) start.addEventListener("click", function () {
+  if (start) {
+    start.disabled = true;
+    start.setAttribute("aria-disabled", "true");
+    start.title = "Live trading is disabled by the safety policy";
+    start.addEventListener("click", function () {
+    msg.textContent = "⛔ چالاککردنی بۆتی ڕاستەقینە لە Mainnet داخراوە؛ Fail-Closed پارێزراوە.";
+    return;
     if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
     if (!confirm("بۆتی ڕاستەقینە دەست پێدەکات و بە پارەی ڕاستەقینە دەکڕێت. دڵنیایت؟")) return;
     call("/live/settings", "POST", { enabled: true }).then(function (r) {
       if (!r.data.ok) { msg.textContent = "هەڵە: " + (r.data.error || r.status); return; }
       return call("/api/automation", "POST", { enabled: true, paused: false }).then(refresh);
     });
-  });
+    });
+  }
   if (stop) stop.addEventListener("click", function () {
     if (!tok()) { msg.textContent = "سەرەتا لە بەشی «بۆت» بچۆ ژوورەوە."; return; }
     call("/live/settings", "POST", { enabled: false }).then(function (r) {
@@ -1725,6 +1735,8 @@ function feeEstimate(asset, newAta) {
   return { limit, price, lamports: BASE_FEE + prio, rent: newAta ? 2039280n : 0n };
 }
 function openSend(assetId, to) {
+  toast("⛔ ناردنی مامەڵە لە Mainnet بە یاسای پاراستن داخراوە.", true);
+  return;
   if (W.mode !== "phantom") { toast("بۆ ناردن Phantom ببەستەوە", true); return; }
   Object.assign(S, { asset: assetId || "SOL", to: to || "", amt: "", fast: false, step: 1, info: null, ack: false });
   const sh = openSheet(""); renderSend(sh);
@@ -1776,6 +1788,7 @@ function renderSend(sh) {
 }
 async function onSend(e, sh) {
   const a = e.target.closest("[data-sa]")?.dataset.sa; if (!a) return;
+  if (a !== "close") { const el = $("#wlErr", sh); if (el) el.innerHTML = '<div class="wl-bad">⛔ واژۆ و ناردنی مامەڵە لە Mainnet داخراوە.</div>'; return; }
   const err = m => { const el = $("#wlErr", sh); if (el) el.innerHTML = m ? `<div class="wl-bad">${m}</div>` : ""; };
   if (a === "close") return closeSheet();
   if (a === "paste") { try { const t = (await navigator.clipboard.readText()).trim(); $("#wlTo", sh).value = t; S.to = t; } catch (er) { toast("پەیستکردن ڕێگەپێنەدراوە؛ بە دەست بیکە", true); } return; }
@@ -1875,7 +1888,7 @@ async function connect() {
 function setAccount(addr, mode) {
   W.addr = addr || ""; W.mode = addr ? mode : ""; W.sol = 0n; W.tokens = []; W.activity = []; W.at = 0; W.error = "";
   if (addr) lsSet("wl_pref", mode); else lsSet("wl_pref", "");
-  paint(); if (addr) refresh();
+  paint(); window.dispatchEvent(new Event("ssb:wallet-state")); if (addr) refresh();
 }
 function onRoot(e) {
   const t = e.target;
