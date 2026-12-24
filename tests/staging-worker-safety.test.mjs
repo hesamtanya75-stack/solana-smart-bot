@@ -43,3 +43,56 @@ test("staging scheduled handler writes only a fail-closed paper heartbeat", asyn
   assert.equal(writes[0].value.failClosed, true);
   assert.equal(writes[0].value.tradingEnabled, false);
 });
+
+
+test("V29 status endpoint is authenticated, read-only, and permanently fail-closed", async () => {
+  const unauthorized = await stagingWorker.fetch(
+    new Request("https://staging.invalid/api/v29/status"),
+    { BOT_STATE: { async get() { return null; } } }
+  );
+  assert.equal(unauthorized.status, 401);
+
+  const calls = [];
+  const sessionId = "12345678-1234-1234-1234-123456789abc";
+  const env = {
+    BOT_STATE: {
+      async get(key, type) {
+        calls.push(["get", key, type]);
+        assert.equal(key, "session:" + sessionId);
+        assert.equal(type, "json");
+        return { expiresAt: Date.now() + 60_000 };
+      },
+      async put(...args) { calls.push(["put", ...args]); throw new Error("status endpoint must not write"); },
+      async delete(...args) { calls.push(["delete", ...args]); throw new Error("status endpoint must not delete"); }
+    }
+  };
+  const response = await stagingWorker.fetch(new Request("https://staging.invalid/api/v29/status", {
+    headers: { Authorization: "Bearer " + sessionId }
+  }), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.source, "checked-in-v29-program-manifest");
+  assert.equal(body.failClosed, true);
+  assert.equal(body.liveTradingEnabled, false);
+  assert.equal(body.signingEnabled, false);
+  assert.equal(body.submissionEnabled, false);
+  assert.equal(body.executionApproval, "BLOCKED");
+  assert.equal(body.executionApprovalGranted, false);
+  assert.equal(body.manifestStatus, "BLOCKED_REVIEW_REQUIRED");
+  assert.equal(body.jupiter.minimumOutputVerified, false);
+  assert.equal(body.jupiter.token2022FeeSemanticsVerified, false);
+  assert.equal(body.token2022.minimumOutputVerified, false);
+  assert.equal(body.token2022.token2022FeeSemanticsVerified, false);
+  assert.equal(body.approvedProgramCount, 0);
+  assert.ok(body.programCount > 0);
+  assert.ok(body.entries.every(entry => entry.executionApproved === false));
+  assert.deepEqual(calls.map(call => call[0]), ["get"]);
+});
+
+test("V29 status endpoint rejects non-GET methods without reaching the base worker", async () => {
+  const response = await stagingWorker.fetch(new Request("https://staging.invalid/api/v29/status", {
+    method: "POST"
+  }), {});
+  assert.equal(response.status, 405);
+});
