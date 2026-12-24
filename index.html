@@ -977,17 +977,21 @@ function renderFound(addrs){
 async function discover(){
   $("discover").disabled=true;status("کۆینە نوێیەکان دەدۆزرێنەوە…");$("found").replaceChildren();
   try{
-    const list=(await getJSON("https://api.dexscreener.com/token-profiles/latest/v1")).filter(t=>t.chainId==="solana"&&t.tokenAddress);
-    const addrs=[...new Set(list.map(t=>t.tokenAddress))].slice(0,30);
+    const list=await getJSON("https://api.dexscreener.com/token-profiles/latest/v1");
+    if(!Array.isArray(list))throw new Error("وەڵامی دۆزینەوەی کۆینەکان دروست نییە");
+    const addrs=[...new Set(list.filter(t=>t?.chainId==="solana"&&t.tokenAddress).map(t=>t.tokenAddress))].slice(0,30);
+    if(!addrs.length){status("DexScreener هیچ کۆینی نوێی Solana ـی نەگەیاند؛ دواتر دووبارە هەوڵ بدە.");return []}
     const fresh=a=>{const c=safeCache.get(a);return c&&Date.now()-c.at<3*60*1000;};
-    const todo=addrs.filter(a=>!fresh(a)).slice(0,8);
+    // Check the complete latest batch (up to 30 tokens), not just 8 per button press.
+    // Two workers keep provider load bounded; failures remain fail-closed.
+    const todo=addrs.filter(a=>!fresh(a));
     renderFound(addrs);
     let idx=0,done=0;
     const worker=async()=>{
       while(idx<todo.length){
         const a=todo[idx++];
-        try{safeCache.set(a,await quickCheck(a))}catch(e){safeCache.set(a,{ok:false,why:"error",at:Date.now()-25*60*1000})}
-        done++;status("پشکنینی ئاسایش… "+done+"/"+todo.length);renderFound(addrs);
+        try{safeCache.set(a,await quickCheck(a))}catch(e){safeCache.set(a,{ok:false,why:"error",at:Date.now()})}
+        done++;status("پشکنینی ئاسایش… "+done+"/"+todo.length+" · کۆی "+addrs.length);renderFound(addrs);
       }
     };
     await Promise.all([worker(),worker()]);
