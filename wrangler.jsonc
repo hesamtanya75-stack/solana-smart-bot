@@ -3,6 +3,7 @@
   "name": "solana-smart-bot-new-design-staging",
   "main": "staging-worker.js",
   "compatibility_date": "2026-11-06",
+  "triggers": { "crons": ["* * * * *"] },
   "observability": {
     "logs": {
       "enabled": true,
