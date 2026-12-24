@@ -867,6 +867,7 @@ async function scan(){
 
     last={ok,mint,price,decimals:info?info.decimals:null,name:m?.baseToken?.name||"?",symbol:m?.baseToken?.symbol||""};updateLive();
     try{localStorage.setItem("ssb_last",mint)}catch(e){}pushHist({mint,name:last.name,symbol:last.symbol,ok,time:new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})});
+    if(paperLocalOn&&ok&&!restoring)paperBuyNow();
     status("پشکنین تەواو بوو."+(foundNote?" "+foundNote:""));
   }catch(e){status("پشکنین شکستی هێنا: "+e.message+". دووبارە هەوڵ بدە.")}
   finally{$("scan").disabled=false}
@@ -1002,20 +1003,26 @@ function setPaperAutoLocal(v){
   return true;
 }
 window.paperSetAutoLocal=setPaperAutoLocal;
-/* Automatic discovery only: refresh the safe Solana token list periodically.
-   No paper buys, wallet actions, signing, or transaction submission are triggered here. */
+/* Automatic paper discovery: latest Solana token profiles -> full fail-closed safety checks -> local-only simulated buy. */
 let paperAutoBusy=false,lastPaperDiscoveryAt=0;
 async function paperAutoDiscover(){
-  if(paperAutoBusy||document.hidden||Date.now()-lastPaperDiscoveryAt<45000)return;
+  if(!paperLocalOn||paperAutoBusy||document.hidden||Date.now()-lastPaperDiscoveryAt<45000)return;
+  if(LP.balance<5){const m=$("paperMsg");if(m)m.textContent="باڵانسی خەیاڵی بۆ کڕینی داهاتوو بەس نییە.";return}
   paperAutoBusy=true;lastPaperDiscoveryAt=Date.now();
   try{
-    await discover();
-    const m=$("paperMsg");
-    if(m)m.textContent="دۆزینەوەی خۆکاری کۆینە نوێکان چالاکە؛ تەنها کۆینە سەلامەتەکان پیشان دەدرێن، هیچ کڕینێک ناکرێت.";
-  }catch(e){
-    const m=$("paperMsg");
-    if(m)m.textContent="دۆزینەوەی خۆکار کێشەیەکی کاتی هەبوو؛ خۆکارانە دووبارە هەوڵ دەدرێتەوە.";
-  }finally{paperAutoBusy=false}
+    const candidates=await discover();
+    for(const mint of candidates){
+      if(!paperLocalOn||LP.balance<5)break;
+      if(LP.trades.some(t=>!t.sold&&t.mint===mint))continue;
+      $("mint").value=mint;
+      await scan();
+      if(last&&last.mint===mint&&last.ok&&LP.trades.some(t=>!t.sold&&t.mint===mint)){
+        const m=$("paperMsg");if(m)m.textContent="کڕینی خەیاڵی خۆکار ئەنجام درا بە $5؛ باڵانسی ماوە: $"+LP.balance.toFixed(2)+".";
+        break;
+      }
+    }
+  }catch(e){const m=$("paperMsg");if(m)m.textContent="دۆزینەوەی خۆکار کاتییەکی کێشەی هەبوو؛ خۆکارانە دووبارە هەوڵ دەدرێتەوە."}
+  finally{paperAutoBusy=false}
 }
 async function setAuto(v){
   if(TOKEN){
@@ -1433,7 +1440,7 @@ $("srvBtn").onclick=async()=>{
 };
 $("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
 function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
-updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setTimeout(paperAutoDiscover,1500);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
+updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
 try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
 </script>
