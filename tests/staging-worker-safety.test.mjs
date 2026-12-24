@@ -124,3 +124,11 @@ test("dashboard V29 panel displays status through the existing authenticated rea
   assert.match(html, /realizedPnls\.reduce\(\(a,p\)=>a\+Math\.max\(0,-p\),0\)/);
   assert.match(html, /open\.length\+" \/ "\+validClosed\.length/);
 });
+
+
+test("profile refreshes account and sessions after login, logout, and token expiry", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /window\.addEventListener\("ssb:auth-changed",\s*\(\)\s*=>\s*\{\s*loadAccountProfile\(\);\s*loadSessions\(\)\s*\}\)/);
+  assert.match(html, /window\.dispatchEvent\(new Event\("ssb:auth-changed"\)\)/);
+  assert.match(html, /if\(!TOKEN\)\{\$\("pfEmailInput"\)\.value="";\$\("pfPhoneInput"\)\.value=""/);
+});
