@@ -108,5 +108,6 @@ test("dashboard V29 panel displays status through the existing authenticated rea
   assert.match(html, /Jupiter Minimum Output/);
   assert.match(html, /Token-2022 Fee Semantics/);
   assert.match(html, /Live Trading \/ Signing \/ Submission/);
+  assert.match(html, /countEl\.dir="ltr";countEl\.style\.unicodeBidi="isolate";countEl\.style\.textAlign="left"/);
   assert.doesNotMatch(html, /window\.TOKEN/);
 });
