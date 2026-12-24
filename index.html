@@ -1174,12 +1174,11 @@ function b58(bytes){let n=0n;for(const x of bytes)n=n*256n+BigInt(x);let o="";wh
 function b64bytes(b){return Uint8Array.from(atob(b),c=>c.charCodeAt(0))}
 function liveMsg(h){$("liveOut").innerHTML=h}
 function updateLive(){
-  $("liveBuy").disabled=!(wKey&&last&&last.ok);
-  $("liveSell").disabled=!(wKey&&last&&last.mint);
-  if(!wKey)liveMsg("سەرەتا Phantom ببەستەوە (بەشی ڕێکخستن).");
-  else if(!last)liveMsg("سەرەتا کۆینێک پشکنین بکە.");
-  else if(!last.ok)liveMsg("ئەم کۆینە پشکنینەکانی تێنەپەڕاندووە؛ کڕین ناچالاکە. فرۆشتن ڕێگەپێدراوە ئەگەر هەتە.");
-  else liveMsg("");
+  $("liveBuy").disabled=true;
+  $("liveBuy").setAttribute("aria-disabled","true");
+  $("liveSell").disabled=true;
+  $("liveSell").setAttribute("aria-disabled","true");
+  liveMsg("⛔ Live trading، واژۆ و ناردنی مامەڵە لە Staging داخراون؛ Fail-Closed پارێزراوە.");
   try{window.__mnChk&&window.__mnChk()}catch(e){}
 }
 async function jup(path,opt){
