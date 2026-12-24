@@ -914,7 +914,7 @@ async function scan(){
 
     last={ok,mint,price,decimals:info?info.decimals:null,name:m?.baseToken?.name||"?",symbol:m?.baseToken?.symbol||""};updateLive();
     try{localStorage.setItem("ssb_last",mint)}catch(e){}pushHist({mint,name:last.name,symbol:last.symbol,ok,time:new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})});
-    if(autoOn&&ok&&!TOKEN&&!restoring)paperBuyNow();
+    if(paperLocalOn&&ok&&!restoring)paperBuyNow();
     status("پشکنین تەواو بوو."+(foundNote?" "+foundNote:""));
   }catch(e){status("پشکنین شکستی هێنا: "+e.message+". دووبارە هەوڵ بدە.")}
   finally{$("scan").disabled=false}
@@ -989,20 +989,23 @@ $("copyMint").onclick=async()=>{
   try{await navigator.clipboard.writeText(v);status("ناونیشانی Mint لەبەرگیرایەوە.")}catch(e){status("لەبەرگرتنەوە سەرکەوتوو نەبوو.")}
 };
 
-/* paper trading: stored in this browser only */
+/* Server trading state and isolated browser-only paper state. */
 let P={balance:100,trades:[]};
-try{const s=JSON.parse(localStorage.getItem("ssb_paper")||"null");if(s&&Array.isArray(s.trades))P=s}catch(e){}
-const saveP=()=>{if(TOKEN)return;try{localStorage.setItem("ssb_paper",JSON.stringify(P))}catch(e){}};
+let LP={balance:100,trades:[]};
+try{const s=JSON.parse(localStorage.getItem("ssb_paper_local_v1")||"null");if(s&&Array.isArray(s.trades)&&Number.isFinite(Number(s.balance)))LP=s}catch(e){}
+let paperLocalOn=false;try{paperLocalOn=localStorage.getItem("ssb_paper_auto_local_v1")==="1"}catch(e){}
+const saveP=()=>{try{localStorage.setItem("ssb_paper_local_v1",JSON.stringify(LP))}catch(e){}};
 function renderP(){
-  const closed=P.trades.filter(t=>t.sold),open=P.trades.filter(t=>!t.sold);
+  const Q=LP;
+  const closed=Q.trades.filter(t=>t.sold),open=Q.trades.filter(t=>!t.sold);
   const profit=closed.reduce((a,t)=>a+Math.max(0,t.saleValue-t.amount),0),loss=closed.reduce((a,t)=>a+Math.max(0,t.amount-t.saleValue),0);
   const wins=closed.filter(t=>t.saleValue>t.amount).length;
   $("pProfit").textContent="+$"+profit.toFixed(2);$("pLoss").textContent="$"+loss.toFixed(2);
-  $("pTotal").textContent=P.trades.length;
-  $("pBal").textContent="$"+P.balance.toFixed(2);$("pCount").textContent=open.length+" / "+closed.length;
+  $("pTotal").textContent=Q.trades.length;
+  $("pBal").textContent="$"+Q.balance.toFixed(2);$("pCount").textContent=open.length+" / "+closed.length;
   $("pWin").textContent=(closed.length?(wins/closed.length*100).toFixed(0):0)+"%";
   try{if(CH.candles.length)drawChart()}catch(e){}
-  $("trades").innerHTML=P.trades.slice().reverse().slice(0,10).map(t=>{
+  $("trades").innerHTML=Q.trades.slice().reverse().slice(0,10).map(t=>{
     const v=t.sold?t.saleValue:t.tokens*(t.cur||t.buy),pnl=v-t.amount;
     const pc=t.amount?pnl/t.amount*100:0,up=pnl>=0,ini=esc(String(t.symbol||t.name||"?").replace(/^\$/,"")[0]||"?");
     const tm=t.sAt||t.bAt?new Date(t.sAt||t.bAt).toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}):"";
@@ -1010,29 +1013,24 @@ function renderP(){
 }
 let autoOn=false;try{autoOn=localStorage.getItem("ssb_auto")==="1"}catch(e){}
 function paperBuyNow(){
-  if(!last||!last.ok||!(last.price>0))return;
-  if(P.balance<5){status("باڵانسی خەیاڵی بەس نییە.");return}
-  if(P.trades.some(t=>!t.sold&&t.mint===last.mint)){status("ئەم کۆینە پێشتر کڕدراوە و هێشتا نەفرۆشراوە.");return}
-  P.balance=+(P.balance-5).toFixed(2);
-  P.trades.push({mint:last.mint,name:last.name,symbol:last.symbol,amount:5,buy:last.price,cur:last.price,tokens:5/last.price,sold:false,bAt:Date.now()});
+  if(!paperLocalOn||!last||!last.ok||!(last.price>0))return;
+  if(LP.balance<5){status("باڵانسی خەیاڵی بەس نییە.");return}
+  if(LP.trades.some(t=>!t.sold&&t.mint===last.mint)){status("ئەم کۆینە پێشتر کڕدراوە و هێشتا نەفرۆشراوە.");return}
+  LP.balance=+(LP.balance-5).toFixed(2);
+  LP.trades.push({mint:last.mint,name:last.name,symbol:last.symbol,amount:5,buy:last.price,cur:last.price,tokens:5/last.price,sold:false,bAt:Date.now()});
   saveP();renderP();status("کڕینی خەیاڵی ($5) ئەنجام درا؛ هیچ پارەی ڕاستەقینە نەچووە.");
 }
 function paintAuto(){
-  $("botStart").style.opacity=autoOn?.55:1;$("botStop").style.opacity=autoOn?1:.55;
+  $("botStart").style.opacity=paperLocalOn?.55:1;$("botStop").style.opacity=paperLocalOn?1:.55;
   const state=$("paperBotState");
-  if(state)state.textContent=autoOn?"🟢 بۆتی خەیاڵی چالاکە":"🔴 بۆتی خەیاڵی ڕاوەستاوە";
+  if(state)state.textContent=paperLocalOn?"🟢 بۆتی خەیاڵی چالاکە":"🔴 بۆتی خەیاڵی ڕاوەستاوە";
 }
 function setPaperAutoLocal(v){
-  if(TOKEN){
-    const m=$("paperMsg");
-    if(m)m.textContent="بۆتی خەیاڵیی ناوخۆیی تەنها کاتێک بەکاردێت کە لە بۆتی سێرڤەر دەرچووبیت؛ هیچ گۆڕانکارییەکی سێرڤەر ناکرێت.";
-    return false;
-  }
-  autoOn=!!v;
-  try{localStorage.setItem("ssb_auto",autoOn?"1":"0")}catch(e){}
+  paperLocalOn=!!v;
+  try{localStorage.setItem("ssb_paper_auto_local_v1",paperLocalOn?"1":"0")}catch(e){}
   paintAuto();
   const m=$("paperMsg");
-  if(m)m.textContent=autoOn?"بۆتی خەیاڵی چالاک بوو؛ تەنها لەم براوزەرە و بە $5ـی خەیاڵی کار دەکات.":"بۆتی خەیاڵی ڕاوەستاوە.";
+  if(m)m.textContent=paperLocalOn?"بۆتی خەیاڵی چالاک بوو؛ تەنها لەم براوزەرە و بە باڵانسی جیاوازی $100 کار دەکات. هیچ مامەڵەی ڕاستەقینە ناکات.":"بۆتی خەیاڵی ڕاوەستاوە.";
   return true;
 }
 window.paperSetAutoLocal=setPaperAutoLocal;
@@ -1058,10 +1056,8 @@ async function paperServerReset(mode){
     ?"هەموو کرێنەکان و مێژووی پشکنین دەسڕدرێنەوە و باڵانس دەگەڕێتەوە $100. دڵنیایت؟"
     :"هەموو کرێنە داخراوەکان دەسڕدرێنەوە (کرێنە کراوەکان دەمێننەوە). دڵنیایت؟";
   if(!confirm(ask))return;
-  if(!TOKEN){
-    if(mode==="all")P={balance:100,trades:[]};else P.trades=P.trades.filter(t=>!t.sold);
-    saveP();renderP();say("✅ تەواو بوو.");return;
-  }
+  if(mode==="all")LP={balance:100,trades:[]};else LP.trades=LP.trades.filter(t=>!t.sold);
+  saveP();renderP();say("✅ مێژووی بۆتی خەیاڵی ناوخۆیی نوێکرایەوە.");
   say("چاوەڕێ بکە…");
   try{
     const j=await api("/api/reset-paper",{method:"POST",body:JSON.stringify({mode:mode})});
@@ -1070,14 +1066,14 @@ async function paperServerReset(mode){
   }catch(e){say("❌ "+e.message)}
 }
 $("paperReset").onclick=()=>paperServerReset("all");
-async function refreshPaper(){if(TOKEN)return;
-  const open=P.trades.filter(t=>!t.sold);if(!open.length)return;
+async function refreshPaper(){
+  const open=LP.trades.filter(t=>!t.sold);if(!open.length)return;
   try{
     const d=await getJSON("https://api.dexscreener.com/latest/dex/tokens/"+[...new Set(open.map(t=>t.mint))].slice(0,30).join(","));
     const best=new Map();
     for(const p of d.pairs||[]){if(p.chainId!=="solana")continue;const k=p.baseToken?.address;if(k&&(!best.has(k)||(p.liquidity?.usd||0)>(best.get(k).liquidity?.usd||0)))best.set(k,p)}
     for(const t of open){const pr=Number(best.get(t.mint)?.priceUsd||0);if(!(pr>0))continue;t.cur=pr;
-      if(pr>=t.buy*1.50||pr<=t.buy*0.80){t.sAt=Date.now();t.sellP=pr;t.sold=true;t.saleValue=+(t.tokens*pr).toFixed(2);P.balance=+(P.balance+t.saleValue).toFixed(2)}}
+      if(pr>=t.buy*1.50||pr<=t.buy*0.80){t.sAt=Date.now();t.sellP=pr;t.sold=true;t.saleValue=+(t.tokens*pr).toFixed(2);LP.balance=+(LP.balance+t.saleValue).toFixed(2)}}
     saveP();renderP();
   }catch(e){}
 }
