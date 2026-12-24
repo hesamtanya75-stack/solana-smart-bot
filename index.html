@@ -722,7 +722,7 @@ document.querySelectorAll("nav.bar button").forEach(b=>b.onclick=()=>goTab(b.dat
   $("pfNotify").onchange=e=>{write("ssb_profile_notify",e.target.checked?"1":"0")};
   const msg=t=>{$("pfMsg").textContent=t};
   async function loadAccountProfile(){
-    if(!TOKEN){$("pfVerifyState").textContent="بۆ زانیاری Backend بچۆ ژوورەوە";$("pfTotpState").textContent="چالاک نییە / چوونەژوورەوە پێویستە";$("pfSessions").textContent="چوونەژوورەوە پێویستە";return}
+    if(!TOKEN){$("pfEmailInput").value="";$("pfPhoneInput").value="";$("pfVerifyState").textContent="بۆ زانیاری Backend بچۆ ژوورەوە";$("pfTotpState").textContent="چالاک نییە / چوونەژوورەوە پێویستە";$("pfTotpSecret").textContent="—";$("pfSessions").textContent="چوونەژوورەوە پێویستە";return}
     try{
       const r=await api("/api/profile");
       $("pfEmailInput").value=r.profile.email||"";$("pfPhoneInput").value=r.profile.phone||"";
@@ -754,6 +754,7 @@ document.querySelectorAll("nav.bar button").forEach(b=>b.onclick=()=>goTab(b.dat
     }catch(e){$("pfSessions").textContent=e.message}
   }
   $("pfSessionsRefresh").onclick=loadSessions;
+  window.addEventListener("ssb:auth-changed",()=>{loadAccountProfile();loadSessions()});
   paint();loadAccountProfile();loadSessions();
   setInterval(()=>{if(document.body.dataset.tab==="profile")paint()},2000);
 })();
@@ -1457,6 +1458,7 @@ function setToken(t){
     paintAuto();renderP();
   }
   paintSrv();
+  window.dispatchEvent(new Event("ssb:auth-changed"));
 }
 function applyServerState(s){
   if(!s)return;
