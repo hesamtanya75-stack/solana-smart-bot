@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#07061a">
 <title>Solana Smart Bot</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2309,18 +2310,24 @@ async function rpc(method, params) {
   }
   throw err;
 }
-async function getJ(url) { const r = await fetch(url, { signal: AbortSignal.timeout(9000), cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
+async function getJ(url) {
+  const go = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(9000), cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
+  try { return await go(url); } catch (e) { if (!url.includes("//lite-api.jup.ag/")) throw e; return go(url.replace("//lite-api.jup.ag/", "//api.jup.ag/")); }
+}
 const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
 
 /* ------------------------------------------------------------------ state */
-const W = { addr: "", mode: "", sol: 0n, solPrice: NaN, tokens: [], activity: [], loading: false, view: "assets", at: 0, error: "" };
+const W = { addr: "", mode: "", sol: 0n, solPrice: NaN, tokens: [], activity: [], loading: false, view: "assets", at: 0, error: "", solChg: NaN, query: "", filter: "all", approvals: [], frozen: [], checked: false, range: "1d" };
 let META = lsGet("wl_meta", {}); // mint -> {n,s,i,p,t}
 let BOOK = lsGet("wl_book", []);   // [{name,addr}]
+let HIDE = !!lsGet("wl_hide", false), DUST = !!lsGet("wl_dust", false);
+let FAV = lsGet("wl_fav", []), ALERTS = lsGet("wl_alerts", []);
+let CUR = lsGet("wl_cur", "USD"), RATE = Number(lsGet("wl_rate", 0)) || 0; // IQD per 1 USD, typed by the user
 const phantom = () => { const p = window.phantom?.solana || window.solana; return p && p.isPhantom ? p : null; };
 
 async function loadMeta(mints) {
-  const need = mints.filter(m => !META[m] || Date.now() - META[m].t > 6 * 3600 * 1000);
+  const need = mints.filter(m => !META[m] || Date.now() - META[m].t > 2 * 60 * 1000);
   for (let i = 0; i < need.length; i += 50) {
     const chunk = need.slice(i, i + 50);
     try {
@@ -2329,7 +2336,7 @@ async function loadMeta(mints) {
     } catch (e) { }
     try { // price fallback / refresh
       const pr = await getJ("https://lite-api.jup.ag/price/v3?ids=" + chunk.map(encodeURIComponent).join(","));
-      for (const m of chunk) { const p = Number(pr?.[m]?.usdPrice); if (p > 0) META[m] = { ...(META[m] || { n: "", s: "", i: "" }), p, t: Date.now() }; }
+      for (const m of chunk) { const p = Number(pr?.[m]?.usdPrice); if (p > 0) META[m] = { ...(META[m] || { n: "", s: "", i: "" }), p, c: Number(pr[m].priceChange24h), t: Date.now() }; }
     } catch (e) { }
     for (const m of chunk) if (!META[m]) META[m] = { n: "", s: "", i: "", p: 0, t: Date.now() - 5 * 3600 * 1000 };
   }
@@ -2351,21 +2358,27 @@ async function refresh(quiet) {
     if (addr !== W.addr) return;
     if (bal.status === "fulfilled") W.sol = BigInt(bal.value.value);
     else if (!W.at) throw bal.reason;
-    if (sp.status === "fulfilled" && Number(sp.value?.[SOL]?.usdPrice) > 0) W.solPrice = Number(sp.value[SOL].usdPrice);
-    const byMint = new Map();
+    if (sp.status === "fulfilled" && Number(sp.value?.[SOL]?.usdPrice) > 0) { W.solPrice = Number(sp.value[SOL].usdPrice); W.solChg = Number(sp.value[SOL].priceChange24h); }
+    const byMint = new Map(), approvals = [], frozen = [];
     for (const [res, prog] of [[t1, TOKEN_PROG], [t2, TOKEN22]]) {
       if (res.status !== "fulfilled") continue;
       for (const a of res.value.value || []) {
         const info = a.account?.data?.parsed?.info; if (!info) continue;
-        const amt = BigInt(info.tokenAmount?.amount || "0"); if (amt <= 0n) continue;
+        const amt = BigInt(info.tokenAmount?.amount || "0");
+        if (info.delegate && BigInt(info.delegatedAmount?.amount || "0") > 0n) approvals.push({ mint: info.mint, to: info.delegate, raw: BigInt(info.delegatedAmount.amount), dec: Number(info.tokenAmount.decimals) });
+        if (info.state === "frozen" && amt > 0n) frozen.push(info.mint);
+        if (amt <= 0n) continue;
         const cur = byMint.get(info.mint) || { mint: info.mint, prog, dec: Number(info.tokenAmount.decimals), total: 0n, acct: "", acctAmt: 0n };
         cur.total += amt; if (amt > cur.acctAmt) { cur.acctAmt = amt; cur.acct = a.pubkey; }
         byMint.set(info.mint, cur);
       }
     }
     W.tokens = [...byMint.values()];
+    W.approvals = approvals; W.frozen = frozen; W.checked = t1.status === "fulfilled" && t2.status === "fulfilled";
     await loadMeta(W.tokens.map(t => t.mint));
     W.at = Date.now(); W.error = "";
+    if (bal.status === "fulfilled" && W.checked && Number.isFinite(W.solPrice)) record();
+    checkAlerts();
   } catch (e) { W.error = "نەتوانرا داتای والێت بخوێندرێتەوە: " + (e.message || e); }
   finally { W.loading = false; paint(); }
   loadActivity();
@@ -2513,70 +2526,286 @@ function ensureUI() {
     }
   }
   root.addEventListener("click", onRoot);
-  root.addEventListener("input", e => { if (e.target.id === "wlWatch") { /* noop */ } });
+  root.addEventListener("input", e => {
+    if (e.target.id === "wlQ") { W.query = e.target.value; paintList(); }
+    if (e.target.id === "wlSA") { SW.amt = e.target.value.replace(",", "."); askQuote(); }
+  });
+  root.addEventListener("change", e => {
+    if (e.target.id === "wlSF" || e.target.id === "wlST") { SW[e.target.id === "wlSF" ? "from" : "to"] = e.target.value; e.target.blur(); SW.out = null; paintBody(); askQuote(0); }
+  });
   return true;
 }
 function toast(msg, err) { const t = document.createElement("div"); t.className = "wl-toast" + (err ? " err" : ""); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
 async function copyText(s) { try { await navigator.clipboard.writeText(s); } catch (e) { const ta = document.createElement("textarea"); ta.value = s; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (_) { } ta.remove(); } toast("لەبەرگیرایەوە ✓"); }
 
 /* ------------------------------------------------------------------ main panel */
+const MASK = "••••";
+const money = v => HIDE ? MASK : CUR === "IQD" && RATE > 0 && Number.isFinite(v) ? Math.round(v * RATE).toLocaleString("en-US") + " IQD" : fmtUsd(v);
+const qty = (raw, dec, f) => HIDE ? MASK : fmtRaw(raw, dec, f);
+const COLORS = ["#8b5cf6", "#14f195", "#38bdf8", "#fbbf24", "#f472b6"];
+const chgHtml = c => Number.isFinite(c) ? `<em class="wx-chg ${c >= 0 ? "up" : "dn"}" dir="ltr">${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(2)}%</em>` : "";
+const EYE = '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYEOFF = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.5 5.1A10 10 0 0 1 22 12a17 17 0 0 1-3 3.8M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.4-1"/></svg>';
+
+/* one list of everything held, with value + 24h change */
+function holdings() {
+  const sol = { id: "SOL", name: "Solana", sym: "SOL", icon: "", raw: W.sol, dec: 9, price: Number.isFinite(W.solPrice) ? W.solPrice : 0, chg: W.solChg, t22: false };
+  const list = [sol, ...W.tokens.map(t => { const i = tokInfo(t); return { id: t.mint, name: i.name, sym: i.sym, icon: i.icon, raw: t.total, dec: t.dec, price: i.price, chg: Number(META[t.mint]?.c ?? NaN), t22: t.prog === TOKEN22 }; })];
+  for (const h of list) h.usd = Number(fmtRaw(h.raw, h.dec, 18).replace(/,/g, "")) * h.price;
+  return list.sort((a, b) => b.usd - a.usd);
+}
+function dayChange(list) {
+  let now = 0, prev = 0;
+  for (const h of list) if (h.usd > 0 && Number.isFinite(h.chg) && h.chg > -100) { now += h.usd; prev += h.usd / (1 + h.chg / 100); }
+  return prev > 0 ? { usd: now - prev, pct: (now - prev) / prev * 100 } : null;
+}
+const coinIc = h => h.id === "SOL" ? `<div class="wl-ic" style="background:linear-gradient(135deg,#9945ff,#14f195)">◎</div>`
+  : `<div class="wl-ic">${h.icon ? `<img alt="" referrerpolicy="no-referrer" src="${esc(h.icon)}">` : esc((h.sym || "?")[0])}</div>`;
+
+function allocation(list, total) {
+  if (!(total > 0)) return "";
+  const top = list.filter(h => h.usd > 0).slice(0, 4).map((h, i) => ({ n: h.sym, v: h.usd, c: COLORS[i] }));
+  const rest = total - top.reduce((n, x) => n + x.v, 0);
+  if (rest / total > .001) top.push({ n: "هی تر", v: rest, c: COLORS[4] });
+  return `<div class="wlc wx-alloc"><div class="wx-title">دابەشبوونی سەرمایە</div>
+    <div class="wx-bar" dir="ltr">${top.map(x => `<i style="flex:${x.v / total};background:${x.c}"></i>`).join("")}</div>
+    <div class="wx-leg">${top.map(x => `<span><i style="background:${x.c}"></i><bdi>${esc(x.n)}</bdi><b dir="ltr">${(x.v / total * 100).toFixed(1)}%</b></span>`).join("")}</div></div>`;
+}
+
 function paint() {
   if (!root) return;
   if (!W.addr) {
-    const hasP = !!phantom();
-    root.innerHTML = `<div class="wlc wl-hero"><div class="wl-top"><span class="wl-net"><i></i>Solana Mainnet</span><span></span></div>
-      <div class="wl-bal" style="margin-top:22px"><b style="font-size:26px">والێتی ڕاستەقینە</b><span>ناردن، وەرگرتن و بەڕێوەبردنی دراوەکانت</span></div>
-      <div style="margin-top:18px">${hasP ? `<button class="wl-btn" data-a="connect">${IC.plug.replace("<svg", '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"')} بەستنەوەی Phantom</button>`
-        : `<div class="wl-warn">Phantom لەم براوزەرەدا نەدۆزرایەوە. ئەم لاپەڕەیە لە براوزەری ناو ئەپی Phantom (🌐) بکەرەوە:</div><a class="wl-btn" style="margin-top:10px;text-decoration:none" href="https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}">کردنەوە لە Phantom</a>`}</div></div>
-      <div class="wlc"><div class="wl-lab" style="margin-top:0"><span>تەنها بینین (بێ واژۆ)</span></div>
-        <input id="wlWatch" class="wl-in" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(lsGet("wl_watch", ""))}">
+    const hasP = !!phantom(), typed = $("#wlWatch", root)?.value, had = document.activeElement?.id === "wlWatch";
+    root.classList.remove("wx-still");
+    root.innerHTML = `<div class="wlc wl-hero wx-welcome"><div class="wx-logo">${IC.wallet}</div>
+      <h2>والێتەکەت ببەستەوە</h2><p>ناردن، وەرگرتن و بەدواداچوونی دراوەکانت لە یەک شوێن</p>
+      <div class="wx-feats"><span>📊 دابەشبوونی سەرمایە</span><span>📈 گۆڕانی ٢٤ کاتژمێر</span><span>🔒 کلیلت لای خۆتە</span></div>
+      ${hasP ? `<button class="wl-btn" data-a="connect">بەستنەوەی Phantom</button>`
+        : `<div class="wl-warn">Phantom لەم براوزەرەدا نەدۆزرایەوە. ئەم لاپەڕەیە لە براوزەری ناو ئەپی Phantom (🌐) بکەرەوە:</div><a class="wl-btn" style="margin-top:10px;text-decoration:none" href="https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}">کردنەوە لە Phantom</a>`}</div>
+      <div class="wlc"><div class="wx-title">تەنها بینین (بێ واژۆ)</div>
+        <input id="wlWatch" class="wl-in" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(typed ?? lsGet("wl_watch", ""))}">
         <button class="wl-btn ghost" style="margin-top:8px" data-a="watch">بینینی باڵانس</button>
         <p class="wl-note" style="margin-top:10px">🔒 کلیلی تایبەتی و Seed Phrase هەرگیز لەم لاپەڕەیەدا نانووسرێن و هیچ شوێنێک نانێردرێن. هەموو ناردنێک تەنها لە ناو Phantom واژۆ دەکرێت.</p></div>`;
+    if (had) $("#wlWatch", root).focus();
     return;
   }
-  const can = W.mode === "phantom", usd = totalUsd(), solUi = fmtRaw(W.sol, 9, 5);
-  root.innerHTML = `<div class="wlc wl-hero"><div class="wl-top"><span class="wl-net"><i></i>Solana Mainnet${W.mode === "watch" ? " · بینین" : ""}</span><span class="wl-chip" data-a="copyaddr">${IC.copy}${esc(short(W.addr, 5))}</span></div>
-      <div class="wl-bal"><b>${W.at ? fmtUsd(usd) : "…"}</b><span>${ltr(solUi + " SOL")}${Number.isFinite(W.solPrice) ? " · " + ltr("1 SOL = " + fmtUsd(W.solPrice)) : ""}</span></div>
+  if (root.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+  /* keep whatever the user is typing across the automatic refresh */
+  const kept = [...root.querySelectorAll("input")].map(x => [x.id, x.value]), focus = root.contains(document.activeElement) ? document.activeElement.id : "";
+  const can = W.mode === "phantom", usd = totalUsd(), list = holdings(), day = dayChange(list), solUi = qty(W.sol, 9, 5);
+  root.innerHTML = `<div class="wlc wl-hero"><div class="wl-top"><span class="wl-net"><i></i>Solana Mainnet${W.mode === "watch" ? " · بینین" : ""}</span><button class="wl-chip" data-a="copyaddr">${IC.copy}${esc(short(W.addr, 4))}</button></div>
+      <div class="wx-total"><small>کۆی باڵانس <button class="wx-eye" data-a="hide" aria-label="شاردنەوەی باڵانس" aria-pressed="${HIDE}">${HIDE ? EYEOFF : EYE}</button></small>
+        <b>${W.at ? money(usd) : "…"}</b>
+        ${W.at && day ? `<span class="wx-day ${day.usd >= 0 ? "up" : "dn"}" dir="ltr">${day.usd >= 0 ? "+" : "−"}${money(Math.abs(day.usd))} (${Math.abs(day.pct).toFixed(2)}%) · 24h</span>` : ""}
+        <span class="wx-sub">${ltr(solUi + " SOL")}${Number.isFinite(W.solPrice) ? " · " + ltr("1 SOL = " + fmtUsd(W.solPrice)) : ""}</span></div>
       <div class="wl-acts">
-        <button class="wl-act pri" data-a="send" ${can ? "" : "disabled"}>${IC.send}ناردن</button>
-        <button class="wl-act pri2" data-a="recv">${IC.recv}وەرگرتن</button>
-        <button class="wl-act" data-a="refresh">${W.loading ? '<span class="wl-spin" style="width:22px;height:22px;border-width:3px;margin:1px"></span>' : IC.sync}نوێکردنەوە</button>
-        <button class="wl-act" data-a="logout">${IC.out}دەرچوون</button></div></div>
+        <button class="wl-act pri" data-a="send" ${can ? "" : "disabled"}><i>${IC.send}</i>ناردن</button>
+        <button class="wl-act pri2" data-a="recv"><i>${IC.recv}</i>وەرگرتن</button>
+        <button class="wl-act" data-a="refresh"><i>${W.loading ? '<span class="wl-spin" style="width:22px;height:22px;border-width:3px;margin:0"></span>' : IC.sync}</i>نوێکردنەوە</button>
+        <button class="wl-act" data-a="logout"><i>${IC.out}</i>دەرچوون</button></div></div>
     ${W.error ? `<div class="wl-bad">${esc(W.error)}</div>` : ""}
-    <div class="wl-seg" role="tablist"><button data-v="assets" aria-pressed="${W.view === "assets"}">دراوەکان</button><button data-v="activity" aria-pressed="${W.view === "activity"}">چالاکی</button><button data-v="book" aria-pressed="${W.view === "book"}">ناونیشانەکان</button></div>
-    <div class="wlc" id="wlBody"></div>`;
+    <div class="wl-seg" role="tablist"><button data-v="assets" aria-pressed="${W.view === "assets"}">دراوەکان</button><button data-v="swap" aria-pressed="${W.view === "swap"}">Swap</button><button data-v="activity" aria-pressed="${W.view === "activity"}">چالاکی</button><button data-v="book" aria-pressed="${W.view === "book"}">زیاتر${W.approvals.length ? " ⚠️" : ""}</button></div>
+    <div class="wlc" id="wlBody"></div>
+    ${W.at && W.view === "assets" ? chart() + allocation(list, usd) : ""}`;
   paintBody();
+  for (const [id, v] of kept) { const x = id && $("#" + id, root); if (x) x.value = v; }
+  if (focus) $("#" + focus, root)?.focus({ preventScroll: true });
+  if (W.at) setTimeout(() => root.classList.add("wx-still"), 700); else root.classList.remove("wx-still");
+}
+function paintList() {
+  const el = $("#wlList"); if (!el) return;
+  const q = W.query.trim().toLowerCase(), all = holdings(), total = totalUsd();
+  const list = all.filter(h => (!DUST || h.id === "SOL" || h.usd >= 1) && (!q || (h.name + " " + h.sym + " " + h.id).toLowerCase().includes(q)));
+  list.sort((a, b) => FAV.includes(b.id) - FAV.includes(a.id));
+  el.innerHTML = list.map(h => `<button class="wl-row" data-tok="${esc(h.id)}">${coinIc(h)}<span class="wl-m"><b>${FAV.includes(h.id) ? "★ " : ""}${esc(h.name)}</b><small><bdi>${esc(qty(h.raw, h.dec, 4))} ${esc(h.sym)}</bdi></small></span><span class="wl-r"><b>${h.price ? money(h.usd) : "—"}</b><small>${chgHtml(h.chg) || (total > 0 ? (h.usd / total * 100).toFixed(1) + "%" : "")}</small></span></button>`).join("")
+    || `<div class="wl-empty">هیچ دراوێک نەدۆزرایەوە.</div>`;
+  if (!W.tokens.length && !q) el.innerHTML += `<div class="wl-empty">هیچ تۆکنێک نییە. دەتوانیت SOL یان هەر تۆکنێکی Solana وەربگریت.</div>`;
 }
 function paintBody() {
   const el = $("#wlBody"); if (!el) return;
   if (W.view === "assets") {
-    const rows = [`<div class="wl-row" data-send="SOL"><div class="wl-ic" style="background:linear-gradient(135deg,#9945ff,#14f195)">◎</div><div class="wl-m"><b>Solana</b><small>SOL</small></div><div class="wl-r"><b>${esc(fmtRaw(W.sol, 9, 5))}</b><small>${fmtUsd(Number(W.sol) / 1e9 * (Number.isFinite(W.solPrice) ? W.solPrice : NaN))}</small></div></div>`];
-    for (const t of W.tokens.slice().sort((a, b) => (META[b.mint]?.p || 0) * Number(b.total) / 10 ** b.dec - (META[a.mint]?.p || 0) * Number(a.total) / 10 ** a.dec)) {
-      const i = tokInfo(t), ui = Number(fmtRaw(t.total, t.dec, 18).replace(/,/g, ""));
-      rows.push(`<div class="wl-row" data-send="${esc(t.mint)}"><div class="wl-ic">${i.icon ? `<img alt="" referrerpolicy="no-referrer" src="${esc(i.icon)}">` : esc((i.sym || "?")[0])}</div><div class="wl-m"><b>${esc(i.name)}</b><small>${esc(i.sym)}${t.prog === TOKEN22 ? " · Token-2022" : ""}</small></div><div class="wl-r"><b>${esc(fmtRaw(t.total, t.dec, 4))}</b><small>${i.price ? fmtUsd(ui * i.price) : "—"}</small></div></div>`);
-    }
-    el.innerHTML = rows.join("") + (W.tokens.length ? "" : `<div class="wl-empty">هیچ تۆکنێک نییە. دەتوانیت SOL یان هەر تۆکنێکی Solana وەربگریت.</div>`);
+    el.innerHTML = `<div class="wx-tools"><input id="wlQ" class="wl-in" type="search" placeholder="🔍 گەڕان لە دراوەکان" autocomplete="off" value="${esc(W.query)}"><button class="wl-mini" data-a="dust" aria-pressed="${DUST}">شاردنەوەی &lt;$1</button></div><div id="wlList"></div>`;
+    paintList();
   } else if (W.view === "activity") { paintActivity(); }
+  else if (W.view === "swap") { paintSwap(el); }
   else {
-    el.innerHTML = `<div class="wl-lab" style="margin-top:0"><span>پاشەکەوتکردنی ناونیشانێکی نوێ</span></div>
+    el.innerHTML = security() + settings() + `<div class="wx-title">پاشەکەوتکردنی ناونیشانێکی نوێ</div>
       <input id="wlBN" class="wl-in" style="direction:rtl" placeholder="ناو (بۆ نموونە: هاوڕێ)" maxlength="24"><input id="wlBA" class="wl-in" style="margin-top:8px" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button class="wl-btn ghost" style="margin-top:8px" data-a="bookadd">زیادکردن</button><div style="margin-top:10px">${BOOK.length ? BOOK.map((b, i) => `<div class="wl-row" style="cursor:default"><div class="wl-ic">${esc((b.name || "?")[0])}</div><div class="wl-m"><b>${esc(b.name)}</b><small dir="ltr">${esc(short(b.addr, 6))}</small></div><button class="wl-mini" data-bsend="${i}" ${W.mode === "phantom" ? "" : "disabled"}>ناردن</button><button class="wl-mini" data-bdel="${i}" style="margin-inline-start:6px">✕</button></div>`).join("") : `<div class="wl-empty">هیچ ناونیشانێک پاشەکەوت نەکراوە.</div>`}</div>`;
+      <button class="wl-btn ghost" style="margin-top:8px" data-a="bookadd">زیادکردن</button><div style="margin-top:10px">${BOOK.length ? BOOK.map((b, i) => `<div class="wl-row" style="cursor:default"><div class="wl-ic">${esc((b.name || "?")[0])}</div><div class="wl-m"><b>${esc(b.name)}</b><small dir="ltr">${esc(short(b.addr, 6))}</small></div><button class="wl-mini" data-bview="${i}" style="margin-inline-end:6px">👁</button><button class="wl-mini" data-bsend="${i}" ${W.mode === "phantom" ? "" : "disabled"}>ناردن</button><button class="wl-mini" data-bdel="${i}" style="margin-inline-start:6px">✕</button></div>`).join("") : `<div class="wl-empty">هیچ ناونیشانێک پاشەکەوت نەکراوە.</div>`}</div>`;
   }
+}
+const dayLabel = t => {
+  if (!t) return "بێ بەروار";
+  const d = new Date(t * 1000), mid = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), n = Math.round((mid(new Date()) - mid(d)) / 86400000);
+  return n === 0 ? "ئەمڕۆ" : n === 1 ? "دوێنێ" : d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate();
+};
+function activityItem(a) {
+  let main = "مامەڵە", dir = "", sub = "";
+  const d = a.d;
+  if (d) {
+    const t = d.tokD[0];
+    if (t) { const i = tokInfo({ mint: t.mint }); const pos = t.d > 0n; dir = pos ? "in" : "out"; main = (pos ? "+" : "−") + qty(pos ? t.d : -t.d, t.dec, 4) + " " + i.sym; }
+    else if (d.solD !== 0n) { const pos = d.solD > 0n; dir = pos ? "in" : "out"; main = (pos ? "+" : "−") + qty(pos ? d.solD : -d.solD, 9, 5) + " SOL"; }
+    sub = dir === "in" ? "وەرگیرا" : dir === "out" ? "نێردرا" : "";
+  }
+  return { a, main, dir: a.err ? "" : dir, sub: a.err ? "شکستی هێنا" : sub || "پشتڕاستکراوە" };
 }
 function paintActivity(err) {
   if (W.view !== "activity") return;
   const el = $("#wlBody"); if (!el) return;
+  const chips = `<div class="wx-filter">${[["all", "هەموو"], ["in", "وەرگیراو"], ["out", "نێردراو"]].map(([k, n]) => `<button data-f="${k}" aria-pressed="${W.filter === k}">${n}</button>`).join("")}</div>`;
   if (!W.activity.length) { el.innerHTML = `<div class="wl-empty">${err ? "چالاکی نەخوێندرایەوە: " + esc(err) : "هێشتا هیچ مامەڵەیەک نییە، یان دەخوێندرێتەوە…"}</div>`; return; }
-  el.innerHTML = W.activity.map(a => {
-    let main = "مامەڵە", cls = "", sub = "";
-    const d = a.d;
-    if (d) {
-      const t = d.tokD[0];
-      if (t) { const i = tokInfo({ mint: t.mint }); const pos = t.d > 0n; main = (pos ? "+" : "−") + fmtRaw(pos ? t.d : -t.d, t.dec, 4) + " " + i.sym; cls = pos ? "wl-up" : "wl-dn"; sub = pos ? "وەرگیرا" : "نێردرا"; }
-      else { const net = d.solD + (d.solD < 0n ? d.fee : 0n); if (net !== 0n || d.solD !== 0n) { const pos = d.solD > 0n; main = (pos ? "+" : "−") + fmtRaw(pos ? d.solD : -d.solD, 9, 5) + " SOL"; cls = pos ? "wl-up" : "wl-dn"; sub = pos ? "وەرگیرا" : "نێردرا"; } }
+  let last = "", html = "";
+  for (const x of W.activity.map(activityItem)) {
+    if (W.filter !== "all" && x.dir !== W.filter) continue;
+    const day = dayLabel(x.a.time);
+    if (day !== last) { html += `<div class="wx-date">${esc(day)}</div>`; last = day; }
+    html += `<a class="wl-row" target="_blank" rel="noopener noreferrer" href="https://solscan.io/tx/${encodeURIComponent(x.a.sig)}"><div class="wl-ic wx-${x.a.err ? "out" : x.dir || "n"}">${x.a.err ? "✕" : x.dir === "in" ? "↙" : x.dir === "out" ? "↗" : "⇄"}</div><div class="wl-m"><b class="${x.dir === "in" ? "wl-up" : x.dir === "out" ? "wl-dn" : ""}" dir="ltr" style="text-align:start">${esc(x.main)}</b><small>${esc(x.sub)} · ${esc(ago(x.a.time))}</small></div><div class="wl-r"><small>${esc(short(x.a.sig, 4))}</small></div></a>`;
+  }
+  el.innerHTML = chips + `<button class="wl-mini" data-a="csv" style="margin-bottom:6px">⬇️ داگرتنی CSV</button>` + (html || `<div class="wl-empty">لەم جۆرە هیچ مامەڵەیەک نییە.</div>`);
+}
+
+/* ---- value history (only what this device has seen) ---- */
+const histKey = () => "wl_hist_" + W.addr;
+function record() {
+  const h = lsGet(histKey(), []), now = Date.now(), v = Math.round(totalUsd() * 100) / 100;
+  if (W.tokens.some(t => !(META[t.mint]?.p > 0) && !META[t.mint])) return;
+  if (h.length > 1 && now - h[h.length - 2][0] < 5 * 60000) h[h.length - 1] = [now, v]; else h.push([now, v]);
+  lsSet(histKey(), h.slice(-1500));
+}
+function chart() {
+  const span = { "1d": 86400000, "7d": 7 * 86400000, all: Infinity }[W.range];
+  const p = lsGet(histKey(), []).filter(x => Date.now() - x[0] <= span);
+  const tabs = `<div class="wx-range" dir="ltr">${[["1d", "24h"], ["7d", "7d"], ["all", "All"]].map(([k, n]) => `<button data-r="${k}" aria-pressed="${W.range === k}">${n}</button>`).join("")}</div>`;
+  let body = `<div class="wl-empty">چارتەکە لە ئێستاوە تۆمار دەکرێت. دوای چەند خولەکێک دەردەکەوێت.</div>`;
+  if (p.length > 1) {
+    const vals = p.map(x => x[1]), lo = Math.min(...vals), hi = Math.max(...vals), t0 = p[0][0], dt = p[p.length - 1][0] - t0 || 1;
+    const pts = p.map(x => ((x[0] - t0) / dt * 300).toFixed(1) + "," + (hi === lo ? 45 : 82 - (x[1] - lo) / (hi - lo) * 74).toFixed(1)).join(" ");
+    const c = vals[vals.length - 1] >= vals[0] ? "#14f195" : "#fb7185";
+    body = `<svg class="wx-svg" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="چارتی باڵانس"><polygon points="0,90 ${pts} 300,90" fill="${c}" opacity=".13"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+      <div class="wx-minmax"><span>نزمترین <bdi>${money(lo)}</bdi></span><span>بەرزترین <bdi>${money(hi)}</bdi></span></div>`;
+  }
+  return `<div class="wlc"><div class="wx-head"><div class="wx-title">ڕەوتی باڵانس</div>${tabs}</div>${body}</div>`;
+}
+
+/* ---- price alerts (checked while the wallet tab is open) ---- */
+function checkAlerts() {
+  if (!ALERTS.length) return;
+  const now = holdings(), left = [];
+  for (const a of ALERTS) {
+    const p = now.find(h => h.id === a.id)?.price;
+    if (p > 0 && (a.up ? p >= a.price : p <= a.price)) {
+      const msg = `🔔 ${a.sym} گەیشتە $${a.price}`; toast(msg);
+      try { if (window.Notification?.permission === "granted") new Notification(msg); } catch (e) { }
+    } else left.push(a);
+  }
+  ALERTS = left; lsSet("wl_alerts", ALERTS);
+}
+
+/* ---- "more" tab ---- */
+function security() {
+  const name = m => esc(tokInfo({ mint: m }).sym);
+  let h = `<div class="wx-title">🛡 پشکنینی ئاسایش</div>`;
+  if (!W.checked) h += `<div class="wl-warn">هێشتا نەتوانرا هەموو هەژمارە تۆکنەکان بپشکنرێن.</div>`;
+  else if (!W.approvals.length && !W.frozen.length) h += `<div class="wl-ok">لە هەژمارە تۆکنەکاندا هیچ ڕێگەپێدان (delegate) و بەستنێک (freeze) نەدۆزرایەوە. ئەمە هەموو مەترسییەکان ناگرێتەوە.</div>`;
+  h += W.approvals.map(a => `<div class="wl-bad" style="margin-bottom:8px">⚠️ ناونیشانی <bdi>${esc(short(a.to, 5))}</bdi> ڕێگەی هەیە تا <bdi>${esc(qty(a.raw, a.dec, 4))} ${name(a.mint)}</bdi> ببات. ئەگەر نایناسیت، ڕێگەپێدانەکە هەڵبوەشێنەوە.</div>`).join("");
+  h += W.frozen.map(m => `<div class="wl-warn" style="margin-bottom:8px">❄️ ${name(m)} بەستراوە و ناتوانرێت بنێردرێت.</div>`).join("");
+  return h;
+}
+function settings() {
+  const al = ALERTS.map((a, i) => `<div class="wl-kv"><span>🔔 <bdi>${esc(a.sym)} ${a.up ? "≥" : "≤"} $${esc(a.price)}</bdi></span><button class="wl-mini" data-adel="${i}">✕</button></div>`).join("");
+  return `<div class="wx-title" style="margin-top:18px">دراوی پیشاندان</div>
+    <div class="wx-filter"><button data-cur="USD" aria-pressed="${CUR === "USD"}">دۆلار</button><button data-cur="IQD" aria-pressed="${CUR === "IQD"}">دینار</button></div>
+    ${CUR === "IQD" ? `<input id="wlRate" class="wl-in" inputmode="decimal" placeholder="نرخی ١ دۆلار بە دینار (خۆت بینووسە)" value="${RATE || ""}"><button class="wl-btn ghost" style="margin-top:8px" data-a="rate">پاشەکەوتی نرخ</button>` : ""}
+    <div class="wx-title" style="margin-top:18px">ئاگادارکردنەوەکانی نرخ</div>${al || `<p class="wl-note">دەست بنێ بە دراوێکدا بۆ دانانی ئاگادارکردنەوە. تەنها کاتێک کار دەکات کە تابی والێت کراوەیە.</p>`}<div style="height:18px"></div>`;
+}
+function exportCsv() {
+  const rows = [["date", "direction", "amount", "status", "signature"]];
+  for (const a of W.activity) {
+    const d = a.d, t = d?.tokD[0];
+    const n = t ? t.d : d ? d.solD : null, amt = n === null ? "" : fmtRaw(n, t ? t.dec : 9, t ? t.dec : 9).replace(/,/g, "") + " " + (t ? tokInfo({ mint: t.mint }).sym : "SOL");
+    rows.push([a.time ? new Date(a.time * 1000).toISOString() : "", n === null || n === 0n ? "" : n > 0n ? "in" : "out", amt, a.err ? "failed" : "ok", a.sig]);
+  }
+  const cell = v => { let x = String(v); if (/^[=+@]/.test(x) || /^-(?!\d)/.test(x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
+  const url = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(",")).join("\n")], { type: "text/csv" }));
+  const l = document.createElement("a"); l.href = url; l.download = "wallet-activity.csv"; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/* ---- swap: live quote here, signing happens on Jupiter ---- */
+const COINS = [["SOL", SOL, 9], ["USDC", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", 6], ["USDT", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", 6], ["JUP", "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", 6], ["BONK", "DezXAZ8z7PnrnRJjz3wXBoRgixCA6xjnB7YaB1pPB263", 5]];
+const SW = { from: SOL, to: COINS[1][1], amt: "", slip: 50, out: null, seq: 0 };
+function swapCoins() {
+  const m = new Map(COINS.map(([sym, id, dec]) => [id, { sym, id, dec }]));
+  for (const t of W.tokens) if (!m.has(t.mint)) m.set(t.mint, { sym: tokInfo(t).sym, id: t.mint, dec: t.dec });
+  return [...m.values()];
+}
+function paintSwap(el) {
+  const coins = swapCoins(); if (!coins.some(c => c.id === SW.from)) SW.from = SOL;
+  const opts = sel => coins.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? "selected" : ""}>${esc(c.sym)}</option>`).join("");
+  el.innerHTML = `<div class="wx-title">گۆڕینەوەی دراو</div>
+    <div class="wx-swap"><small>دەیدەیت</small><div><input id="wlSA" class="wl-in" inputmode="decimal" placeholder="0.00" value="${esc(SW.amt)}"><select id="wlSF" class="wl-in">${opts(SW.from)}</select></div></div>
+    <button class="wx-flip" data-a="flip" aria-label="پێچەوانەکردنەوە">⇅</button>
+    <div class="wx-swap"><small>وەریدەگریت</small><div><b id="wlSO">—</b><select id="wlST" class="wl-in">${opts(SW.to)}</select></div></div>
+    <div class="wl-lab"><span>Slippage</span></div><div class="wx-filter">${[50, 100, 300].map(b => `<button data-slip="${b}" aria-pressed="${SW.slip === b}">${b / 100}%</button>`).join("")}</div>
+    <div id="wlSI"></div>
+    <a class="wl-btn green" style="margin-top:12px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://jup.ag/swap?sell=${encodeURIComponent(SW.from)}&buy=${encodeURIComponent(SW.to)}">تەواوکردن لە Jupiter ↗</a>
+    <p class="wl-note" style="margin-top:8px">ئەم لاپەڕەیە هیچ واژۆ ناکات. بڕەکە لە Jupiter دووبارە بنووسە و پێش واژۆ ناونیشانی دراوەکان بپشکنە.</p>`;
+  showQuote();
+}
+function showQuote() {
+  const out = $("#wlSO"), info = $("#wlSI"); if (!out || !info) return;
+  const q = SW.out;
+  out.textContent = q ? (q.loading ? "…" : q.err ? "—" : q.text) : "—";
+  info.innerHTML = !q || q.loading ? "" : q.err ? `<div class="wl-bad" style="margin-top:10px">${esc(q.err)}</div>` :
+    `<div class="wl-kv"><span>کەمترین وەرگرتن</span><b>${esc(q.min)}</b></div><div class="wl-kv"><span>کاریگەری لەسەر نرخ</span><b class="${q.impact > 1 ? "wl-dn" : ""}">${q.impact.toFixed(2)}%</b></div>${q.impact > 5 ? `<div class="wl-bad">⚠️ کاریگەرییەکە زۆر بەرزە؛ ڕەنگە پارەیەکی زۆر لەدەست بدەیت.</div>` : ""}`;
+}
+let quoteTimer;
+function askQuote(delay = 500) {
+  clearTimeout(quoteTimer); const seq = ++SW.seq;
+  const coins = swapCoins(), a = coins.find(c => c.id === SW.from), b = coins.find(c => c.id === SW.to);
+  const raw = a && parseAmt(SW.amt, a.dec);
+  if (SW.from === SW.to) { SW.out = { err: "دوو دراوی جیاواز هەڵبژێرە." }; return showQuote(); }
+  if (!b || !raw || raw <= 0n) { SW.out = null; return showQuote(); }
+  SW.out = { loading: true }; showQuote();
+  quoteTimer = setTimeout(async () => {
+    try {
+      const q = await getJ(`https://lite-api.jup.ag/swap/v1/quote?inputMint=${a.id}&outputMint=${b.id}&amount=${raw}&slippageBps=${SW.slip}`);
+      if (seq !== SW.seq) return;
+      SW.out = { text: fmtRaw(q.outAmount, b.dec, 6), min: fmtRaw(q.otherAmountThreshold, b.dec, 6) + " " + b.sym, impact: Number(q.priceImpactPct || 0) * 100 };
+    } catch (e) { if (seq !== SW.seq) return; SW.out = { err: "نەتوانرا نرخ وەربگیرێت. دواتر هەوڵ بدەرەوە." }; }
+    showQuote();
+  }, delay);
+}
+
+/* ---- single asset sheet ---- */
+function openToken(id) {
+  const h = holdings().find(x => x.id === id); if (!h) return;
+  const mint = id === "SOL" ? SOL : id;
+  const sh = openSheet(head(esc(h.name)) + `<div class="wx-coin">${coinIc(h)}<b dir="ltr">${esc(qty(h.raw, h.dec, 6))} ${esc(h.sym)}</b><span>${h.price ? money(h.usd) : "—"}</span></div>
+    <div class="wl-kv"><span>نرخ</span><b>${h.price ? "$" + h.price.toLocaleString("en-US", { maximumSignificantDigits: 6 }) : "—"}</b></div>
+    <div class="wl-kv"><span>گۆڕانی ٢٤ کاتژمێر</span><b>${chgHtml(h.chg) || "—"}</b></div>
+    ${id === "SOL" ? "" : `<div class="wl-kv"><span>Mint</span><b>${esc(short(id, 6))}</b></div>`}
+    <div class="wl-acts" style="grid-template-columns:1fr 1fr;margin-top:14px"><button class="wl-btn" data-sa="send" ${W.mode === "phantom" ? "" : "disabled"}>ناردن</button><button class="wl-btn green" data-sa="recv">وەرگرتن</button></div>
+    <a class="wl-btn ghost" style="margin-top:8px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://dexscreener.com/solana/${encodeURIComponent(mint)}">📈 بینینی چارت</a>
+    <a class="wl-btn ghost" style="margin-top:8px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://solscan.io/token/${encodeURIComponent(mint)}">بینین لە Solscan</a>
+    <button class="wl-btn ghost" style="margin-top:8px" data-sa="fav">${FAV.includes(id) ? "★ لابردن لە دڵخوازەکان" : "☆ زیادکردن بۆ دڵخوازەکان"}</button>
+    ${h.price ? `<div class="wl-lab"><span>ئاگادارم بکەرەوە کاتێک نرخ گەیشتە ($)</span></div><input id="wlAP" class="wl-in" inputmode="decimal" placeholder="${esc(h.price.toPrecision(4))}"><button class="wl-btn ghost" style="margin-top:8px" data-sa="alert">🔔 دانانی ئاگادارکردنەوە</button>` : ""}
+    ${id === "SOL" ? "" : `<button class="wl-btn ghost" style="margin-top:8px" data-sa="copymint">${IC.copy} کۆپیکردنی Mint</button>`}`);
+  sh.onclick = e => {
+    const a = e.target.closest("[data-sa]")?.dataset.sa; if (!a) return;
+    if (a === "close") closeSheet();
+    if (a === "send") openSend(id);
+    if (a === "recv") openReceive();
+    if (a === "copymint") copyText(id);
+    if (a === "fav") { FAV = FAV.includes(id) ? FAV.filter(x => x !== id) : [...FAV, id]; lsSet("wl_fav", FAV); closeSheet(); paintBody(); }
+    if (a === "alert") {
+      const p = Number($("#wlAP", sh).value.replace(",", "."));
+      if (!(p > 0) || p === h.price) return toast("نرخێکی دروست بنووسە", true);
+      ALERTS.push({ id, sym: h.sym, price: p, up: p > h.price }); lsSet("wl_alerts", ALERTS);
+      try { window.Notification?.requestPermission?.(); } catch (er) { }
+      closeSheet(); paint(); toast("ئاگادارکردنەوە دانرا ✓");
     }
-    return `<a class="wl-row" style="text-decoration:none;color:inherit" target="_blank" rel="noopener noreferrer" href="https://solscan.io/tx/${encodeURIComponent(a.sig)}"><div class="wl-ic">${a.err ? "✕" : (cls === "wl-up" ? "↙" : cls === "wl-dn" ? "↗" : "⇄")}</div><div class="wl-m"><b class="${cls}" dir="ltr" style="text-align:start">${esc(main)}</b><small>${esc(a.err ? "شکستی هێنا" : sub || "پشتڕاستکراوە")} · ${esc(ago(a.time))}</small></div><div class="wl-r"><small>${esc(short(a.sig, 4))}</small></div></a>`;
-  }).join("");
+  };
 }
 
 /* ------------------------------------------------------------------ sheets */
@@ -2748,17 +2977,24 @@ async function connect() {
   catch (e) { toast("بەستنەوە سەرکەوتوو نەبوو: " + (e?.message || e), true); }
 }
 function setAccount(addr, mode) {
-  W.addr = addr || ""; W.mode = addr ? mode : ""; W.sol = 0n; W.tokens = []; W.activity = []; W.at = 0; W.error = "";
+  W.addr = addr || ""; W.mode = addr ? mode : ""; W.sol = 0n; W.tokens = []; W.activity = []; W.at = 0; W.error = ""; W.query = ""; W.filter = "all"; W.approvals = []; W.frozen = []; W.checked = false; SW.out = null; SW.amt = "";
   if (addr) lsSet("wl_pref", mode); else lsSet("wl_pref", "");
   paint(); if (addr) refresh();
 }
 function onRoot(e) {
   const t = e.target;
-  const act = t.closest("[data-a]")?.dataset.a, v = t.closest("[data-v]")?.dataset.v, sendRow = t.closest("[data-send]"), bs = t.closest("[data-bsend]"), bd = t.closest("[data-bdel]");
+  const act = t.closest("[data-a]")?.dataset.a, v = t.closest("[data-v]")?.dataset.v, f = t.closest("[data-f]")?.dataset.f, tokRow = t.closest("[data-tok]"), bs = t.closest("[data-bsend]"), bd = t.closest("[data-bdel]");
   if (v) { W.view = v; paint(); if (v === "activity") loadActivity(); return; }
   if (bs) { const b = BOOK[Number(bs.dataset.bsend)]; if (b) openSend("SOL", b.addr); return; }
   if (bd) { BOOK.splice(Number(bd.dataset.bdel), 1); lsSet("wl_book", BOOK); paintBody(); return; }
-  if (sendRow && W.mode === "phantom") return openSend(sendRow.dataset.send);
+  if (f) { W.filter = f; paintActivity(); return; }
+  const r = t.closest("[data-r]")?.dataset.r, cur = t.closest("[data-cur]")?.dataset.cur, slip = t.closest("[data-slip]")?.dataset.slip, ad = t.closest("[data-adel]"), bv = t.closest("[data-bview]");
+  if (r) { W.range = r; paint(); return; }
+  if (cur) { CUR = cur; lsSet("wl_cur", CUR); paint(); return; }
+  if (slip) { SW.slip = Number(slip); paintBody(); askQuote(0); return; }
+  if (ad) { ALERTS.splice(Number(ad.dataset.adel), 1); lsSet("wl_alerts", ALERTS); paintBody(); return; }
+  if (bv) { const b = BOOK[Number(bv.dataset.bview)]; if (b) { lsSet("wl_watch", b.addr); setAccount(b.addr, "watch"); } return; }
+  if (tokRow) return openToken(tokRow.dataset.tok);
   if (!act) return;
   if (act === "connect") connect();
   if (act === "watch") { const a = ($("#wlWatch")?.value || "").trim(); if (!isAddr(a)) return toast("ناونیشانەکە دروست نییە", true); lsSet("wl_watch", a); setAccount(a, "watch"); }
@@ -2766,6 +3002,11 @@ function onRoot(e) {
   if (act === "recv") openReceive();
   if (act === "send") openSend("SOL");
   if (act === "refresh") refresh();
+  if (act === "hide") { HIDE = !HIDE; lsSet("wl_hide", HIDE); paint(); }
+  if (act === "csv") exportCsv();
+  if (act === "flip") { [SW.from, SW.to] = [SW.to, SW.from]; SW.out = null; paintBody(); askQuote(0); }
+  if (act === "rate") { const n = Number(($("#wlRate")?.value || "").replace(/,/g, "")); if (!(n > 0)) return toast("نرخێکی دروست بنووسە", true); RATE = n; lsSet("wl_rate", n); document.activeElement?.blur(); paint(); toast("پاشەکەوت کرا ✓"); }
+  if (act === "dust") { DUST = !DUST; lsSet("wl_dust", DUST); paintBody(); }
   if (act === "logout") { const p = phantom(); if (W.mode === "phantom" && p) p.disconnect().catch(() => { }); lsSet("wl_pref", ""); setAccount("", ""); }
   if (act === "bookadd") {
     const n = ($("#wlBN")?.value || "").trim().slice(0, 24), a = ($("#wlBA")?.value || "").trim();
@@ -3630,6 +3871,91 @@ body[data-tab="wal"] #wl .wl-act,body[data-tab="wal"] #wl .wl-btn,body[data-tab=
 body[data-tab="wal"] #wl .wl-seg{padding:6px;border-radius:22px;border-color:rgba(255,255,255,.1)}
 body[data-tab="wal"] #wl .wl-seg button{border-radius:17px}
 body[data-tab="wal"] #wl .wl-seg button[aria-pressed="true"]{background:linear-gradient(135deg,#8b5cf6,#3b82f6)}
+/* wallet redesign */
+body[data-tab="wal"] #wl{gap:14px}
+body[data-tab="wal"] #wl .wx-still .wlc,body[data-tab="wal"] #wl.wx-still .wlc{animation:none}
+body[data-tab="wal"] #wl button.wl-chip{font-family:inherit}
+#wl .wx-total{text-align:center;margin:22px 0 4px}
+#wl .wx-total small{display:flex;justify-content:center;align-items:center;gap:6px;font-size:14px;color:#cfc7ff;font-weight:700}
+#wl .wx-total>b{display:block;font-size:44px;line-height:1.25;font-weight:900;direction:ltr;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#wl .wx-day{display:inline-block;padding:4px 12px;border-radius:99px;font-size:13px;font-weight:800}
+#wl .wx-day.up{background:rgba(20,241,149,.16);color:#5dffbf}
+#wl .wx-day.dn{background:rgba(251,113,133,.18);color:#fda4af}
+#wl .wx-sub{display:block;margin-top:8px;font-size:13px;color:#b9b4ee}
+#wl .wx-eye{background:none;border:0;color:#cfc7ff;padding:4px;cursor:pointer;display:grid}
+#wl .wx-eye svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+body[data-tab="wal"] #wl .wl-act{background:none;border:0;padding:4px 0;box-shadow:none}
+#wl .wl-act i{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16)}
+#wl .wl-act.pri i{background:linear-gradient(135deg,#8b5cf6,#3b82f6);box-shadow:0 8px 18px -6px #8b5cf6}
+#wl .wl-act.pri2{color:#fff}
+#wl .wl-act.pri2 i{background:linear-gradient(135deg,#0fb872,#14f195);color:#032b1a;box-shadow:0 8px 18px -6px #14f195}
+#wl .wx-title{font-size:14px;font-weight:800;color:#e4e0ff;margin-bottom:10px}
+#wl .wx-bar{display:flex;gap:3px;height:12px;border-radius:99px;overflow:hidden}
+#wl .wx-bar i{min-width:3px}
+#wl .wx-leg{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px;font-size:12.5px}
+#wl .wx-leg span{display:inline-flex;align-items:center;gap:6px}
+#wl .wx-leg i{width:9px;height:9px;border-radius:50%}
+#wl .wx-leg b{color:#b9b4ee}
+#wl .wx-tools{display:flex;gap:8px;margin-bottom:8px}
+#wl .wx-tools input{flex:1;min-width:0;height:46px;direction:rtl}
+#wl .wx-tools button{height:46px;flex:none}
+#wl .wx-tools button[aria-pressed="true"]{background:linear-gradient(135deg,#8b5cf6,#3b82f6);border-color:transparent}
+#wl button.wl-row{width:100%;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.07);color:inherit;font:inherit;text-align:start}
+#wl button.wl-row:last-child{border-bottom:0}
+#wl a.wl-row{text-decoration:none;color:inherit}
+#wl span.wl-m,#wl span.wl-r{display:block}
+#wl .wl-ic{width:46px;height:46px}
+.wx-chg{font-style:normal;font-weight:800;font-size:12px}
+.wx-chg.up{color:#4ade80}.wx-chg.dn{color:#fb7185}
+#wl .wx-filter{display:flex;gap:8px;margin-bottom:6px}
+#wl .wx-filter button{font:inherit;font-size:13px;font-weight:800;padding:8px 14px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#b9b4ee;cursor:pointer}
+#wl .wx-filter button[aria-pressed="true"]{background:#2b1fa3;color:#fff}
+#wl .wx-date{font-size:12px;font-weight:800;color:#8f8ac4;margin:14px 0 2px}
+#wl .wx-in{background:rgba(34,197,94,.16);color:#4ade80;border-color:transparent}
+#wl .wx-out{background:rgba(244,63,94,.16);color:#fb7185;border-color:transparent}
+#wl .wx-welcome{text-align:center}
+#wl .wx-welcome h2{font-size:24px;margin:12px 0 4px}
+#wl .wx-welcome p{font-size:14px;color:#cfc7ff}
+#wl .wx-logo{width:76px;height:76px;margin:8px auto 0;border-radius:24px;display:grid;place-items:center;background:linear-gradient(135deg,#8b5cf6,#14f195);box-shadow:0 12px 28px -8px #8b5cf6}
+#wl .wx-logo svg{width:38px;height:38px;fill:none;stroke:#fff;stroke-width:2}
+#wl .wx-feats{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:16px 0}
+#wl .wx-feats span{font-size:12.5px;padding:6px 11px;border-radius:99px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.12)}
+.wx-coin{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:12px}
+.wx-coin b{font-size:26px}.wx-coin span{color:#b3afe0}
+.wx-coin .wl-ic{width:64px;height:64px;font-size:26px}
+#wl .wl-seg{grid-template-columns:repeat(4,1fr)}
+#wl .wx-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#wl .wx-range{display:flex;gap:4px;margin-bottom:10px}
+#wl .wx-range button{font:inherit;font-size:12px;font-weight:800;padding:5px 11px;border-radius:99px;border:0;background:rgba(255,255,255,.07);color:#b9b4ee}
+#wl .wx-range button[aria-pressed="true"]{background:#2b1fa3;color:#fff}
+#wl .wx-svg{width:100%;height:110px;display:block;direction:ltr}
+#wl .wx-minmax{display:flex;justify-content:space-between;font-size:12px;color:#b9b4ee;margin-top:6px}
+#wl .wx-swap{padding:12px;border-radius:20px;background:rgba(5,6,26,.65);border:1px solid rgba(255,255,255,.1)}
+#wl .wx-swap small{color:#b9b4ee;font-size:12px}
+#wl .wx-swap>div{display:flex;gap:8px;align-items:center;margin-top:6px;direction:ltr}
+#wl .wx-swap input,#wl .wx-swap b{flex:1;min-width:0;font-size:22px}
+#wl .wx-swap b{overflow-wrap:anywhere}
+#wl .wx-swap select{width:120px;flex:none}
+#wl .wx-flip{display:block;margin:-6px auto;position:relative;width:44px;height:44px;border-radius:50%;border:3px solid #0c0b2a;background:#8b5cf6;color:#fff;font-size:20px}
+/* iPhone */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,a,input,select{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+/* under 16px iOS zooms the page on focus; .wrap is zoomed to .74, so 22px there is about 16px */
+.wrap input:not([type=checkbox]),.wrap select,.wrap textarea{font-size:22px!important}
+.wrap #wl input,.wrap #wl select,.wl-sheet input,.wl-sheet select{font-size:16px!important}
+.wrap #wl .wx-swap input{font-size:22px!important}
+.wl-sheet{max-height:92vh;max-height:92dvh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#wl .wx-range button,#wl .wx-filter button,#wl .wl-mini,#wl .wl-chip{min-height:40px}
+#wl .wx-eye{min-width:44px;min-height:44px;place-items:center;margin:-10px 0}
+#wl .wl-seg button{min-height:44px;white-space:nowrap}
+body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max(6px,env(safe-area-inset-right))!important}
+@media (max-width:380px){
+ body[data-tab="wal"] #wl .wlc{padding:13px;border-radius:22px}
+ #wl .wx-total{margin-top:12px}#wl .wx-total>b{font-size:36px}
+ #wl .wl-act i{width:48px;height:48px}#wl .wl-act{font-size:12px}
+ #wl .wl-seg button{font-size:13px}
+ #wl .wx-swap select{width:100px}
+}
 @media (prefers-reduced-motion:reduce){.tx-hero,.tx-hero::after,body:not([data-tab="scan"]) .wrap *{animation:none!important}}
 </style>
 <script id="tabs-script">
