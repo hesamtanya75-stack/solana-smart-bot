@@ -8,7 +8,7 @@ const start = worker.indexOf("function ema(values, period)");
 const end = worker.indexOf("\nconst today =", start);
 assert.ok(start >= 0 && end > start, "chart analysis helpers must exist");
 const source = worker.slice(start, end);
-const api = vm.runInNewContext("(" + source + "\n;({ analyzeCandles }) )");
+const api = vm.runInNewContext("(() => {\n" + source + "\nreturn { analyzeCandles };\n})()");
 
 test("chart analysis calculates trend, RSI, MACD, VWAP and levels", () => {
   const candles = [];
