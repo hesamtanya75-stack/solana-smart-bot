@@ -280,7 +280,7 @@ export default {
         const pair = (pairs.pairs || []).filter(p => p.chainId === "solana" && p.pairAddress).sort((a,b)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0))[0];
         if (!pair) return json({ error: "No Solana liquidity pool found for this mint" }, 404);
         const [timeframe,aggregate] = frames[tf];
-        const endpoint = "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + encodeURIComponent(pair.pairAddress) + "/ohlcv/" + timeframe + "?aggregate=" + aggregate + "&limit=100&currency=usd";
+        const endpoint = "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + encodeURIComponent(pair.pairAddress) + "/ohlcv/" + timeframe + "?aggregate=" + aggregate + "&limit=100&currency=usd&token=" + encodeURIComponent(mint);
         const chart = await jget(endpoint);
         const candles = chart.data?.attributes?.ohlcv_list || [];
         const analysis = analyzeCandles(candles);
