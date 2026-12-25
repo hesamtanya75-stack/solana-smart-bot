@@ -369,7 +369,7 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
 </head>
 <body data-tab="scan">
 <main class="wrap">
-  <header class="box full">
+  <header class="box full" style="display:none">
     <svg class="sol" viewBox="0 0 52 40" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9945ff"/><stop offset="1" stop-color="#14f195"/></linearGradient></defs><path d="M10 2h40l-8 9H2z" fill="url(#g)"/><path d="M10 15h40l-8 9H2z" fill="url(#g)"/><path d="M2 28h40l8 9H10z" fill="url(#g)"/></svg>
     <div class="title"><h1>SOLANA <b>SMART BOT</b></h1><p>🚀 پشکنینی زیرەکی کۆینی سولانا</p><div id="liveClock" dir="ltr" aria-live="off"></div></div>
     <div class="shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>ئامان و پاراستن</div>
@@ -385,7 +385,7 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
     <div id="found"></div>
   </section>
 
-  <section class="box full" data-t="scan">
+  <section class="box full" data-t="scan" hidden>
     <div class="tok">
       <div class="avw"><div class="av" id="av">◎</div><span class="badge"><svg viewBox="0 0 52 40" aria-hidden="true"><path d="M10 2h40l-8 9H2z" fill="url(#g)"/><path d="M10 15h40l-8 9H2z" fill="url(#g)"/><path d="M2 28h40l8 9H10z" fill="url(#g)"/></svg></span></div>
       <div class="tm">
@@ -395,12 +395,7 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
       </div>
       <div class="chg" id="chg">—<small>24h</small></div>
     </div>
-    <div class="stats">
-      <div><svg class="ic" viewBox="0 0 24 24" style="color:#60a5fa" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg><span>خاوەنەکان</span><b id="sHold">—</b></div>
-      <div><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa" aria-hidden="true"><path d="M4 8h15"/><path d="M15 4l4 4-4 4"/><path d="M20 16H5"/><path d="M9 12l-4 4 4 4"/></svg><span>کڕین / فرۆشتن</span><b id="sBs">—</b></div>
-      <div><svg class="ic" viewBox="0 0 24 24" style="color:#38bdf8" aria-hidden="true"><path d="M5 20V12"/><path d="M12 20V5"/><path d="M19 20v-9"/></svg><span>حجم 24h</span><b id="sVol">—</b></div>
-      <div><svg class="ic" viewBox="0 0 24 24" style="color:#7dd3fc" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/></svg><span>لیکویدیتی</span><b id="sLiq">—</b></div>
-    </div>
+    
     
   </section>
 
@@ -409,6 +404,15 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
     <div id="chart"><p class="hint" style="padding:14px">چارتی شەمع دوای پشکنین دەردەکەوێت.</p></div>
     <div id="chartMarks"></div>
         <div class="mk2"><div class="pc"><div class="pl">نرخی ئێستا</div><div class="price" id="price">—</div></div><div class="mc"><div class="pl">Market Cap</div><div class="price" id="mcap" style="color:#fff">—</div></div></div>
+  </section>
+
+  <section class="box full" data-t="scan">
+    <div class="stats" style="margin:0;padding:0;border:0">
+      <div><svg class="ic" viewBox="0 0 24 24" style="color:#60a5fa" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/></svg><span>خاوەنەکان</span><b id="sHold">—</b></div>
+      <div><svg class="ic" viewBox="0 0 24 24" style="color:#a78bfa" aria-hidden="true"><path d="M4 8h15"/><path d="M15 4l4 4-4 4"/><path d="M20 16H5"/><path d="M9 12l-4 4 4 4"/></svg><span>کڕین / فرۆشتن</span><b id="sBs">—</b></div>
+      <div><svg class="ic" viewBox="0 0 24 24" style="color:#38bdf8" aria-hidden="true"><path d="M5 20V12"/><path d="M12 20V5"/><path d="M19 20v-9"/></svg><span>حجم 24h</span><b id="sVol">—</b></div>
+      <div><svg class="ic" viewBox="0 0 24 24" style="color:#7dd3fc" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20"/></svg><span>لیکویدیتی</span><b id="sLiq">—</b></div>
+    </div>
   </section>
 
   <section class="box half" data-t="scan"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fbbf24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14.5L7 21l5-3 5 3-1.5-6.5"/></svg>پشکنینی سەلامەتی</h2>
@@ -2638,5 +2642,99 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 })();
 </script>
 
+<script>
+/* B/S markers for all paper trades. Paste right before </body>. */
+(function () {
+  var FOCUS = null;
+  // local paper bot (LP) if present, otherwise P
+  function book() { return typeof LP !== "undefined" ? LP : P; }
+
+  // 1) The chart only read server trades (P); add the browser paper bot (LP) too
+  window.tradeMarks = function () {
+    var out = [];
+    if (!CH.mint) return out;
+    (book() === P ? [[P.trades, "بۆتی خەیاڵی"]] : [[LP.trades, "بۆتی خەیاڵی"], [P.trades, "بۆتی سێرڤەر"]]).forEach(function (g) {
+      g[0].forEach(function (t) {
+        if (t.mint !== CH.mint) return;
+        if (t.bAt > 0 && t.buy > 0) out.push({ side: "B", t: t.bAt / 1000, price: t.buy, src: g[1] });
+        if (t.sold && t.sAt > 0) {
+          var sp = t.sellP > 0 ? t.sellP : (t.tokens > 0 && t.saleValue > 0 ? t.saleValue / t.tokens : 0);
+          if (sp > 0) out.push({ side: "S", t: t.sAt / 1000, price: sp, src: g[1], pnl: (sp / t.buy - 1) * 100 });
+        }
+      });
+    });
+    MARKS.forEach(function (m) { if (m.mint === CH.mint) out.push({ side: m.side, t: m.t, price: m.price, src: "Phantom" }); });
+    return out.sort(function (a, b) { return a.t - b.t; });
+  };
+
+  // 2) Put each marker on the right candle and at the exact price
+  window.chartMarkersSvg = function (c, step, y, plotW, T, priceH) {
+    var out = "", used = {}, all = CH.candles, sec = TFS[CH.tf][2];
+    tradeMarks().forEach(function (m) {
+      var j = -1;
+      while (j + 1 < all.length && all[j + 1].t <= m.t) j++; // gaps without volume are fine
+      if (j < 0 || (j === all.length - 1 && m.t > all[j].t + Math.max(sec * 3, 900))) return;
+      var i = c.indexOf(all[j]);
+      if (i < 0) return;
+      var buy = m.side === "B", key = i + m.side, n = used[key] || 0; used[key] = n + 1;
+      var x = i * step + step / 2;
+      var py = Math.max(T, Math.min(T + priceH, y(m.price)));
+      var ly = Math.max(T + 7, Math.min(T + priceH - 7, py + (buy ? 1 : -1) * (18 + n * 14)));
+      var col = buy ? "#a3e635" : "#f472b6";
+      out += '<line x1="' + x + '" x2="' + x + '" y1="' + py + '" y2="' + ly + '" stroke="' + col + '" stroke-width=".8"/>' +
+        '<circle cx="' + x + '" cy="' + py + '" r="2.4" fill="' + col + '" stroke="#050a22" stroke-width=".7"/>' +
+        '<rect x="' + (x - 6.5) + '" y="' + (ly - 6.5) + '" width="13" height="13" rx="3.5" fill="' + col + '"/>' +
+        '<text x="' + x + '" y="' + (ly + 3.4) + '" text-anchor="middle" font-size="9.5" font-weight="900" fill="' + (buy ? "#0b1a02" : "#fff") + '">' + m.side + "</text>";
+    });
+    return out;
+  };
+
+  // 3) After loading candles, make sure the buy is inside the view
+  var load = window.loadCandles;
+  window.loadCandles = async function () {
+    await load();
+    if (!FOCUS || CH.mint !== FOCUS.mint || !CH.candles.length) return;
+    var j = 0;
+    CH.candles.forEach(function (k, i) { if (k.t <= FOCUS.t) j = i; });
+    CH.n = Math.max(40, CH.candles.length - j + 10); CH.off = 0; FOCUS.done = true;
+    drawChart(); FOCUS = null;
+  };
+
+  // 4) Show all trades (not just 10); tap one to open its chart
+  var render = window.renderP;
+  window.renderP = function () {
+    render();
+    $("trades").innerHTML = book().trades.map(function (t, i) {
+      var v = t.sold ? t.saleValue : t.tokens * (t.cur || t.buy), pnl = v - t.amount, up = pnl >= 0;
+      return '<div class="tcard ' + (t.sold ? "cl" : "op") + '" data-bs="' + i + '" style="cursor:pointer"><i class="tav ' + (up ? "up" : "dn") + '">' +
+        esc(String(t.symbol || t.name || "?")[0]) + '</i><div class="tmid"><b>' + esc(t.name) + '</b><small>' + (t.sold ? "داخراو" : "کراوە") +
+        ' · 📈 B/S</small></div><div class="tr ' + (up ? "good" : "bad") + '"><bdi dir="ltr">' + (up ? "+" : "-") + "$" + Math.abs(pnl).toFixed(2) + "</bdi></div></div>";
+    }).reverse().join("");
+  };
+
+  $("trades").addEventListener("click", async function (e) {
+    var card = e.target.closest("[data-bs]");
+    if (!card || $("scan").disabled) return;
+    var t = book().trades[card.dataset.bs];
+    paperAutoBusy = true; // pause auto-scan so the chart is not replaced
+    FOCUS = { mint: t.mint, t: t.bAt / 1000 };
+    var age = Date.now() / 1000 - FOCUS.t;
+    CH.tf = Object.keys(TFS).find(function (k) { return age / TFS[k][2] < 250; }) || "1d";
+    document.querySelectorAll("#tfs button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.tf === CH.tf); });
+    goTab("scan");
+    $("mint").value = t.mint;
+    restoring = true; // viewing only: never auto-buy from this scan
+    try { await scan(); } finally { restoring = false; }
+    $("mktBox").scrollIntoView();
+  });
+
+  // Resume the auto bot when leaving the chart
+  document.querySelectorAll("nav.bar button").forEach(function (b) {
+    b.addEventListener("click", function () { if (b.dataset.go !== "scan") paperAutoBusy = false; });
+  });
+
+  renderP();
+})();
+</script>
 </body>
 </html>
