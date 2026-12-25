@@ -120,27 +120,46 @@ function ema(values, period) {
   for (let i = period; i < values.length; i++) v = values[i] * k + v * (1 - k);
   return v;
 }
+function rsiWilder(closes, period = 14) {
+  if (!Array.isArray(closes) || closes.length <= period) return null;
+  let gain = 0, loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const delta = closes[i] - closes[i - 1];
+    if (delta > 0) gain += delta; else loss -= delta;
+  }
+  let avgGain = gain / period, avgLoss = loss / period;
+  for (let i = period + 1; i < closes.length; i++) {
+    const delta = closes[i] - closes[i - 1];
+    avgGain = (avgGain * (period - 1) + Math.max(delta, 0)) / period;
+    avgLoss = (avgLoss * (period - 1) + Math.max(-delta, 0)) / period;
+  }
+  if (avgGain === 0 && avgLoss === 0) return 50;
+  if (avgLoss === 0) return 100;
+  if (avgGain === 0) return 0;
+  return 100 - (100 / (1 + avgGain / avgLoss));
+}
 function analyzeCandles(raw) {
   const candles = (Array.isArray(raw) ? raw : []).map(x => ({
     time: Number(x[0]), open: Number(x[1]), high: Number(x[2]),
     low: Number(x[3]), close: Number(x[4]), volume: Number(x[5])
-  })).filter(x => [x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite) && x.close > 0 && x.volume >= 0).sort((a,b)=>a.time-b.time);
+  })).filter(x => [x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)
+    && x.time > 0 && x.open > 0 && x.high >= Math.max(x.open,x.close)
+    && x.low > 0 && x.low <= Math.min(x.open,x.close) && x.volume >= 0)
+    .sort((a,b)=>a.time-b.time);
   if (candles.length < 30) throw new Error("Not enough valid candles for chart analysis (minimum 30)");
   const closes = candles.map(x=>x.close), volumes=candles.map(x=>x.volume);
   const ema9=ema(closes,9), ema21=ema(closes,21);
-  let gains=0, losses=0;
-  for(let i=closes.length-14;i<closes.length;i++){const d=closes[i]-closes[i-1];if(d>0)gains+=d;else losses-=d;}
-  const avgGain=gains/14, avgLoss=losses/14;
-  const rsi=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
+  const rsi=rsiWilder(closes,14);
   const macdLine=ema(closes,12)-ema(closes,26);
   const macdSeries=[];
   for(let i=25;i<closes.length;i++)macdSeries.push(ema(closes.slice(0,i+1),12)-ema(closes.slice(0,i+1),26));
   const macdSignal=ema(macdSeries,9);
   const macdHist=macdLine-macdSignal;
-  let pv=0,vv=0;for(const x of candles){const typical=(x.high+x.low+x.close)/3;pv+=typical*x.volume;vv+=x.volume;}
+  const recent=candles.slice(-20);
+  let pv=0,vv=0;for(const x of recent){const typical=(x.high+x.low+x.close)/3;pv+=typical*x.volume;vv+=x.volume;}
   const vwap=vv>0?pv/vv:null;
   const last=candles[candles.length-1], prev=candles[candles.length-2];
-  const recent=candles.slice(-20), support=Math.min(...recent.map(x=>x.low)), resistance=Math.max(...recent.map(x=>x.high));
+  const support=Math.min(...recent.map(x=>x.low)), resistance=Math.max(...recent.map(x=>x.high));
   const avgVol=volumes.slice(-21,-1).reduce((a,b)=>a+b,0)/20, volumeRatio=avgVol>0?last.volume/avgVol:0;
   const bullish=(ema9>ema21?1:0)+(rsi>=50&&rsi<70?1:0)+(macdHist>0?1:0)+(vwap!==null&&last.close>vwap?1:0)+(last.close>prev.close?1:0);
   const bearish=(ema9<ema21?1:0)+(rsi<50?1:0)+(macdHist<0?1:0)+(vwap!==null&&last.close<vwap?1:0)+(last.close<prev.close?1:0);
@@ -282,7 +301,10 @@ export default {
         const [timeframe,aggregate] = frames[tf];
         const endpoint = "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + encodeURIComponent(pair.pairAddress) + "/ohlcv/" + timeframe + "?aggregate=" + aggregate + "&limit=100&currency=usd&token=" + encodeURIComponent(mint);
         const chart = await jget(endpoint);
-        const candles = chart.data?.attributes?.ohlcv_list || [];
+        const intervalSeconds = aggregate * (timeframe === "hour" ? 3600 : 60);
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const candles = (chart.data?.attributes?.ohlcv_list || [])
+          .filter(c => Array.isArray(c) && Number(c[0]) + intervalSeconds <= nowSeconds);
         const analysis = analyzeCandles(candles);
         return json({ mint, symbol: pair.baseToken?.symbol || "?", pool: pair.pairAddress, liquidityUsd: Number(pair.liquidity?.usd)||0, timeframe: tf, source: "GeckoTerminal", analysis });
       }
