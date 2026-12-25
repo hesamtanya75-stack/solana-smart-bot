@@ -76,6 +76,16 @@ async function swap(env, sg, quote) {
   }
   throw new Error("not confirmed in time: " + id);
 }
+async function chainConfirmedAt(env, id) {
+  try {
+    const status = (await rpc(env, "getSignatureStatuses", [[id], { searchTransactionHistory: true }])).value?.[0];
+    if (status?.slot != null) {
+      const blockTime = await rpc(env, "getBlockTime", [status.slot]);
+      if (Number.isFinite(blockTime) && blockTime > 0) return { at: new Date(blockTime * 1000).toISOString(), source: "chain" };
+    }
+  } catch (_) {}
+  return { at: new Date().toISOString(), source: "local-confirmation" };
+}
 const quote = (inM, outM, amt, bps = 300) => jup(`/quote?inputMint=${inM}&outputMint=${outM}&amount=${amt}&slippageBps=${bps}&restrictIntermediateTokens=true`);
 
 function mintInfo(b64) {
@@ -189,6 +199,7 @@ async function sellPos(env, sg, st, p, why) {
   const q = await quote(p.mint, WSOL, positionRaw.toString(), 500);
   const solBefore = await solBalance(env, sg.pub);
   const id = await swap(env, sg, q);
+  const soldTime = await chainConfirmedAt(env, id);
   const solAfter = await solBalance(env, sg.pub);
   // Net wallet SOL change is the realized amount after transaction fees, unlike a Jupiter quote.
   const out = +(solAfter - solBefore).toFixed(9);
@@ -197,7 +208,7 @@ async function sellPos(env, sg, st, p, why) {
     return;
   }
   st.positions = st.positions.filter(x => x !== p);
-  st.closed.unshift({ symbol: p.symbol, mint: p.mint, buySol: p.buySol, outSol: out, pnl: +(out - p.buySol).toFixed(5), why, sig: id, t: new Date().toISOString() });
+  st.closed.unshift({ name: p.name || p.symbol, symbol: p.symbol, mint: p.mint, buySol: p.buySol, outSol: out, pnl: +(out - p.buySol).toFixed(5), tokensRaw: p.tokensRaw, dec: p.dec, boughtAt: p.boughtAt, buyTimeSource: p.buyTimeSource || "local-confirmation", buySig: p.sig, why, sig: id, t: soldTime.at, sellTimeSource: soldTime.source });
   st.closed = st.closed.slice(0, 30);
   log(st, `SOLD ${p.symbol} (${why}) → ${out.toFixed(5)} SOL net, pnl ${(out - p.buySol).toFixed(5)}`);
 }
@@ -246,6 +257,7 @@ async function cycle(env, opts = {}) {
             const before = await tokenBal(env, sg.pub, mint);
             const solBefore = await solBalance(env, sg.pub);
             const id = await swap(env, sg, q);
+            const boughtTime = await chainConfirmedAt(env, id);
             const after = await tokenBal(env, sg.pub, mint);
             const acquiredRaw = after.raw - before.raw;
             if (acquiredRaw <= 0n) {
@@ -258,7 +270,7 @@ async function cycle(env, opts = {}) {
               log(st, `FAIL-CLOSED ${r.symbol}: unable to verify positive SOL spend; position not opened`);
               continue;
             }
-            st.positions.push({ mint, symbol: r.symbol, name: r.name, buySol: actualCost, tokensRaw: acquiredRaw.toString(), dec: after.dec, boughtAt: new Date().toISOString(), sig: id });
+            st.positions.push({ mint, symbol: r.symbol, name: r.name, buySol: actualCost, tokensRaw: acquiredRaw.toString(), dec: after.dec, boughtAt: boughtTime.at, buyTimeSource: boughtTime.source, sig: id });
             st.day.spent = +(st.day.spent + actualCost).toFixed(4);
             log(st, `BOUGHT ${r.symbol} for ${actualCost} SOL net`);
           } catch (e) { log(st, `entry error ${mint.slice(0, 6)}: ${e.message}`) }
