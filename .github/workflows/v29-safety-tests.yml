@@ -1,4 +1,5 @@
 name: V29 safety tests
+# Includes paper reset atomicity regression coverage in tests/paper-reset-atomic.test.mjs
 
 on:
   push:
