@@ -4,6 +4,8 @@
 // All other requests are delegated to the unchanged base worker.js.
 // The only scheduled handler below is an isolated monitor-only Paper heartbeat; it never calls base scheduled().
 import base from "./worker.js";
+import { limitedLogin } from "./login-limiter.js";
+export { LoginLimiter } from "./login-limiter.js";
 import { liveStatus } from "./live-trading.js";
 import programManifest from "./program-manifest.js";
 
@@ -222,7 +224,7 @@ export default {
     if (blocked.has(path) || blockedPrefixes.some(prefix => path.startsWith(prefix)) || path === "/live" || path.startsWith("/live/")) {
       return disabledResponse();
     }
-    return base.fetch(request, env, ctx);
+    return limitedLogin(request, env, () => base.fetch(request, env, ctx));
   },
   async scheduled(controller, env) {
     await paperScheduled(env);

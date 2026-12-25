@@ -21,6 +21,10 @@
       "/health"
     ]
   },
+  "durable_objects": {
+    "bindings": [{ "name": "LOGIN_LIMITER", "class_name": "LoginLimiter" }]
+  },
+  "migrations": [{ "tag": "login-limiter-v1", "new_sqlite_classes": ["LoginLimiter"] }],
   "kv_namespaces": [
     {
       "binding": "BOT_STATE",
