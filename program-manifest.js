@@ -49,7 +49,7 @@ const entries = [
     messagePrivilegeDerivation: "compiled-header-and-v0-alt-ordering",
     walletAtaEvidenceBinding: "legacy-route-source-and-user-destination-only",
     destinationVaultEvidenceBinding: "BLOCKED-independent-AMM-vault-authority-provenance-not-implemented",
-    ammPoolIdentityEvidence: "BLOCKED-no-AMM-specific-pool-state-decoder-or-independent-PDA-authority-verifier",
+    ammPoolIdentityEvidence: "PARTIAL-protocol-specific-Raydium-CLMM-Meteora-DLMM-Orca-Whirlpool-and-Raydium-CPMM-evidence-adapters-exist; aggregate-identity-remains-BLOCKED-pending-deployed-program-provenance-and-transaction-time-state-proof",
     poolIdentityVerified: false,
     legacyRouteEventAuthority: "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf",
     writablePrivilegesVerified: true,
@@ -66,7 +66,7 @@ const entries = [
       "shared_accounts_exact_out_route"
     ],
     executionApproved: false,
-    blocker: "The legacy route account-binding profile remains limited to the pinned IDL. Separately, direct route_v2 inspection binds its ten pinned base account roles against compiled message keys and privileges; remainingAccountsBound is true only when exactly ten account positions are present. Additional accounts remain unbound, and the Token-2022 output-evidence binder rejects routes carrying them. This does not bind nested AMM/RFQ account-slice semantics or prove deployed route_v2 minimum-output arithmetic or Token-2022 fee ordering. AMM-specific pool identity and independent vault-authority provenance remain unverified; CPI occurrence and caller-supplied allowlists do not prove pool identity. Both legacy route and route_v2 paths remain inspection-only. minimumOutputVerified=false, token2022FeeSemanticsVerified=false, and signing-boundary execution approval remains BLOCKED."
+    blocker: "The legacy route account-binding profile remains limited to the pinned IDL. Direct route_v2 inspection binds ten pinned base account roles; additional remaining accounts and nested AMM/RFQ account-slice semantics are not fully bound. Protocol-specific Raydium CLMM, Meteora DLMM, Orca Whirlpool, and Raydium CPMM evidence adapters now provide bounded current-account/PDA/route-hop checks, but aggregate pool identity remains false because deployed-program provenance and historical transaction-time state are not proven for every adapter. CPI occurrence and caller-supplied allowlists do not prove pool identity. Jupiter route and route_v2 remain inspection-only; deployed minimum-output arithmetic and Token-2022 fee ordering remain unverified. minimumOutputVerified=false, token2022FeeSemanticsVerified=false, and signing-boundary execution approval remains BLOCKED."
   },
   {
     name: "Classic SPL Token Program",
