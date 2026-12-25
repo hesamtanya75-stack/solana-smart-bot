@@ -121,7 +121,7 @@ test("dashboard V29 panel displays status through the existing authenticated rea
   assert.match(html, /realizedPnls\.filter\(p=>p>0\)\.length/);
   assert.match(html, /wins\/validClosed\.length/);
   assert.match(html, /const realizedPnls=validClosed\.map\(t=>Number\(\(Number\(t\.saleValue\)-Number\(t\.amount\)\)\.toFixed\(2\)\)\)/);
-  assert.match(html, /realizedPnls\.reduce\(\(a,p\)=>a\+Math\.max\(0,-p\),0\)/);
+  assert.match(html, /allPnls\.reduce\(\(a,p\)=>a\+Math\.max\(0,-p\),0\)/);
   assert.match(html, /open\.length\+" \/ "\+validClosed\.length/);
 });
 
