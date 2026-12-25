@@ -112,6 +112,42 @@ async function inspect(env, mint) {
   return { ok: !R.length, reasons: R, symbol: m.baseToken?.symbol || "?", name: m.baseToken?.name || "?" };
 }
 
+
+function ema(values, period) {
+  if (!Array.isArray(values) || values.length < period) return null;
+  const k = 2 / (period + 1);
+  let v = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < values.length; i++) v = values[i] * k + v * (1 - k);
+  return v;
+}
+function analyzeCandles(raw) {
+  const candles = (Array.isArray(raw) ? raw : []).map(x => ({
+    time: Number(x[0]), open: Number(x[1]), high: Number(x[2]),
+    low: Number(x[3]), close: Number(x[4]), volume: Number(x[5])
+  })).filter(x => [x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite) && x.close > 0 && x.volume >= 0).sort((a,b)=>a.time-b.time);
+  if (candles.length < 30) throw new Error("Not enough valid candles for chart analysis (minimum 30)");
+  const closes = candles.map(x=>x.close), volumes=candles.map(x=>x.volume);
+  const ema9=ema(closes,9), ema21=ema(closes,21);
+  let gains=0, losses=0;
+  for(let i=closes.length-14;i<closes.length;i++){const d=closes[i]-closes[i-1];if(d>0)gains+=d;else losses-=d;}
+  const avgGain=gains/14, avgLoss=losses/14;
+  const rsi=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
+  const macdLine=ema(closes,12)-ema(closes,26);
+  const macdSeries=[];
+  for(let i=25;i<closes.length;i++)macdSeries.push(ema(closes.slice(0,i+1),12)-ema(closes.slice(0,i+1),26));
+  const macdSignal=ema(macdSeries,9);
+  const macdHist=macdLine-macdSignal;
+  let pv=0,vv=0;for(const x of candles){const typical=(x.high+x.low+x.close)/3;pv+=typical*x.volume;vv+=x.volume;}
+  const vwap=vv>0?pv/vv:null;
+  const last=candles[candles.length-1], prev=candles[candles.length-2];
+  const recent=candles.slice(-20), support=Math.min(...recent.map(x=>x.low)), resistance=Math.max(...recent.map(x=>x.high));
+  const avgVol=volumes.slice(-21,-1).reduce((a,b)=>a+b,0)/20, volumeRatio=avgVol>0?last.volume/avgVol:0;
+  const bullish=(ema9>ema21?1:0)+(rsi>=50&&rsi<70?1:0)+(macdHist>0?1:0)+(vwap!==null&&last.close>vwap?1:0)+(last.close>prev.close?1:0);
+  const bearish=(ema9<ema21?1:0)+(rsi<50?1:0)+(macdHist<0?1:0)+(vwap!==null&&last.close<vwap?1:0)+(last.close<prev.close?1:0);
+  const signal=bullish>=4&&volumeRatio>=0.8?"BUY":bearish>=4?"SELL":"WAIT";
+  return {signal,confidence:Math.round(Math.max(bullish,bearish)/5*100),candles:candles.length,price:last.close,changePct:(last.close/candles[0].open-1)*100,ema9,ema21,rsi,macd:macdLine,macdSignal,macdHist,vwap,support,resistance,volumeRatio,updatedAt:new Date(last.time*1000).toISOString(),warning:"Technical indicators are not a prediction. Confirm liquidity, slippage and token risks; signal does not execute trades."};
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
 async function load(env) {
   const cfg = { enabled: false, maxTradeSol: 0.01, maxOpen: 3, dailyMaxSol: 0.05, ...(await env.BOT_STATE.get(K + "cfg", "json") || {}) };
@@ -233,6 +269,23 @@ export default {
     if (!(await authed(req, env))) return json({ error: "unauthorized" }, 401);
     try {
       const { cfg, st } = await load(env);
+      if (url.pathname === "/api/bot/chart") {
+        calls = 0;
+        const mint = (url.searchParams.get("mint") || "").trim();
+        const tf = url.searchParams.get("tf") || "5m";
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) return json({ error: "Invalid Solana mint address" }, 400);
+        const frames = { "1m": ["minute",1], "5m": ["minute",5], "15m": ["minute",15], "1h": ["hour",1] };
+        if (!frames[tf]) return json({ error: "Unsupported timeframe" }, 400);
+        const pairs = await jget("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(mint));
+        const pair = (pairs.pairs || []).filter(p => p.chainId === "solana" && p.pairAddress).sort((a,b)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0))[0];
+        if (!pair) return json({ error: "No Solana liquidity pool found for this mint" }, 404);
+        const [timeframe,aggregate] = frames[tf];
+        const endpoint = "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + encodeURIComponent(pair.pairAddress) + "/ohlcv/" + timeframe + "?aggregate=" + aggregate + "&limit=100&currency=usd";
+        const chart = await jget(endpoint);
+        const candles = chart.data?.attributes?.ohlcv_list || [];
+        const analysis = analyzeCandles(candles);
+        return json({ mint, symbol: pair.baseToken?.symbol || "?", pool: pair.pairAddress, liquidityUsd: Number(pair.liquidity?.usd)||0, timeframe: tf, source: "GeckoTerminal", analysis });
+      }
       if (url.pathname === "/api/bot/status") {
         let wallet = null, sol = null, alg = null, err = null;
         try { calls = 0; const sg = await signer(env); wallet = sg.pub; alg = sg.alg; sol = await solBalance(env, sg.pub) } catch (e) { err = e.message }
