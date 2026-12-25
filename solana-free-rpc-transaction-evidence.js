@@ -30,8 +30,9 @@ function safeBalances(value, label) {
   return value.map((item, index) => {
     if (!item || typeof item !== "object" ||
         !Number.isInteger(item.accountIndex) || item.accountIndex < 0 ||
-        typeof item.mint !== "string" || typeof item.owner !== "string" ||
-        typeof item.programId !== "string" ||
+        typeof item.mint !== "string" ||
+        (item.owner !== undefined && item.owner !== null && typeof item.owner !== "string") ||
+        (item.programId !== undefined && item.programId !== null && typeof item.programId !== "string") ||
         !item.uiTokenAmount || typeof item.uiTokenAmount.amount !== "string" ||
         !/^(0|[1-9][0-9]*)$/.test(item.uiTokenAmount.amount)) {
       throw new Error(label + " entry " + index + " is incomplete");
@@ -39,8 +40,8 @@ function safeBalances(value, label) {
     return Object.freeze({
       accountIndex: item.accountIndex,
       mint: item.mint,
-      owner: item.owner,
-      programId: item.programId,
+      owner: typeof item.owner === "string" ? item.owner : null,
+      programId: typeof item.programId === "string" ? item.programId : null,
       amount: item.uiTokenAmount.amount,
       decimals: item.uiTokenAmount.decimals
     });
