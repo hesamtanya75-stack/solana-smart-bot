@@ -28,7 +28,7 @@ test("manifest records the pinned Jupiter V6 schema and narrow decoder scope", (
   assert.equal(entry.messagePrivilegeDerivation, "compiled-header-and-v0-alt-ordering");
   assert.equal(entry.walletAtaEvidenceBinding, "legacy-route-source-and-user-destination-only");
   assert.equal(entry.destinationVaultEvidenceBinding, "BLOCKED-independent-AMM-vault-authority-provenance-not-implemented");
-  assert.equal(entry.ammPoolIdentityEvidence, "BLOCKED-no-AMM-specific-pool-state-decoder-or-independent-PDA-authority-verifier");
+  assert.equal(entry.ammPoolIdentityEvidence, "PARTIAL-protocol-specific-Raydium-CLMM-Meteora-DLMM-Orca-Whirlpool-and-Raydium-CPMM-evidence-adapters-exist; aggregate-identity-remains-BLOCKED-pending-deployed-program-provenance-and-transaction-time-state-proof");
   assert.equal(entry.poolIdentityVerified, false);
   assert.equal(entry.legacyRouteEventAuthority, "pinned-derived-PDA-D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
   assert.equal(entry.writablePrivilegesVerified, true);
