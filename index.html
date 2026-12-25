@@ -404,8 +404,8 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
     <div style="display:flex;justify-content:flex-end;margin:6px 0"><button type="button" class="mini" id="chartPin" aria-pressed="false">📌 چارت ڕابگرە</button></div>
     <div id="chart"><p class="hint" style="padding:14px">چارتی شەمع دوای پشکنین دەردەکەوێت.</p></div>
     
-    <div id="chartRead"></div>
-    <div id="chartMarks"></div>
+    
+    
         <div class="mk2"><div class="pc"><div class="pl">نرخی ئێستا</div><div class="price" id="price">—</div></div><div class="mc"><div class="pl">Market Cap</div><div class="price" id="mcap" style="color:#fff">—</div></div></div>
   </section>
 
@@ -1403,7 +1403,7 @@ function drawChart(){
   /* current price tag with time left in this candle */
   const last0=all[all.length-1],lp=last0.c,lc=lp>=last0.o?UP:DN,ly=Math.max(T+7,Math.min(T+priceH-13,y(lp))),secs=TFS[CH.tf][2];
   const left=Math.max(0,Math.ceil(last0.t+secs-Date.now()/1000)),p2=v=>String(v).padStart(2,"0"),cd=left>=3600?p2(Math.floor(left/3600))+":"+p2(Math.floor(left%3600/60)):p2(Math.floor(left/60))+":"+p2(left%60);
-  let o=ln(0,y(lp),plotW,y(lp),lc,'stroke-dasharray="2 2" stroke-width=".8"')+`<rect x="${plotW+1}" y="${f(ly-7)}" width="${R-2}" height="${CH.off?14:23}" rx="2" fill="${lc}"/>`+tx(plotW+R/2,ly+3,axisNum(lp),"#fff","middle",8.5,1)+(CH.off?"":tx(plotW+R/2,ly+12.5,cd,"#fff","middle",8));
+  let o=(lp>=lo&&lp<=hi?ln(0,y(lp),plotW,y(lp),lc,'stroke-dasharray="2 2" stroke-width=".8"'):"")+`<rect x="${plotW+1}" y="${f(ly-7)}" width="${R-2}" height="${CH.off?14:23}" rx="2" fill="${lc}"/>`+tx(plotW+R/2,ly+3,axisNum(lp),"#fff","middle",8.5,1)+(CH.off?"":tx(plotW+R/2,ly+12.5,cd,"#fff","middle",8));
   /* time axis: left, middle, right of the candles, skipped when they would overlap */
   const fmtT=t=>{const d=new Date(t*1000);return CH.tf==="1d"?p2(d.getDate())+"/"+p2(d.getMonth()+1):p2(d.getHours())+":"+p2(d.getMinutes())};
   let lastX=-99;
