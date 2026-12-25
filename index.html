@@ -999,27 +999,64 @@ function paperCanBuy(mint){
   if(LP.trades.some(t=>t.sold&&t.mint===mint&&Date.now()-(t.sAt||0)<3600000)){paperSay("ئەم کۆینە کەمتر لە کاتژمێرێکە فرۆشراوە؛ دووبارە ناکڕدرێتەوە.");return false}
   return true;
 }
+/* market facts for the coin's biggest pool: liquidity and who is trading in the last 5 minutes */
+async function paperMarkets(mints){
+  const d=await getJSON("https://api.dexscreener.com/latest/dex/tokens/"+mints.slice(0,30).join(","),{cache:"no-store"}),best=new Map();
+  for(const p of d.pairs||[]){if(p.chainId!=="solana")continue;const k=p.baseToken?.address;if(k&&(!best.has(k)||(p.liquidity?.usd||0)>(best.get(k).liquidity?.usd||0)))best.set(k,p)}
+  return new Map([...best].map(([k,p])=>[k,{liq:Number(p.liquidity?.usd||0),buys:Number(p.txns?.m5?.buys||0),sells:Number(p.txns?.m5?.sells||0),h1:Number(p.priceChange?.h1)}]));
+}
+function rsi14(c){
+  if(c.length<15)return 50;let up=0,dn=0;
+  for(let i=c.length-14;i<c.length;i++){const d=c[i].c-c[i-1].c;if(d>0)up+=d;else dn-=d}
+  return up+dn?100*up/(up+dn):50;
+}
+/* stop buying for the day after $10 of closed losses; never hold more than 5 coins */
+function paperRiskBlock(){
+  if(LP.trades.filter(t=>!t.sold).length>=5)return "٥ مامەڵەی کراوە هەیە؛ چاوەڕێ دەکات.";
+  const day=new Date().toDateString(),lost=LP.trades.filter(t=>t.sold&&new Date(t.sAt||0).toDateString()===day).reduce((a,t)=>a+t.saleValue-t.amount,0);
+  return lost<=-10?"زیانی ئەمڕۆ گەیشتە $10؛ تا سبەی ناکڕێت.":"";
+}
 async function paperBuyNow(){
   if(!last||!last.ok||!(last.price>0)||!paperCanBuy(last.mint))return;
   const coin=last,mint=coin.mint,pool=CH.mint===mint?CH.pool:null,no=why=>paperSay("بۆت نەیکڕی "+coin.name+": "+why);
   if(!pool)return no("چارتی نییە.");
-  let st=null;
-  try{st=chartStats(await fetchCandles(pool,"1m",mint))}catch(e){return no("چارت نەخوێندرایەوە.")}
+  const block=paperRiskBlock();if(block)return no(block);
+  let m=null;
+  try{m=(await paperMarkets([mint])).get(mint)}catch(e){}
+  if(!m)return no("زانیاری بازاڕ نەهات.");
+  if(m.liq<15000)return no("لیکویدیتی کەمە ($"+Math.round(m.liq)+").");
+  if(m.buys+m.sells<20)return no("لە ٥ خولەکی ڕابردوودا مامەڵە کەمە.");
+  if(m.buys<m.sells*1.1)return no("فرۆشیاران لە کڕیاران بەهێزترن.");
+  let st=null,candles=[];
+  try{candles=await fetchCandles(pool,"1m",mint);st=chartStats(candles)}catch(e){return no("چارت نەخوێندرایەوە.")}
   if(!st)return no("چارتەکە هێشتا زۆر نوێیە.");
   const price=coin.price,e21=st.e21[st.e21.length-1];
   if(st.trend!=="up"||price<e21)return no("ئاراستەی چارت بەرزبوونەوە نییە.");
   if(price>e21*1.25)return no("زۆر بەرز بووەتەوە؛ کڕین لە لووتکە مەترسیدارە.");
+  if(price>st.e9[st.e9.length-1]*1.08)return no("ئێستا بازی داوە؛ چاوەڕێی گەڕانەوە دەکات.");
+  if(rsi14(candles)>75)return no("RSI زۆر بەرزە (گەرم بووە).");
+  if(st.vol!==null&&st.vol<0.8)return no("قەبارەی کڕین و فرۆشتن کز دەبێت.");
+  try{candles=await fetchCandles(pool,"5m",mint)}catch(e){return no("چارتی ٥ خولەکی نەهات.")}
+  /* bigger picture: if there is enough 5-minute history it must not be falling */
+  if(chartStats(candles)?.trend==="down")return no("چارتی ٥ خولەکی لە دابەزیندایە.");
+  if(paperRiskBlock())return;
   if(!paperCanBuy(mint))return; /* things may have changed while the chart was loading */
   LP.balance=+(LP.balance-5).toFixed(2);
-  LP.trades.push({mint,pool,name:coin.name,symbol:coin.symbol,amount:5,buy:price,cur:price,peak:price,tokens:5/price,sold:false,bAt:Date.now()});
+  LP.trades.push({mint,pool,name:coin.name,symbol:coin.symbol,amount:5,buy:price,cur:price,peak:price,tokens:5/price,liq0:m.liq,liq:m.liq,sold:false,bAt:Date.now()});
   saveP();renderP();status("کڕینی خەیاڵی ($5) ئەنجام درا؛ هیچ پارەی ڕاستەقینە نەچووە.");
 }
 function paperExitReason(t,pr){
   t.peak=Math.max(t.peak||t.buy,pr);
+  const top=t.peak/t.buy,drop=pr/t.peak;
   if(pr<=t.buy*0.80)return "stop-loss";
-  if(pr>=t.buy*1.50)return "قازانج +50%";
-  if(t.peak>=t.buy*1.20&&pr<=t.peak*0.85)return "پاراستنی قازانج";
+  if(t.liq0&&t.liq<t.liq0*0.70)return "لیکویدیتی کەمی کرد";
+  /* winners keep running; the protection gets tighter the higher they go */
+  if(top>=1.60&&drop<=0.90)return "پاراستنی قازانج";
+  if(top>=1.30&&drop<=0.88)return "پاراستنی قازانج";
+  if(top>=1.20&&drop<=0.85)return "پاراستنی قازانج";
+  if(top>=1.15&&pr<=t.buy*1.01)return "گەڕایەوە بۆ نرخی کڕین";
   if(t.trend==="down"&&Date.now()-(t.trendAt||0)<150000&&Date.now()-t.bAt>180000&&pr<=t.buy*0.95)return "چارت دابەزین";
+  if(Date.now()-t.bAt>1800000&&top<1.15&&pr<t.buy*1.05)return "٣٠ خولەک نەجووڵا";
   return "";
 }
 let paperChartBusy=false;
@@ -1033,7 +1070,9 @@ async function paperWatchCharts(){
       t.tried=Date.now();
       try{const st=chartStats(await fetchCandles(t.pool,"1m",t.mint));if(st){t.trend=st.trend;t.trendAt=Date.now()}}catch(e){}
     }
-    if(due.length)saveP();
+    const open=LP.trades.filter(t=>!t.sold&&t.liq0);
+    if(open.length){try{const ms=await paperMarkets([...new Set(open.map(t=>t.mint))]);for(const t of open){const m=ms.get(t.mint);if(m&&m.liq>0)t.liq=m.liq}}catch(e){}}
+    if(due.length||open.length)saveP();
   }finally{paperChartBusy=false}
 }
 setInterval(paperWatchCharts,15000);
