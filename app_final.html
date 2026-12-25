@@ -1184,8 +1184,16 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
     '<p><span>قازانج:</span><b class="good" id="lvProfit">—</b></p>' +
     '<p><span>زیان:</span><b class="bad" id="lvLoss">—</b></p>' +
     '<p><span>مامەڵە:</span><b id="lvCnt">—</b></p>';
+  var chartBox = document.createElement("section");
+  chartBox.className = "box full";
+  chartBox.style.cssText = "margin-top:10px;background:linear-gradient(180deg,#11103d,#080b26)";
+  chartBox.innerHTML = '<h3 style="margin-bottom:8px">📈 شیکردنەوەی زیرەکی چارت (تەنها خوێندنەوە)</h3>' +
+    '<p class="note" style="margin-bottom:8px">ناونیشانی Mint بنووسە؛ شمعەکان و EMA / RSI / MACD / VWAP شیدەکرێنەوە. هیچ کڕین یان فرۆشتنێک ناکات.</p>' +
+    '<input id="chartMint" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Solana token mint address" style="width:100%;padding:11px;border-radius:10px;background:#05051d;color:#fff;border:1px solid #5140a0;direction:ltr;text-align:left;margin-bottom:8px">' +
+    '<div style="display:flex;gap:8px"><select id="chartTf" style="flex:1;padding:10px;border-radius:10px;background:#090a2b;color:#fff;border:1px solid #5140a0"><option value="1m">1m</option><option value="5m" selected>5m</option><option value="15m">15m</option><option value="1h">1h</option></select><button id="chartRun" class="btn blue sm" type="button" style="flex:2">شیکردنەوە</button></div>' +
+    '<p id="chartMsg" class="note" style="margin-top:8px" role="status"></p><div id="chartResult" hidden style="margin-top:8px"></div>';
   if (bs) {
-    bs.parentNode.insertBefore(nb, bs);
+    bs.parentNode.insertBefore(chartBox, bs);
     // Paper stats: separate, always-visible card (bot tab) instead of hidden.
     var paper = document.createElement("section");
     paper.className = "box full";
@@ -1227,6 +1235,41 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
       return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, data: j }; });
     });
   }
+  var chartRun = document.getElementById("chartRun");
+  if (chartRun) chartRun.addEventListener("click", function () {
+    var mint = (document.getElementById("chartMint").value || "").trim();
+    var tf = document.getElementById("chartTf").value;
+    var msgEl = document.getElementById("chartMsg"), resultEl = document.getElementById("chartResult");
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) { msgEl.textContent = "ناونیشانی Mint ـی Solana دروست بنووسە."; return; }
+    if (!tok()) { msgEl.textContent = "سەرەتا لە بەشی بۆت بچۆ ژوورەوە."; return; }
+    chartRun.disabled = true; msgEl.textContent = "شمعەکان دەهێنرێن و شیدەکرێنەوە…"; resultEl.hidden = true;
+    call("/api/bot/chart?mint=" + encodeURIComponent(mint) + "&tf=" + encodeURIComponent(tf), "GET").then(function (r) {
+      var d = r.data || {};
+      if (r.status !== 200 || d.error) throw new Error(d.error || ("HTTP " + r.status));
+      var a = d.analysis, signal = a.signal;
+      var color = signal === "BUY" ? "#4ade80" : signal === "SELL" ? "#fb7185" : "#fbbf24";
+      resultEl.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b id="chartSymbol"></b><b id="chartSignal" style="font-size:20px"></b></div>' +
+        '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px">' +
+        '<div class="box"><small>Price</small><b id="chartPrice" style="display:block"></b></div><div class="box"><small>RSI (14)</small><b id="chartRsi" style="display:block"></b></div>' +
+        '<div class="box"><small>EMA 9 / 21</small><b id="chartEma" style="display:block"></b></div><div class="box"><small>MACD histogram</small><b id="chartMacd" style="display:block"></b></div>' +
+        '<div class="box"><small>VWAP</small><b id="chartVwap" style="display:block"></b></div><div class="box"><small>Volume vs avg</small><b id="chartVol" style="display:block"></b></div>' +
+        '<div class="box"><small>Support / Resistance (20 candles)</small><b id="chartSR" style="display:block"></b></div><div class="box"><small>20-candle change</small><b id="chartChange" style="display:block"></b></div></div>' +
+        '<p id="chartWarn" class="note" style="margin-top:8px"></p>';
+      document.getElementById("chartSymbol").textContent = d.symbol + " · " + d.timeframe + " · " + a.candles + " candles";
+      var sig = document.getElementById("chartSignal"); sig.textContent = signal + " · " + a.confidence + "% indicator alignment"; sig.style.color = color;
+      var fmt = function (n) { return Number(n).toPrecision(6); };
+      document.getElementById("chartPrice").textContent = "$" + fmt(a.price);
+      document.getElementById("chartRsi").textContent = fmt(a.rsi);
+      document.getElementById("chartEma").textContent = fmt(a.ema9) + " / " + fmt(a.ema21);
+      document.getElementById("chartMacd").textContent = fmt(a.macdHist);
+      document.getElementById("chartVwap").textContent = a.vwap == null ? "N/A" : "$" + fmt(a.vwap);
+      document.getElementById("chartVol").textContent = fmt(a.volumeRatio) + "x";
+      document.getElementById("chartSR").textContent = "$" + fmt(a.support) + " / $" + fmt(a.resistance);
+      document.getElementById("chartChange").textContent = (a.changePct >= 0 ? "+" : "") + a.changePct.toFixed(2) + "%";
+      document.getElementById("chartWarn").textContent = "هەڵسەنگاندنی ئاماژەکانە، نەک پێشبینی. " + a.warning + " · Liquidity: $" + Number(d.liquidityUsd).toLocaleString();
+      resultEl.hidden = false; msgEl.textContent = "شیکردنەوە تەواو بوو؛ سیگناڵەکە هیچ ئۆتۆماتیکییەک چالاک ناکات.";
+    }).catch(function (e) { msgEl.textContent = "شیکردنەوە سەرکەوتوو نەبوو: " + e.message; }).finally(function () { chartRun.disabled = false; });
+  });
   function f4(n) { return (Math.round(n * 10000) / 10000).toFixed(4); }
   function put(id, t) { var e = document.getElementById(id); if (e) e.textContent = t; }
 
