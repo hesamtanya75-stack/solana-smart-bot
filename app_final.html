@@ -988,7 +988,14 @@ function drawChart(){
   CH.trades.filter(t=>t.mint===CH.mint).forEach(t=>{
     const ts=Date.parse(t.at||"")/1000;
     if(!Number.isFinite(ts)||ts<visibleStart||ts>=visibleEnd)return;
-    const candleTime=Math.floor(ts/interval)*interval,idx=c.findIndex(k=>k.t===candleTime);
+    // GeckoTerminal candle timestamps can differ from exact interval-floor boundaries.
+    // Match the event to the candle whose actual time range contains the recorded trade time.
+    let idx=c.findIndex(k=>ts>=k.t&&ts<k.t+interval);
+    if(idx<0){
+      let best=-1,delta=Infinity;
+      c.forEach((k,i)=>{const d=Math.abs(ts-(k.t+interval/2));if(d<delta){delta=d;best=i}});
+      if(delta<=interval/2)idx=best;
+    }
     if(idx<0)return;
     const k=c[idx],x=L+idx*step+step/2,isBuy=t.side==="B",price=isBuy?k.l:k.h,yy=isBuy?Math.min(priceH+T-10,y(price)-9):Math.max(T+10,y(price)-9),color=isBuy?"#a3e635":"#fb5572",label=isBuy?"B":"S";
     s+=`<path d="M ${f(x)} ${f(yy)} l -11 ${isBuy?16:-16} h 22 z" fill="${color}"/>
