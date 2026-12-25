@@ -401,7 +401,9 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
 
   <section class="box full" data-t="scan" id="mktBox"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#2dd4a0" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>دۆخی بازاڕ <span class="ld" id="liveDot" title="LIVE"></span><span id="mktClock" dir="ltr" style="margin-inline-start:auto;font-size:15px;font-weight:800;color:#c4b5fd;font-variant-numeric:tabular-nums"></span></h2>
     <div class="tfs" id="tfs" role="group" aria-label="ماوەی چارت"><button type="button" data-tf="1m" aria-pressed="false">1m</button><button type="button" data-tf="5m" aria-pressed="true">5m</button><button type="button" data-tf="15m" aria-pressed="false">15m</button><button type="button" data-tf="1h" aria-pressed="false">1h</button><button type="button" data-tf="4h" aria-pressed="false">4h</button><button type="button" data-tf="1d" aria-pressed="false">1D</button></div>
+    <div style="display:flex;justify-content:flex-end;margin:6px 0"><button type="button" class="mini" id="chartPin" aria-pressed="false">📌 چارت ڕابگرە</button></div>
     <div id="chart"><p class="hint" style="padding:14px">چارتی شەمع دوای پشکنین دەردەکەوێت.</p></div>
+    
     <div id="chartRead"></div>
     <div id="chartMarks"></div>
         <div class="mk2"><div class="pc"><div class="pl">نرخی ئێستا</div><div class="price" id="price">—</div></div><div class="mc"><div class="pl">Market Cap</div><div class="price" id="mcap" style="color:#fff">—</div></div></div>
@@ -1051,14 +1053,23 @@ function setPaperAutoLocal(v){
 window.paperSetAutoLocal=setPaperAutoLocal;
 /* Automatic paper discovery: latest Solana token profiles -> full fail-closed safety checks -> local-only simulated buy. */
 let paperAutoBusy=false,lastPaperDiscoveryAt=0;
+/* the auto bot must not swap the coin while you are looking at it */
+let chartPinned=false,chartTouchedAt=0;
+const chartHeld=()=>document.body.dataset.tab==="scan"&&(chartPinned||Date.now()-chartTouchedAt<180000);
+document.addEventListener("pointerdown",e=>{if(e.target.closest&&e.target.closest("#chart,#tfs,#scan,#mint,#found"))chartTouchedAt=Date.now()},true);
+document.addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("#chartPin");if(!b)return;
+  chartPinned=!chartPinned;if(!chartPinned)chartTouchedAt=0;
+  b.setAttribute("aria-pressed",chartPinned);b.textContent=chartPinned?"📌 چارت ڕاگیراوە (دابگرە بۆ بەردان)":"📌 چارت ڕابگرە";
+});
 async function paperAutoDiscover(){
-  if(!paperLocalOn||paperAutoBusy||document.hidden||Date.now()-lastPaperDiscoveryAt<45000)return;
+  if(!paperLocalOn||paperAutoBusy||document.hidden||chartHeld()||Date.now()-lastPaperDiscoveryAt<45000)return;
   if(LP.balance<5){const m=$("paperMsg");if(m)m.textContent="باڵانسی خەیاڵی بۆ کڕینی داهاتوو بەس نییە.";return}
   paperAutoBusy=true;lastPaperDiscoveryAt=Date.now();
   try{
     const candidates=await discover();
     for(const mint of candidates){
-      if(!paperLocalOn||LP.balance<5)break;
+      if(!paperLocalOn||LP.balance<5||chartHeld())break;
       if(LP.trades.some(t=>!t.sold&&t.mint===mint))continue;
       $("mint").value=mint;
       await scan();
@@ -1544,7 +1555,7 @@ function applyPrice(mint,price){
     const k=cs[cs.length-1];
     if(b>k.t){if(CH.off>0)CH.off++;cs.push({t:b,o:k.c,h:Math.max(k.c,price),l:Math.min(k.c,price),c:price,v:0})}
     else{k.c=price;if(price>k.h)k.h=price;if(price<k.l)k.l=price}
-    drawChart();
+    if(Date.now()-(CH.drawn||0)>=3000){CH.drawn=Date.now();drawChart()}
   }
 }
 /* fastest source: Jupiter price (~every 1.2s); DexScreener (every 2.5s) is the fallback and supplies the stats */
@@ -2878,7 +2889,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
       var v = t.sold ? t.saleValue : t.tokens * (t.cur || t.buy), pnl = v - t.amount, up = pnl >= 0;
       return '<div class="tcard ' + (t.sold ? "cl" : "op") + '" data-bs="' + i + '" style="cursor:pointer"><i class="tav ' + (up ? "up" : "dn") + '">' +
         esc(String(t.symbol || t.name || "?")[0]) + '</i><div class="tmid"><b>' + esc(t.name) + '</b><small>' + (t.sold ? "داخراو" : "کراوە") +
-        ' · 📈 B/S</small></div><div class="tr ' + (up ? "good" : "bad") + '"><bdi dir="ltr">' + (up ? "+" : "-") + "$" + Math.abs(pnl).toFixed(2) + "</bdi></div></div>";
+        (t.sold && t.why ? " · " + esc(t.why) : "") + ' · 📈 B/S</small></div><div class="tr ' + (up ? "good" : "bad") + '"><bdi dir="ltr">' + (up ? "+" : "-") + "$" + Math.abs(pnl).toFixed(2) + "</bdi></div></div>";
     }).reverse().join("");
   };
 
