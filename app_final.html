@@ -1022,11 +1022,31 @@ async function loadCandles(){
     if(!CH.candles.length)$("chart").innerHTML='<p class="hint" style="padding:14px">چارت نەهات ('+esc(e.message)+')؛ دووبارە هەوڵ دەدرێتەوە.</p>';
   }finally{CH.busy=false}
 }
+async function loadBotTradeMarkers(mint){
+  try{
+    const data=await api("/api/bot/status");
+    if(CH.mint!==mint)return;
+    const events=[];
+    for(const p of (data.positions||[])){
+      if(p.mint&&p.boughtAt)events.push({mint:p.mint,side:"B",at:p.boughtAt,source:p.buyTimeSource||"recorded bot buy"});
+    }
+    for(const p of (data.closed||[])){
+      if(!p.mint)continue;
+      if(p.boughtAt)events.push({mint:p.mint,side:"B",at:p.boughtAt,source:p.buyTimeSource||"recorded bot buy"});
+      if(p.t)events.push({mint:p.mint,side:"S",at:p.t,source:p.sellTimeSource||"recorded bot sell"});
+    }
+    CH.trades=events;
+    drawChart();
+  }catch(e){
+    if(CH.mint===mint)CH.trades=[];
+  }
+}
 function initChart(m,pc,price,mint){
   CH.mint=mint;CH.pool=m?.pairAddress||null;CH.candles=[];CH.trades=[];CH.at=0;CH.n=60;CH.off=0;
   if(!CH.pool){$("chart").innerHTML=sparkSvg(price,pc)||'<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
   $("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';
   loadCandles();
+  loadBotTradeMarkers(mint);
 }
 $("tfs").onclick=e=>{
   const b=e.target.closest("button[data-tf]");if(!b||b.dataset.tf===CH.tf)return;
