@@ -375,6 +375,7 @@ nav.bar,.hl,.setrow{zoom:1}
     <div id="srvLogin"><input id="srvPw" type="password" placeholder="وشەی نهێنی" autocomplete="current-password"><input id="srvCode" inputmode="numeric" maxlength="12" placeholder="کۆدی Authenticator" autocomplete="one-time-code" hidden><button id="srvBtn" class="btn blue" type="button">چوونەژوورەوە</button></div>
     <div id="srvOn" hidden><p id="srvInfo" class="note"></p><button id="srvOut" class="mini" type="button" style="margin-top:8px">دەرچوون</button></div>
     <p id="srvMsg" class="note" role="status" style="margin-top:6px"></p>
+    <div id="botTradeHistory" class="box full" style="margin-top:10px"><h3>وردەکاریی کڕین و فرۆشتن</h3><p class="hint">دوای چوونەژوورەوە، مامەڵە پشتڕاستکراوەکان لێرە دەردەکەون.</p><div id="botTradeRows"></div></div>
   </section>
 
   <section class="box full live" data-t="bot"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#fb7185" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>کڕین و فرۆشتنی ڕاستەقینە (Mainnet)</h2>
@@ -1127,12 +1128,31 @@ function applyServerState(s){
   $("srvInfo").textContent="✅ بەستراوە بە سێرڤەر · بۆت: "+(autoOn?"چالاک":"ڕاوەستاو")+" · دوایین خولی سێرڤەر: "+when;
   renderP();
 }
+function renderBotTradeHistory(data){
+  const root=document.getElementById("botTradeRows"); if(!root)return;
+  const open=(data.positions||[]).map(p=>({...p,kind:"open"}));
+  const closed=(data.closed||[]).map(p=>({...p,kind:"closed"}));
+  const rows=[...closed,...open].sort((x,y)=>Date.parse(y.t||y.boughtAt||0)-Date.parse(x.t||x.boughtAt||0));
+  if(!rows.length){root.innerHTML='<p class="hint">هێشتا هیچ کڕین یان فرۆشتنێکی پشتڕاستکراو تۆمار نەکراوە.</p>';return;}
+  const stamp=(v,source)=>{if(!v)return "کات تۆمار نەکراوە";const d=new Date(v);return Number.isNaN(d.getTime())?"کات نادروستە":d.toLocaleString("en-GB",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})+(source==="chain"?" · Blockchain":" · کاتی پشتڕاستکردنەوە")};
+  const link=(sig)=>sig?'<a href="https://solscan.io/tx/'+encodeURIComponent(sig)+'" target="_blank" rel="noopener noreferrer">بینینی Transaction</a>':"—";
+  root.innerHTML=rows.slice(0,20).map(p=>{
+    const dec=Number(p.dec)||0, qty=p.tokensRaw?Number(BigInt(p.tokensRaw))/Math.pow(10,dec):NaN;
+    const buy=Number(p.buySol)||0, sell=Number(p.outSol)||0, pnl=Number(p.pnl)||0;
+    const tokenPrice=qty>0?buy/qty:NaN;
+    const title=esc(p.name||p.symbol||"Token")+" ("+esc(p.symbol||"—")+")";
+    const buyBlock='<div><b>کڕین</b><span>'+stamp(p.boughtAt,p.buyTimeSource)+'</span></div><div><span>تێچووی ڕاستەقینە</span><b>'+buy.toFixed(6)+' SOL</b></div><div><span>بڕی توکن</span><b>'+(Number.isFinite(qty)?qty.toLocaleString("en-US",{maximumFractionDigits:8}):"—")+'</b></div><div><span>نرخی یەک توکن</span><b>'+(Number.isFinite(tokenPrice)?tokenPrice.toPrecision(8)+" SOL":"—")+'</b></div><div>'+link(p.buySig||p.sig)+'</div>';
+    const sellBlock=p.kind==="closed"?'<div><b>فرۆشتن</b><span>'+stamp(p.t,p.sellTimeSource)+'</span></div><div><span>داهاتی ڕاستەقینە</span><b>'+sell.toFixed(6)+' SOL</b></div><div><span>قازانج / زیان</span><b class="'+(pnl>=0?"good":"bad")+'">'+(pnl>=0?"+":"")+pnl.toFixed(6)+' SOL</b></div><div>'+link(p.sig)+'</div>':'<div><b style="color:#fbbf24">پۆزیشنی کراوە · هێشتا نەفرۆشراوە</b></div>';
+    return '<article class="trade"><div><b>'+title+'</b><b>'+(p.kind==="closed"?"داخراو":"کراوە")+'</b></div>'+buyBlock+sellBlock+'</article>';
+  }).join("");
+}
 let syncBusy=false;
 async function syncServer(){
   if(!TOKEN||syncBusy||document.hidden)return;
   syncBusy=true;
   try{
     const s=await api("/api/state");
+    try{renderBotTradeHistory(await api("/api/bot/status"))}catch(e){const r=document.getElementById("botTradeRows");if(r)r.textContent="وردەکاریی مامەڵەکان نەخوێندرایەوە: "+e.message}
     try{Object.assign(livePx,(await api("/api/market-prices",{method:"POST",body:"{}"})).prices||{})}catch(e){}
     applyServerState(s);
   }catch(e){$("srvMsg").textContent=e.message}
