@@ -83,3 +83,13 @@ test("returns a closed result when public RPC has pruned or unavailable transact
   assert.equal(result.historicalAccountBytesAvailable, false);
   assert.equal(result.executionApproved, false);
 });
+
+test("accepts standard RPC token balance entries when optional owner/programId fields are absent", () => {
+  const tx = fixture();
+  delete tx.meta.preTokenBalances[0].owner;
+  delete tx.meta.preTokenBalances[0].programId;
+  const result = verifyFreeRpcTransaction({ transaction: tx, signature });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.preTokenBalances[0].owner, null);
+  assert.equal(result.preTokenBalances[0].programId, null);
+});
