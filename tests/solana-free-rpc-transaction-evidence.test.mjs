@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const {
+  verifyFreeRpcTransaction,
+  fetchAndVerifyFreeRpcTransactionEvidence,
+  isVerifiedFreeRpcTransactionEvidence
+} = require("../solana-free-rpc-transaction-evidence.js");
+
+const signature = "1111111111111111111111111111111111111111111111111111111111111111";
+function fixture() {
+  return {
+    slot: 123,
+    blockTime: 1700000000,
+    transaction: {
+      signatures: [signature],
+      message: {
+        accountKeys: ["11111111111111111111111111111111", "Vote111111111111111111111111111111111111111"],
+        instructions: [{ programIdIndex: 1, accounts: [0], data: "abc" }]
+      }
+    },
+    meta: {
+      err: null, fee: 5000,
+      loadedAddresses: { writable: [], readonly: [] },
+      innerInstructions: [{ index: 0, instructions: [{
+        programId: "11111111111111111111111111111111", accounts: [0], data: "def", stackHeight: 2
+      }]}],
+      preTokenBalances: [{
+        accountIndex: 0, mint: "So11111111111111111111111111111111111111112",
+        owner: "11111111111111111111111111111111",
+        programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        uiTokenAmount: { amount: "10", decimals: 9 }
+      }],
+      postTokenBalances: []
+    }
+  };
+}
+
+test("free RPC evidence extracts transaction/CPI/token metadata but never claims historical account bytes", () => {
+  const result = verifyFreeRpcTransaction({ transaction: fixture(), signature });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.transactionSlot, 123);
+  assert.equal(result.cpiInstructionCount, 1);
+  assert.equal(result.cpiInstructions[0].accounts[0], "11111111111111111111111111111111");
+  assert.equal(result.preTokenBalances[0].amount, "10");
+  assert.equal(result.historicalAccountBytesAvailable, false);
+  assert.equal(result.transactionTimeStateVerified, false);
+  assert.equal(result.executionApproved, false);
+  assert.equal(isVerifiedFreeRpcTransactionEvidence(result), true);
+  assert.equal(isVerifiedFreeRpcTransactionEvidence({ ...result }), false);
+});
+
+test("rejects failed transactions, mismatched signatures, and malformed token metadata", () => {
+  assert.equal(verifyFreeRpcTransaction({ transaction: { ...fixture(), meta: { ...fixture().meta, err: { InstructionError: [0, 1] } } }, signature }).ok, false);
+  assert.equal(verifyFreeRpcTransaction({ transaction: fixture(), signature: "1111111111111111111111111111111111111111111111111111111111111112" }).ok, false);
+  const bad = fixture();
+  bad.meta.preTokenBalances[0].uiTokenAmount.amount = "-1";
+  assert.equal(verifyFreeRpcTransaction({ transaction: bad, signature }).ok, false);
+});
+
+test("fetches using confirmed read-only getTransaction JSON RPC and preserves fail-closed flags", async () => {
+  let observed;
+  const result = await fetchAndVerifyFreeRpcTransactionEvidence({
+    signature,
+    rpcRequest: async (method, params) => {
+      observed = { method, params };
+      return { result: fixture() };
+    }
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(observed.method, "getTransaction");
+  assert.equal(observed.params[1].commitment, "confirmed");
+  assert.equal(observed.params[1].encoding, "json");
+  assert.equal(result.executionApproved, false);
+});
+
+test("returns a closed result when public RPC has pruned or unavailable transaction data", async () => {
+  const result = await fetchAndVerifyFreeRpcTransactionEvidence({
+    signature, rpcRequest: async () => ({ result: null })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.historicalAccountBytesAvailable, false);
+  assert.equal(result.executionApproved, false);
+});
