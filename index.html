@@ -2956,5 +2956,69 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   renderP();
 })();
 </script>
+<style>
+/* ===== profile: collapsible sections and one button system ===== */
+#profileBox .pf-acc{margin:10px 0;border:1px solid rgba(148,130,255,.22);border-radius:18px;background:linear-gradient(160deg,rgba(32,24,86,.72),rgba(10,9,36,.72));overflow:hidden}
+#profileBox .pf-acc>summary{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 14px;cursor:pointer;list-style:none;font-size:14px;font-weight:800;color:var(--text);-webkit-tap-highlight-color:transparent}
+#profileBox .pf-acc>summary::-webkit-details-marker{display:none}
+#profileBox .pf-acc>summary i{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-style:normal;font-size:17px;background:rgba(124,92,255,.18)}
+#profileBox .pf-acc>summary::after{content:"";margin-inline-start:auto;width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
+#profileBox .pf-acc[open]>summary::after{transform:rotate(225deg)}
+#profileBox .pf-acc>.pf-card{margin:0;border:0;border-top:1px solid rgba(148,130,255,.16);border-radius:0;background:transparent}
+#profileBox .pf-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+#profileBox .pf-card button,#profileBox #pfEditBtn{min-height:48px!important;margin:0!important;padding:0 14px!important;border-radius:13px!important;font-size:13px!important;font-weight:800!important;line-height:1.35;border:1px solid rgba(148,130,255,.35)!important;background:rgba(124,92,255,.12)!important;color:#e9e6ff!important;box-shadow:none!important;transition:transform .12s,opacity .12s}
+#profileBox button:active{transform:scale(.97);opacity:.85}
+#profileBox #pfSaveAccount,#profileBox #pfEmailVerify,#profileBox #pfPhoneVerify,#profileBox #pfTotpVerify{border:0!important;background:linear-gradient(135deg,#7c5cff,#3b82f6)!important;color:#fff!important}
+#profileBox #pfLogout,#profileBox #pfTotpDisable{border-color:rgba(246,70,93,.45)!important;background:rgba(246,70,93,.1)!important;color:#ff8a99!important}
+#profileBox #pfSessions button{min-height:36px!important;font-size:11px!important}
+</style>
+<style>
+/* ===== profile: polish ===== */
+#profileBox .pf-hero{position:relative;flex-direction:column;text-align:center;gap:10px;padding:0 16px 16px;margin:14px 0 18px;border:1px solid rgba(160,140,255,.28);border-radius:24px;background:linear-gradient(180deg,rgba(30,22,80,.9),rgba(12,10,42,.9));overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+#profileBox .pf-hero::before{content:"";width:calc(100% + 32px);height:86px;margin-bottom:-52px;flex:none;background:radial-gradient(120% 140% at 15% 0,#9945ff 0,transparent 60%),radial-gradient(120% 140% at 85% 10%,#14f1c5 0,transparent 55%),linear-gradient(135deg,#4c2fd1,#2563eb)}
+#profileBox .pf-avatar{position:relative;width:84px;height:84px;font-size:32px;border:4px solid #171044;box-shadow:0 0 0 2px rgba(20,241,197,.65),0 10px 26px rgba(124,92,255,.5)}
+#profileBox .pf-identity{justify-items:center;flex:none}
+#profileBox .pf-identity b{font-size:21px}
+#profileBox .pf-status{margin-top:4px;padding:5px 12px;border-radius:99px;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35)}
+#profileBox #pfEditBtn{align-self:stretch}
+#profileBox .pf-acc{margin:12px 0;border-radius:20px;box-shadow:0 8px 22px rgba(0,0,0,.25);transition:border-color .2s}
+#profileBox .pf-acc[open]{border-color:rgba(124,92,255,.65)}
+#profileBox .pf-acc>summary{min-height:72px;gap:13px}
+#profileBox .pf-acc>summary i{width:44px;height:44px;border-radius:14px;background:var(--g);box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.25)}
+#profileBox .pf-acc>summary i svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#profileBox .pf-acc>summary span{display:grid;gap:3px;font-size:15px}
+#profileBox .pf-acc>summary small{font-size:11px;font-weight:500;color:var(--muted)}
+#profileBox .pf-acc[open]>.pf-card{animation:pfIn .22s ease}
+@keyframes pfIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+#profileBox .pf-card .pf-row{align-items:center;min-height:46px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.035)}
+#profileBox #pfSessions .pf-row{margin-bottom:6px}
+#profileBox .pf-row>b{padding:3px 10px;border-radius:99px;background:rgba(148,130,255,.14);font-size:11px}
+#profileBox .pf-row>b.pf-safe{background:rgba(74,222,128,.13)}
+#profileBox .pf-field input{min-height:50px;border-radius:13px;background:rgba(5,6,26,.7);border-color:rgba(148,130,255,.25)}
+#profileBox .pf-field input:focus{outline:none;border-color:#7c5cff;box-shadow:0 0 0 3px rgba(124,92,255,.25)}
+#profileBox .note{padding:10px 12px;border-radius:12px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.18);font-size:11.5px;line-height:1.8}
+</style>
+<script>
+(function(){
+  var P=function(d){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>'};
+  var sec=[
+    ["#7c5cff,#4f46e5",'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-4 3.2-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/>',"ناو، ئیمەیڵ و مۆبایل"],
+    ["#f59e0b,#d97706",'<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11"/><circle cx="16" cy="13.5" r="1.3"/>',"ناونیشانی Phantom"],
+    ["#10b981,#047857",'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',"2FA، سێشن و دەرچوون"],
+    ["#06b6d4,#2563eb",'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',"پاراستن و پشکنین"],
+    ["#ec4899,#9333ea",'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',"زمان، کات و ئاگادارکردنەوە"],
+    ["#64748b,#334155",'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',"جۆر و دۆخی هەژمار"]];
+  document.querySelectorAll("#profileBox > .stg-t").forEach(function(t,i){
+    var card=t.nextElementSibling;if(!card||!card.classList.contains("pf-card"))return;
+    var d=document.createElement("details"),h=document.createElement("summary"),ic=document.createElement("i"),n=document.createElement("span"),sm=document.createElement("small"),x=sec[i]||sec[5];
+    d.className="pf-acc";ic.style.setProperty("--g","linear-gradient(135deg,"+x[0]+")");ic.innerHTML=P(x[1]);
+    n.textContent=t.textContent;sm.textContent=x[2];n.appendChild(sm);h.append(ic,n);
+    t.before(d);d.append(h,card);t.remove();
+  });
+  /* "edit" at the top opens the personal details */
+  var e=document.getElementById("pfEditBtn");
+  if(e)e.addEventListener("click",function(){var d=document.querySelector("#profileBox .pf-acc");if(d)d.open=true},true);
+})();
+</script>
 </body>
 </html>
