@@ -364,9 +364,9 @@ nav.bar,.hl,.setrow{zoom:1}
       <div class="bs"><h3><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/></svg>ئاماری بۆت</h3>
         <p><span>قازانج:</span><b class="good" id="pProfit">$0.00</b></p>
         <p><span>زیان:</span><b class="bad" id="pLoss">$0.00</b></p>
-        <p><span>کڕینەکان:</span><b id="pTotal">0</b></p></div>
+        <p><span>کۆی مامەڵەکان:</span><b id="pTotal">0</b></p></div>
     </div>
-    <p class="extra">باڵانسی خەیاڵی: <b id="pBal">$100.00</b> · کراوە / داخراو: <b id="pCount">0 / 0</b> · ڕێژەی بردن: <b id="pWin">0%</b><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٥٠٪ / −٢٠٪ / Trailing Stop.</p>
+    <p class="extra">باڵانسی بەردەست: <b id="pBal">$100.00</b> · کراوە / داخراو: <b id="pCount">0 / 0</b> · ڕێژەی بردن: <b id="pWin">—</b><br>بەهای پۆزیشنی کراوە: <b id="pOpenValue">$0.00</b> · کۆی هەموو سەرمایە (Equity): <b id="pEquity">$100.00</b><br>قازانج/زیانی داخراو: <b id="pRealizedNet">$0.00</b> · قازانج/زیانی گشتی: <b id="pNet">$0.00</b><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٥٠٪ / −٢٠٪ / Trailing Stop.</p>
     <div id="trades"></div>
   </section>
 
@@ -746,17 +746,50 @@ $("copyMint").onclick=async()=>{
 let P={balance:100,trades:[]};
 try{const s=JSON.parse(localStorage.getItem("ssb_paper")||"null");if(s&&Array.isArray(s.trades))P=s}catch(e){}
 const saveP=()=>{if(TOKEN)return;try{localStorage.setItem("ssb_paper",JSON.stringify(P))}catch(e){}};
+function paperAccounting(paper){
+  const trades=Array.isArray(paper?.trades)?paper.trades:[];
+  const cash=Number.isFinite(Number(paper?.balance))?Number(paper.balance):0;
+  let invested=0,closedProceeds=0,realizedProfit=0,realizedLoss=0,openValue=0,unrealizedNet=0,wins=0,closedCount=0,openCount=0;
+  for(const t of trades){
+    const cost=Number(t?.amount),safeCost=Number.isFinite(cost)&&cost>=0?cost:0;
+    invested+=safeCost;
+    if(t?.sold===true){
+      closedCount++;
+      const proceeds=Number(t?.saleValue);
+      if(!Number.isFinite(proceeds)||proceeds<0)continue;
+      closedProceeds+=proceeds;
+      const pnl=proceeds-safeCost;
+      if(pnl>0){realizedProfit+=pnl;wins++}else if(pnl<0)realizedLoss-=pnl;
+    }else{
+      openCount++;
+      const tokens=Number(t?.tokens),price=Number(t?.cur||t?.buy);
+      if(Number.isFinite(tokens)&&tokens>=0&&Number.isFinite(price)&&price>=0){
+        const value=tokens*price;
+        openValue+=value;
+        unrealizedNet+=value-safeCost;
+      }
+    }
+  }
+  const realizedNet=realizedProfit-realizedLoss;
+  const equity=cash+openValue;
+  // Reconstruct the original paper capital from the cash ledger and recorded trades.
+  const initialCapital=cash+invested-closedProceeds;
+  return {cash,openValue,equity,initialCapital,realizedProfit,realizedLoss,realizedNet,unrealizedNet,netPnl:equity-initialCapital,closedCount,openCount,wins,totalTrades:trades.length,winRate:closedCount?wins/closedCount*100:0};
+}
 function renderP(){
-  const closed=P.trades.filter(t=>t.sold),open=P.trades.filter(t=>!t.sold);
-  const profit=closed.reduce((a,t)=>a+Math.max(0,t.saleValue-t.amount),0),loss=closed.reduce((a,t)=>a+Math.max(0,t.amount-t.saleValue),0);
-  const wins=closed.filter(t=>t.saleValue>t.amount).length;
-  $("pProfit").textContent="+$"+profit.toFixed(2);$("pLoss").textContent="$"+loss.toFixed(2);
-  $("pTotal").textContent=P.trades.length;
-  $("pBal").textContent="$"+P.balance.toFixed(2);$("pCount").textContent=open.length+" / "+closed.length;
-  $("pWin").textContent=(closed.length?(wins/closed.length*100).toFixed(0):0)+"%";
+  const stats=paperAccounting(P);
+  $("pProfit").textContent="+$"+stats.realizedProfit.toFixed(2);$("pLoss").textContent="$"+stats.realizedLoss.toFixed(2);
+  $("pTotal").textContent=stats.totalTrades;
+  $("pBal").textContent="$"+stats.cash.toFixed(2);$("pCount").textContent=stats.openCount+" / "+stats.closedCount;
+  $("pWin").textContent=stats.closedCount?stats.winRate.toFixed(0)+"%":"—";
+  const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+  put("pOpenValue","$"+stats.openValue.toFixed(2));
+  put("pEquity","$"+stats.equity.toFixed(2));
+  put("pNet",(stats.netPnl>=0?"+":"-")+"$"+Math.abs(stats.netPnl).toFixed(2));
+  put("pRealizedNet",(stats.realizedNet>=0?"+":"-")+"$"+Math.abs(stats.realizedNet).toFixed(2));
   $("trades").innerHTML=P.trades.slice().reverse().slice(0,10).map(t=>{
-    const v=t.sold?t.saleValue:t.tokens*(t.cur||t.buy),pnl=v-t.amount;
-    return `<div class="trade"><div><b>${esc(t.name)} ${esc(t.symbol?"($"+t.symbol+")":"")}</b><b class="${pnl>=0?"good":"bad"}">${pnl>=0?"+":"-"}$${Math.abs(pnl).toFixed(2)}</b></div><div><span>${t.sold?"closed":"open"}</span><span>$${v.toFixed(2)}</span></div></div>`}).join("");
+    const v=t.sold?Number(t.saleValue):Number(t.tokens)*Number(t.cur||t.buy),pnl=v-Number(t.amount||0);
+    return `<div class="trade"><div><b>${esc(t.name)} ${esc(t.symbol?"($"+t.symbol+")":"")}</b><b class="${pnl>=0?"good":"bad"}">${pnl>=0?"+":"-"}${Math.abs(pnl).toFixed(2)}</b></div><div><span>${t.sold?"closed":"open"}</span><span>${v.toFixed(2)}</span></div></div>`}).join("");
 }
 let autoOn=false;try{autoOn=localStorage.getItem("ssb_auto")==="1"}catch(e){}
 function paperBuyNow(){
