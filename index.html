@@ -342,7 +342,7 @@ nav.bar,.hl,.setrow{zoom:1}
 .tfs{display:flex;gap:6px;margin-bottom:8px;direction:ltr}
 .tfs button{flex:1;min-width:0;height:42px;border-radius:9px;background:#14124a;border:1px solid var(--line);font-size:16px;font-weight:800;color:var(--muted)}
 .tfs button[aria-pressed="true"]{background:#2b1fa3;color:#fff;border-color:#7c5cff}
-#chart{touch-action:pan-y;user-select:none;-webkit-user-select:none;direction:ltr;background:#050a22;border-radius:10px;border:1px solid rgba(124,92,255,.25);overflow:hidden;min-height:120px}
+#chart{-webkit-touch-callout:none;touch-action:pan-y;user-select:none;-webkit-user-select:none;direction:ltr;background:#0b0e11;border-radius:10px;border:1px solid rgba(124,92,255,.25);overflow:hidden;min-height:120px}
 #chart svg{display:block;width:100%;height:auto}
 .mk2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .srv input{width:100%;height:46px;border-radius:10px;border:1px solid var(--line);background:#0b0a26;color:var(--text);padding:0 10px;font:inherit;font-size:16px;margin-top:8px;direction:ltr}
@@ -402,6 +402,7 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
   <section class="box full" data-t="scan" id="mktBox"><h2><svg class="ic" viewBox="0 0 24 24" style="color:#2dd4a0" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>دۆخی بازاڕ <span class="ld" id="liveDot" title="LIVE"></span><span id="mktClock" dir="ltr" style="margin-inline-start:auto;font-size:15px;font-weight:800;color:#c4b5fd;font-variant-numeric:tabular-nums"></span></h2>
     <div class="tfs" id="tfs" role="group" aria-label="ماوەی چارت"><button type="button" data-tf="1m" aria-pressed="false">1m</button><button type="button" data-tf="5m" aria-pressed="true">5m</button><button type="button" data-tf="15m" aria-pressed="false">15m</button><button type="button" data-tf="1h" aria-pressed="false">1h</button><button type="button" data-tf="4h" aria-pressed="false">4h</button><button type="button" data-tf="1d" aria-pressed="false">1D</button></div>
     <div id="chart"><p class="hint" style="padding:14px">چارتی شەمع دوای پشکنین دەردەکەوێت.</p></div>
+    <div id="chartRead"></div>
     <div id="chartMarks"></div>
         <div class="mk2"><div class="pc"><div class="pl">نرخی ئێستا</div><div class="price" id="price">—</div></div><div class="mc"><div class="pl">Market Cap</div><div class="price" id="mcap" style="color:#fff">—</div></div></div>
   </section>
@@ -873,7 +874,7 @@ async function scan(){
 
     last={ok,mint,price,decimals:info?info.decimals:null,name:m?.baseToken?.name||"?",symbol:m?.baseToken?.symbol||""};updateLive();
     try{localStorage.setItem("ssb_last",mint)}catch(e){}pushHist({mint,name:last.name,symbol:last.symbol,ok,time:new Date().toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})});
-    if(paperLocalOn&&ok&&!restoring)paperBuyNow();
+    if(paperLocalOn&&ok&&!restoring)await paperBuyNow();
     status("پشکنین تەواو بوو."+(foundNote?" "+foundNote:""));
   }catch(e){status("پشکنین شکستی هێنا: "+e.message+". دووبارە هەوڵ بدە.")}
   finally{$("scan").disabled=false}
@@ -984,17 +985,56 @@ function renderP(){
     const v=t.sold?t.saleValue:t.tokens*(t.cur||t.buy),pnl=v-t.amount;
     const pc=t.amount?pnl/t.amount*100:0,up=pnl>=0,ini=esc(String(t.symbol||t.name||"?").replace(/^\$/,"")[0]||"?");
     const tm=t.sAt||t.bAt?new Date(t.sAt||t.bAt).toLocaleString("en-GB",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",hour12:false}):"";
-    return `<div class="tcard ${t.sold?"cl":"op"}"><i class="tav ${up?"up":"dn"}">${ini}</i><div class="tmid"><b>${esc(t.name)} <bdi dir="ltr">${esc(t.symbol?"$"+t.symbol:"")}</bdi></b><small><span class="tb ${t.sold?"c":"o"}">${t.sold?"داخراو":"کراوە"}</span> <bdi dir="ltr">$${t.amount.toFixed(2)} → $${v.toFixed(2)}${tm?" · "+tm:""}</bdi></small></div><div class="tr ${up?"good":"bad"}"><bdi dir="ltr">${up?"+":"-"}$${Math.abs(pnl).toFixed(2)}</bdi><small><bdi dir="ltr">${up?"+":""}${pc.toFixed(1)}%</bdi></small></div></div>`}).join("")
+    return `<div class="tcard ${t.sold?"cl":"op"}"><i class="tav ${up?"up":"dn"}">${ini}</i><div class="tmid"><b>${esc(t.name)} <bdi dir="ltr">${esc(t.symbol?"$"+t.symbol:"")}</bdi></b><small><span class="tb ${t.sold?"c":"o"}">${t.sold?"داخراو":"کراوە"}</span> <bdi dir="ltr">$${t.amount.toFixed(2)} → $${v.toFixed(2)}${tm?" · "+tm:""}</bdi>${t.sold&&t.why?" · "+esc(t.why):""}</small></div><div class="tr ${up?"good":"bad"}"><bdi dir="ltr">${up?"+":"-"}$${Math.abs(pnl).toFixed(2)}</bdi><small><bdi dir="ltr">${up?"+":""}${pc.toFixed(1)}%</bdi></small></div></div>`}).join("")
 }
 let autoOn=false;try{autoOn=localStorage.getItem("ssb_auto")==="1"}catch(e){}
-function paperBuyNow(){
-  if(!paperLocalOn||!last||!last.ok||!(last.price>0))return;
-  if(LP.balance<5){status("باڵانسی خەیاڵی بەس نییە.");return}
-  if(LP.trades.some(t=>!t.sold&&t.mint===last.mint)){status("ئەم کۆینە پێشتر کڕدراوە و هێشتا نەفرۆشراوە.");return}
+/* ===== the paper bot reads the 1-minute chart before buying and while holding ===== */
+const paperSay=t=>{const m=$("paperMsg");if(m)m.textContent=t};
+function paperCanBuy(mint){
+  if(!paperLocalOn)return false;
+  if(LP.balance<5){status("باڵانسی خەیاڵی بەس نییە.");return false}
+  if(LP.trades.some(t=>!t.sold&&t.mint===mint)){status("ئەم کۆینە پێشتر کڕدراوە و هێشتا نەفرۆشراوە.");return false}
+  if(LP.trades.some(t=>t.sold&&t.mint===mint&&Date.now()-(t.sAt||0)<3600000)){paperSay("ئەم کۆینە کەمتر لە کاتژمێرێکە فرۆشراوە؛ دووبارە ناکڕدرێتەوە.");return false}
+  return true;
+}
+async function paperBuyNow(){
+  if(!last||!last.ok||!(last.price>0)||!paperCanBuy(last.mint))return;
+  const coin=last,mint=coin.mint,pool=CH.mint===mint?CH.pool:null,no=why=>paperSay("بۆت نەیکڕی "+coin.name+": "+why);
+  if(!pool)return no("چارتی نییە.");
+  let st=null;
+  try{st=chartStats(await fetchCandles(pool,"1m",mint))}catch(e){return no("چارت نەخوێندرایەوە.")}
+  if(!st)return no("چارتەکە هێشتا زۆر نوێیە.");
+  const price=coin.price,e21=st.e21[st.e21.length-1];
+  if(st.trend!=="up"||price<e21)return no("ئاراستەی چارت بەرزبوونەوە نییە.");
+  if(price>e21*1.25)return no("زۆر بەرز بووەتەوە؛ کڕین لە لووتکە مەترسیدارە.");
+  if(!paperCanBuy(mint))return; /* things may have changed while the chart was loading */
   LP.balance=+(LP.balance-5).toFixed(2);
-  LP.trades.push({mint:last.mint,name:last.name,symbol:last.symbol,amount:5,buy:last.price,cur:last.price,tokens:5/last.price,sold:false,bAt:Date.now()});
+  LP.trades.push({mint,pool,name:coin.name,symbol:coin.symbol,amount:5,buy:price,cur:price,peak:price,tokens:5/price,sold:false,bAt:Date.now()});
   saveP();renderP();status("کڕینی خەیاڵی ($5) ئەنجام درا؛ هیچ پارەی ڕاستەقینە نەچووە.");
 }
+function paperExitReason(t,pr){
+  t.peak=Math.max(t.peak||t.buy,pr);
+  if(pr<=t.buy*0.80)return "stop-loss";
+  if(pr>=t.buy*1.50)return "قازانج +50%";
+  if(t.peak>=t.buy*1.20&&pr<=t.peak*0.85)return "پاراستنی قازانج";
+  if(t.trend==="down"&&Date.now()-(t.trendAt||0)<150000&&Date.now()-t.bAt>180000&&pr<=t.buy*0.95)return "چارت دابەزین";
+  return "";
+}
+let paperChartBusy=false;
+async function paperWatchCharts(){
+  if(paperChartBusy||document.hidden)return;
+  paperChartBusy=true;
+  try{
+    /* at most 2 positions per round, oldest check first, to stay inside GeckoTerminal's free limit */
+    const due=LP.trades.filter(t=>!t.sold&&t.pool&&Date.now()-(t.tried||0)>55000).sort((a,b)=>(a.tried||0)-(b.tried||0)).slice(0,2);
+    for(const t of due){
+      t.tried=Date.now();
+      try{const st=chartStats(await fetchCandles(t.pool,"1m",t.mint));if(st){t.trend=st.trend;t.trendAt=Date.now()}}catch(e){}
+    }
+    if(due.length)saveP();
+  }finally{paperChartBusy=false}
+}
+setInterval(paperWatchCharts,15000);
 function paintAuto(){
   $("botStart").style.opacity=paperLocalOn?.55:1;$("botStop").style.opacity=paperLocalOn?1:.55;
   const state=$("paperBotState");
@@ -1103,7 +1143,8 @@ async function refreshPaper(){
     for(const t of LP.trades){
       if(t.sold)continue;
       const pr=px.get(t.mint);if(!pr)continue;t.cur=pr;
-      if(pr>=t.buy*1.50||pr<=t.buy*0.80){t.sAt=Date.now();t.sellP=pr;t.sold=true;t.saleValue=+(t.tokens*pr).toFixed(2);LP.balance=+(LP.balance+t.saleValue).toFixed(2)}
+      const why=paperExitReason(t,pr);
+      if(why){t.why=why;t.sAt=Date.now();t.sellP=pr;t.sold=true;t.saleValue=+(t.tokens*pr).toFixed(2);LP.balance=+(LP.balance+t.saleValue).toFixed(2)}
     }
     saveP();renderP();
   }catch(e){}
@@ -1235,7 +1276,7 @@ $("mint").addEventListener("keydown",e=>{if(e.key==="Enter")scan()});
 
 /* ===== exchange-style candlestick chart (own SVG, no library) ===== */
 const TFS={"1m":["minute",1,60],"5m":["minute",5,300],"15m":["minute",15,900],"1h":["hour",1,3600],"4h":["hour",4,14400],"1d":["day",1,86400]};
-let CH={tf:"5m",pool:null,mint:null,candles:[],at:0,busy:false,n:60,off:0,live:false,alt:false};
+let CH={tf:"5m",pool:null,mint:null,candles:[],at:0,busy:false,n:45,off:0,live:false,alt:false};
 function axisNum(v){const d=v>=1?4:Math.min(12,Math.max(4,2-Math.floor(Math.log10(v||1))));return v.toFixed(d)}
 function compactN(v){return v>=1e9?(v/1e9).toFixed(2)+"B":v>=1e6?(v/1e6).toFixed(2)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":v.toFixed(0)}
 /* ===== buy / sell markers on the chart: paper-bot trades + manual Phantom trades =====
@@ -1289,26 +1330,87 @@ function renderMarksList(){
   const fmtT=t=>new Date(t*1000).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
   el.innerHTML='<div class="mk-h">کڕین و فرۆشتنەکانت لەسەر ئەم کۆینە</div>'+ms.map(m=>`<div class="mk-r"><span class="mk-b ${m.side==="B"?"b":"s"}">${m.side}</span><span>${m.side==="B"?"کڕین":"فرۆشتن"} · ${esc(m.src)}</span><span class="mk-t">${fmtT(m.t)} · ${fmtPrice(m.price)}${Number.isFinite(m.pnl)?` · <b class="${m.pnl>=0?"good":"bad"}">${m.pnl>=0?"+":""}${m.pnl.toFixed(1)}%</b>`:""}</span></div>`).join("");
 }
+function emaSeries(a,n){const k=2/(n+1);let e=a[0]?.c||0;return a.map(x=>(e=x.c*k+e*(1-k)))}
+/* plain reading of the candles: trend (EMA 9/21), support, resistance, volume. Information only, never an order. */
+function chartStats(all){
+  if(all.length<22)return null;
+  const e9=emaSeries(all,9),e21=emaSeries(all,21),i=all.length-1,price=all[i].c,past=all.slice(Math.max(0,i-40),i);
+  const sup=Math.min(...past.map(x=>x.l)),res=Math.max(...past.map(x=>x.h));
+  const slope=(e21[i]/e21[i-5]-1)*100;
+  const trend=price<e21[i]&&e9[i]<e21[i]&&slope<0?"down":price>e21[i]&&e9[i]>e21[i]&&slope>0?"up":"side";
+  /* the newest candle is still forming, so volume uses the three closed ones before it */
+  const avg=a=>a.reduce((t,x)=>t+x.v,0)/(a.length||1),base=avg(all.slice(Math.max(0,i-23),i-3)),vol=base>0?avg(all.slice(i-3,i))/base:null;
+  const ref=all[Math.max(0,i-20)].c,chg=ref>0?(price/ref-1)*100:0;
+  return{e9,e21,price,sup,res,trend,vol,chg};
+}
+function renderChartRead(st){
+  const el=$("chartRead");if(!el)return;
+  if(!st){el.innerHTML=CH.candles.length?'<p class="hint">داتا هێشتا بەس نییە بۆ خوێندنەوەی چارت.</p>':"";return}
+  const tr={up:["↗ بەرزبوونەوە","good"],down:["↘ دابەزین","bad"],side:["↔ ڕوون نییە / لاتەنیشت",""]}[st.trend];
+  const pct=v=>Math.abs((v/st.price-1)*100).toFixed(1)+"%";
+  const sup=st.price<st.sup?'<b class="bad">پاڵپشت شکا</b>':'<bdi dir="ltr">'+axisNum(st.sup)+'</bdi> · '+pct(st.sup)+' خوارتر';
+  const res=st.price>st.res?'<b class="good">بەرگری تێپەڕێنرا</b>':'<bdi dir="ltr">'+axisNum(st.res)+'</bdi> · '+pct(st.res)+' سەرتر';
+  const vol=st.vol===null?"—":st.vol>=1.5?"بەرزە":st.vol<=.6?"کزە":"ئاساییە";
+  const row=(a,b)=>'<p style="display:flex;justify-content:space-between;gap:10px;margin:7px 0"><span>'+a+'</span><span>'+b+'</span></p>';
+  el.innerHTML='<div style="margin-top:10px;font-size:14px">'
+    +row("ئاراستە",'<b class="'+tr[1]+'">'+tr[0]+'</b>')
+    +row("گۆڕان لە ٢٠ شەمعدا",'<bdi dir="ltr" class="'+(st.chg>=0?"good":"bad")+'">'+(st.chg>=0?"+":"")+st.chg.toFixed(1)+'%</bdi>')
+    +row("🟢 پاڵپشت",sup)+row("🔴 بەرگری",res)+row("قەبارە",vol)
+    +'<p class="hint">ئەمە تەنها خوێندنەوەی ڕابردووە، پێشبینی و ئامۆژگاری کڕین نییە.</p></div>';
+}
+/* exchange-style candle chart: OHLC header, EMA lines, volume pane, price tag with countdown, long-press crosshair */
 function drawChart(){
   const el=$("chart"),all=CH.candles;
-  if(!all.length){el.innerHTML='<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
-  const nn=Math.min(Math.max(8,CH.n),all.length);if(all.length>=8)CH.n=nn;CH.off=Math.max(0,Math.min(CH.off,all.length-nn));const c=all.slice(all.length-CH.off-nn,all.length-CH.off),n=c.length,W=360,H=215,R=62,T=8,volH=36,axisH=16,priceH=H-T-volH-axisH-6,plotW=W-R,step=plotW/n,bw=Math.max(1.2,step*.66);
+  if(!all.length){renderChartRead(null);el.innerHTML='<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
+  const nn=Math.min(Math.max(8,CH.n),all.length);if(all.length>=8)CH.n=nn;CH.off=Math.max(0,Math.min(CH.off,all.length-nn));
+  const from=all.length-CH.off-nn,c=all.slice(from,from+nn),n=c.length;
+  /* never fewer than 36 slots, so a brand-new coin does not get giant candles */
+  const W=360,H=318,R=58,plotW=W-R,T=30,priceH=200,volTop=T+priceH+18,volH=52,axisY=H-5,step=plotW/Math.max(n,36),bw=Math.max(1,step*.7);
   let lo=Math.min(...c.map(x=>x.l)),hi=Math.max(...c.map(x=>x.h));
-  const padv=(hi-lo)*.06||hi*.02||1e-12;lo-=padv;hi+=padv;
-  const y=p=>T+(hi-p)/(hi-lo)*priceH,vmax=Math.max(...c.map(x=>x.v))||1,f=v=>v.toFixed(1);
-  let g="",s="",tl="";
-  for(let i=0;i<=4;i++){const p=hi-(hi-lo)*i/4,yy=T+priceH*i/4;
-    g+=`<line x1="0" x2="${plotW}" y1="${f(yy)}" y2="${f(yy)}" stroke="#fff" stroke-opacity=".07"/><text x="${W-2}" y="${f(yy+3)}" text-anchor="end" font-size="9" fill="#9894c8">${axisNum(p)}</text>`}
+  const padv=(hi-lo)*.08||hi*.02||1e-12;lo=Math.max(0,lo-padv);hi+=padv;
+  const f=v=>v.toFixed(1),y=p=>T+(hi-p)/(hi-lo)*priceH,X=i=>i*step+step/2,vmax=Math.max(...c.map(x=>x.v))||1,vy=v=>volTop+volH-v/vmax*volH;
+  const UP="#2ebd85",DN="#f6465d",MUT="#848e9c",E9="#f0b90b",E21="#c264fe";
+  const tx=(x,yy,t,col,anchor,size,w)=>`<text x="${f(x)}" y="${f(yy)}" fill="${col||MUT}" font-size="${size||8.5}" text-anchor="${anchor||"start"}"${w?' font-weight="700"':""}>${t}</text>`;
+  const ln=(x1,y1,x2,y2,col,extra)=>`<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${col}" ${extra||""}/>`;
+  const compact=v=>v>=1e9?(v/1e9).toFixed(2)+"B":v>=1e6?(v/1e6).toFixed(2)+"M":v>=1e3?(v/1e3).toFixed(2)+"K":v.toFixed(2);
+  let g=`<rect width="${W}" height="${H}" fill="#0b0e11"/>`,s="";
+  for(let i=0;i<=4;i++){const yy=T+priceH*i/4;g+=ln(0,yy,plotW,yy,"#1e2329")+tx(W-3,yy+3,axisNum(hi-(hi-lo)*i/4),MUT,"end")}
+  for(let i=1;i<4;i++){const x=plotW*i/4;g+=ln(x,T,x,volTop+volH,"#1a1f25")}
+  g+=ln(0,volTop+volH,W,volTop+volH,"#1e2329")+ln(plotW,T,plotW,volTop+volH,"#1e2329");
   c.forEach((k,i)=>{
-    const x=i*step+step/2,col=k.c>=k.o?"#22c55e":"#f43f5e",yo=y(k.o),yc=y(k.c),vh=k.v/vmax*volH;
-    s+=`<line x1="${f(x)}" x2="${f(x)}" y1="${f(y(k.h))}" y2="${f(y(k.l))}" stroke="${col}" stroke-width="1"/><rect x="${f(x-bw/2)}" y="${f(Math.min(yo,yc))}" width="${f(bw)}" height="${f(Math.max(1,Math.abs(yo-yc)))}" fill="${col}"/><rect x="${f(x-bw/2)}" y="${f(H-axisH-vh)}" width="${f(bw)}" height="${f(Math.max(.5,vh))}" fill="${col}" fill-opacity=".45"/>`});
-  const lp=c[n-1].c,ly=y(lp),lc=lp>=c[n-1].o?"#22c55e":"#f43f5e";
-  s+=`<line x1="0" x2="${plotW}" y1="${f(ly)}" y2="${f(ly)}" stroke="${lc}" stroke-dasharray="3 3" stroke-width=".8"/><rect x="${plotW+1}" y="${f(ly-7)}" width="${R-2}" height="14" rx="3" fill="${lc}"/><text x="${W-3}" y="${f(ly+3.2)}" text-anchor="end" font-size="9" font-weight="700" fill="#fff">${axisNum(lp)}</text>`;
-  [0,Math.floor((n-1)/2),n-1].forEach((i,j)=>{
-    const d=new Date(c[i].t*1000),lab=CH.tf==="1d"?(d.getMonth()+1)+"/"+d.getDate():String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
-    tl+=`<text x="${f(i*step+step/2)}" y="${H-3}" text-anchor="${j===0?"start":j===2?"end":"middle"}" font-size="9" fill="#9894c8">${lab}</text>`});
+    const x=X(i),col=k.c>=k.o?UP:DN,yo=y(k.o),yc=y(k.c);
+    s+=ln(x,y(k.h),x,y(k.l),col,'stroke-width="1"')+`<rect x="${f(x-bw/2)}" y="${f(Math.min(yo,yc))}" width="${f(bw)}" height="${f(Math.max(1,Math.abs(yo-yc)))}" fill="${col}"/><rect x="${f(x-bw/2)}" y="${f(vy(k.v))}" width="${f(bw)}" height="${f(Math.max(.5,volTop+volH-vy(k.v)))}" fill="${col}" fill-opacity=".55"/>`});
+  const e9=emaSeries(all,9),e21=emaSeries(all,21),path=(a,col)=>`<polyline fill="none" stroke="${col}" stroke-width="1" points="${c.map((k,i)=>f(X(i))+","+f(Math.max(T,Math.min(T+priceH,y(a[from+i]))))).join(" ")}"/>`;
+  if(all.length>=9)s+=path(e9,E9);
+  if(all.length>=21)s+=path(e21,E21);
+  const st=chartStats(all);renderChartRead(st);
+  if(st)for(const [v,col] of [[st.sup,UP],[st.res,DN]])if(v>lo&&v<hi)s+=ln(0,y(v),plotW,y(v),col,'stroke-dasharray="6 4" opacity=".5"');
+  /* highest and lowest price in view */
+  const ih=c.reduce((b,k,i)=>k.h>c[b].h?i:b,0),il=c.reduce((b,k,i)=>k.l<c[b].l?i:b,0);
+  for(const [i,v,dy] of [[ih,c[ih].h,-3],[il,c[il].l,9]]){const x=X(i),r=x<plotW/2;s+=tx(r?x+2:x-2,y(v)+dy,(r?"← ":"")+axisNum(v)+(r?"":" →"),"#eaecef",r?"start":"end",8)}
   const mk=chartMarkersSvg(c,step,y,plotW,T,priceH,lo,hi);
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="چارتی نرخ">${g}${s}${tl}${mk}</svg>`;
+  /* current price tag with time left in this candle */
+  const last0=all[all.length-1],lp=last0.c,lc=lp>=last0.o?UP:DN,ly=Math.max(T+7,Math.min(T+priceH-13,y(lp))),secs=TFS[CH.tf][2];
+  const left=Math.max(0,Math.ceil(last0.t+secs-Date.now()/1000)),p2=v=>String(v).padStart(2,"0"),cd=left>=3600?p2(Math.floor(left/3600))+":"+p2(Math.floor(left%3600/60)):p2(Math.floor(left/60))+":"+p2(left%60);
+  let o=ln(0,y(lp),plotW,y(lp),lc,'stroke-dasharray="2 2" stroke-width=".8"')+`<rect x="${plotW+1}" y="${f(ly-7)}" width="${R-2}" height="${CH.off?14:23}" rx="2" fill="${lc}"/>`+tx(plotW+R/2,ly+3,axisNum(lp),"#fff","middle",8.5,1)+(CH.off?"":tx(plotW+R/2,ly+12.5,cd,"#fff","middle",8));
+  /* time axis: left, middle, right of the candles, skipped when they would overlap */
+  const fmtT=t=>{const d=new Date(t*1000);return CH.tf==="1d"?p2(d.getDate())+"/"+p2(d.getMonth()+1):p2(d.getHours())+":"+p2(d.getMinutes())};
+  let lastX=-99;
+  for(const i of [0,Math.floor((n-1)/2),n-1]){const x=Math.max(14,X(i));if(x-lastX<44)continue;lastX=x;o+=tx(x,axisY,fmtT(c[i].t),MUT,"middle")}
+  /* header: values of the touched candle, otherwise the newest one */
+  const sel=Number.isInteger(CH.cross)&&CH.cross>=0&&CH.cross<n?CH.cross:null,k=sel===null?c[n-1]:c[sel],gi=sel===null?from+n-1:from+sel,ch=k.o>0?(k.c/k.o-1)*100:0,kc=k.c>=k.o?UP:DN;
+  const sp=(a,v,col)=>`<tspan fill="${MUT}">${a} </tspan><tspan fill="${col}">${v}</tspan><tspan> </tspan>`;
+  o+=`<text x="3" y="10" font-size="8">${sp("O",axisNum(k.o),kc)}${sp("H",axisNum(k.h),kc)}${sp("L",axisNum(k.l),kc)}${sp("C",axisNum(k.c),kc)}<tspan fill="${kc}">${ch>=0?"+":""}${ch.toFixed(2)}%</tspan></text>`;
+  o+=`<text x="3" y="22" font-size="8">${all.length>=9?sp("EMA9",axisNum(e9[gi]),E9):""}${all.length>=21?sp("EMA21",axisNum(e21[gi]),E21):""}</text>`;
+  o+=`<text x="3" y="${volTop-5}" font-size="8">${sp("VOL",compact(k.v),kc)}</text>`;
+  if(sel!==null){
+    const x=X(sel),cy=y(k.c);
+    o+=ln(x,T,x,volTop+volH,"#b7bdc6",'stroke-dasharray="3 3" stroke-width=".7"')+ln(0,cy,plotW,cy,"#b7bdc6",'stroke-dasharray="3 3" stroke-width=".7"')
+      +`<rect x="${plotW+1}" y="${f(cy-7)}" width="${R-2}" height="14" rx="2" fill="#474d57"/>`+tx(plotW+R/2,cy+3,axisNum(k.c),"#fff","middle")
+      +`<rect x="${f(Math.max(0,Math.min(plotW-44,x-22)))}" y="${H-15}" width="44" height="14" rx="2" fill="#474d57"/>`+tx(Math.max(22,Math.min(plotW-22,x)),axisY,fmtT(k.t),"#fff","middle");
+  }
+  CH.view={step,n,plotW,W};
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="چارتی نرخ">${g}${s}${mk}${o}</svg>`;
   renderMarksList();
 }
 async function fetchCandles(pool,tf,mint){
@@ -1347,14 +1449,14 @@ async function loadCandles(){
   }
 }
 function initChart(m,pc,price,mint){
-  CH.mint=mint;renderMarksList();CH.pool=m?.pairAddress||null;CH.candles=[];CH.at=0;CH.n=60;CH.off=0;CH.alt=false;CH.live=!CH.pool;
+  CH.mint=mint;renderMarksList();CH.pool=m?.pairAddress||null;CH.candles=[];CH.at=0;CH.n=45;CH.off=0;CH.alt=false;CH.cross=null;CH.live=!CH.pool;renderChartRead(null);
   if(!CH.pool){$("chart").innerHTML=sparkSvg(price,pc)||'<p class="hint" style="padding:14px">چارت لە نرخی ڕاستەوخۆ دروست دەبێت…</p>';return}
   $("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';
   loadCandles();
 }
 $("tfs").onclick=e=>{
   const b=e.target.closest("button[data-tf]");if(!b||b.dataset.tf===CH.tf)return;
-  CH.tf=b.dataset.tf;CH.candles=[];CH.n=60;CH.off=0;CH.live=!CH.pool;
+  CH.tf=b.dataset.tf;CH.candles=[];CH.n=45;CH.off=0;CH.cross=null;CH.live=!CH.pool;renderChartRead(null);
   document.querySelectorAll("#tfs button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   if(CH.pool){$("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';loadCandles()}
 };
@@ -1364,25 +1466,40 @@ $("tfs").onclick=e=>{
   const el=$("chart"),ps=new Map();let pinch0=1,n0=60,acc=0,moved=false,lastTap=0;
   const clampN=()=>{CH.n=Math.max(8,Math.min(CH.n,Math.max(8,CH.candles.length)))};
   const dist=()=>{const [a,b]=[...ps.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1};
+  let hold=0,x0=0,y0=0;
+  const pick=e=>{
+    const v=CH.view,r=el.getBoundingClientRect();if(!v)return;
+    CH.cross=Math.max(0,Math.min(v.n-1,Math.floor((e.clientX-r.left)/r.width*v.W/v.step)));drawChart();
+  };
+  let cross=false;
   el.addEventListener("pointerdown",e=>{
     ps.set(e.pointerId,{x:e.clientX,y:e.clientY});try{el.setPointerCapture(e.pointerId)}catch(_){}
     if(ps.size===2){pinch0=dist();n0=CH.n}
-    acc=0;if(ps.size===1)moved=false;
+    acc=0;clearTimeout(hold);
+    if(ps.size===1){moved=false;x0=e.clientX;y0=e.clientY;const ev={clientX:e.clientX};hold=setTimeout(()=>{if(!moved&&ps.size===1){cross=true;pick(ev)}},300)}
   });
   el.addEventListener("pointermove",e=>{
     const p=ps.get(e.pointerId);if(!p||!CH.candles.length)return;
     const dx=e.clientX-p.x;p.x=e.clientX;p.y=e.clientY;
-    if(Math.abs(dx)>1)moved=true;
-    if(ps.size>=2){moved=true;CH.n=Math.round(n0*pinch0/dist());clampN()}
+    if(cross){pick(e);return}
+    if(Math.hypot(e.clientX-x0,e.clientY-y0)>6){moved=true;clearTimeout(hold)}
+    if(ps.size>=2){moved=true;clearTimeout(hold);CH.n=Math.round(n0*pinch0/dist());clampN()}
     else{
-      const w=el.getBoundingClientRect().width*(298/360);
-      acc+=dx/(w/Math.max(CH.n,1));const k=Math.trunc(acc);if(k){acc-=k;CH.off+=k}
+      const w=el.getBoundingClientRect().width*(302/360);
+      acc+=dx/(w/Math.max(CH.n,36));const k=Math.trunc(acc);if(k){acc-=k;CH.off+=k}
     }
     drawChart();
   });
+  el.addEventListener("touchmove",e=>{if(cross)e.preventDefault()},{passive:false});
+  el.addEventListener("contextmenu",e=>e.preventDefault());
   const up=e=>{
+    clearTimeout(hold);
     const had=ps.delete(e.pointerId);
-    if(had&&ps.size===0&&!moved){const now=Date.now();if(now-lastTap<320){CH.n=60;CH.off=0;drawChart();lastTap=0}else lastTap=now}
+    if(cross){cross=false;acc=0;return} /* the crosshair stays until the next tap */
+    if(had&&ps.size===0&&!moved&&e.type==="pointerup"){
+      if(CH.cross!=null){CH.cross=null;drawChart()}
+      else{const now=Date.now();if(now-lastTap<320){CH.n=45;CH.off=0;drawChart();lastTap=0}else lastTap=now}
+    }
     acc=0;if(ps.size===1)moved=true;
   };
   el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
