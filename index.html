@@ -1071,17 +1071,48 @@ async function paperServerReset(mode){
   }
 }
 $("paperReset").onclick=()=>paperServerReset("all");
+let paperPriceBusy=false;
+async function paperPrices(mints){
+  const px=new Map();
+  /* Jupiter first (fresher); DexScreener fills anything Jupiter did not return */
+  if(Date.now()>=jupBackoff){
+    try{
+      const r=await fetch("https://lite-api.jup.ag/price/v3?ids="+mints.slice(0,50).join(","),{signal:AbortSignal.timeout(4000),cache:"no-store"});
+      if(r.ok){const j=await r.json();for(const m of mints){const v=Number(j?.[m]?.usdPrice||0);if(v>0)px.set(m,v)}}
+      else jupBackoff=Date.now()+(r.status===429?20000:10000);
+    }catch(e){}
+  }
+  const rest=mints.filter(m=>!px.has(m)).slice(0,30);
+  if(rest.length){
+    try{
+      const d=await getJSON("https://api.dexscreener.com/latest/dex/tokens/"+rest.join(","),{cache:"no-store"});
+      const best=new Map();
+      for(const p of d.pairs||[]){if(p.chainId!=="solana")continue;const k=p.baseToken?.address;if(k&&(!best.has(k)||(p.liquidity?.usd||0)>(best.get(k).liquidity?.usd||0)))best.set(k,p)}
+      for(const m of rest){const v=Number(best.get(m)?.priceUsd||0);if(v>0)px.set(m,v)}
+    }catch(e){}
+  }
+  return px;
+}
 async function refreshPaper(){
-  const open=LP.trades.filter(t=>!t.sold);if(!open.length)return;
+  /* one check at a time, so a position can never be sold twice */
+  if(paperPriceBusy)return;
+  const mints=[...new Set(LP.trades.filter(t=>!t.sold).map(t=>t.mint))];if(!mints.length)return;
+  paperPriceBusy=true;
   try{
-    const d=await getJSON("https://api.dexscreener.com/latest/dex/tokens/"+[...new Set(open.map(t=>t.mint))].slice(0,30).join(","));
-    const best=new Map();
-    for(const p of d.pairs||[]){if(p.chainId!=="solana")continue;const k=p.baseToken?.address;if(k&&(!best.has(k)||(p.liquidity?.usd||0)>(best.get(k).liquidity?.usd||0)))best.set(k,p)}
-    for(const t of open){const pr=Number(best.get(t.mint)?.priceUsd||0);if(!(pr>0))continue;t.cur=pr;
-      if(pr>=t.buy*1.50||pr<=t.buy*0.80){t.sAt=Date.now();t.sellP=pr;t.sold=true;t.saleValue=+(t.tokens*pr).toFixed(2);LP.balance=+(LP.balance+t.saleValue).toFixed(2)}}
+    const px=await paperPrices(mints);
+    for(const t of LP.trades){
+      if(t.sold)continue;
+      const pr=px.get(t.mint);if(!pr)continue;t.cur=pr;
+      if(pr>=t.buy*1.50||pr<=t.buy*0.80){t.sAt=Date.now();t.sellP=pr;t.sold=true;t.saleValue=+(t.tokens*pr).toFixed(2);LP.balance=+(LP.balance+t.saleValue).toFixed(2)}
+    }
     saveP();renderP();
   }catch(e){}
+  finally{paperPriceBusy=false}
 }
+/* iPhone pauses timers in the background: check again the moment the page is visible */
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshPaper()});
+window.addEventListener("pageshow",()=>refreshPaper());
+window.addEventListener("online",()=>refreshPaper());
 
 /* Phantom: read-only (address + SOL balance) */
 let wKey=null;
@@ -1204,7 +1235,7 @@ $("mint").addEventListener("keydown",e=>{if(e.key==="Enter")scan()});
 
 /* ===== exchange-style candlestick chart (own SVG, no library) ===== */
 const TFS={"1m":["minute",1,60],"5m":["minute",5,300],"15m":["minute",15,900],"1h":["hour",1,3600],"4h":["hour",4,14400],"1d":["day",1,86400]};
-let CH={tf:"5m",pool:null,mint:null,candles:[],at:0,busy:false,n:60,off:0};
+let CH={tf:"5m",pool:null,mint:null,candles:[],at:0,busy:false,n:60,off:0,live:false,alt:false};
 function axisNum(v){const d=v>=1?4:Math.min(12,Math.max(4,2-Math.floor(Math.log10(v||1))));return v.toFixed(d)}
 function compactN(v){return v>=1e9?(v/1e9).toFixed(2)+"B":v>=1e6?(v/1e6).toFixed(2)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":v.toFixed(0)}
 /* ===== buy / sell markers on the chart: paper-bot trades + manual Phantom trades =====
@@ -1261,7 +1292,7 @@ function renderMarksList(){
 function drawChart(){
   const el=$("chart"),all=CH.candles;
   if(!all.length){el.innerHTML='<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
-  const nn=Math.max(8,Math.min(CH.n,all.length));CH.n=nn;CH.off=Math.max(0,Math.min(CH.off,all.length-nn));const c=all.slice(all.length-CH.off-nn,all.length-CH.off),n=c.length,W=360,H=215,R=62,T=8,volH=36,axisH=16,priceH=H-T-volH-axisH-6,plotW=W-R,step=plotW/n,bw=Math.max(1.2,step*.66);
+  const nn=Math.min(Math.max(8,CH.n),all.length);if(all.length>=8)CH.n=nn;CH.off=Math.max(0,Math.min(CH.off,all.length-nn));const c=all.slice(all.length-CH.off-nn,all.length-CH.off),n=c.length,W=360,H=215,R=62,T=8,volH=36,axisH=16,priceH=H-T-volH-axisH-6,plotW=W-R,step=plotW/n,bw=Math.max(1.2,step*.66);
   let lo=Math.min(...c.map(x=>x.l)),hi=Math.max(...c.map(x=>x.h));
   const padv=(hi-lo)*.06||hi*.02||1e-12;lo-=padv;hi+=padv;
   const y=p=>T+(hi-p)/(hi-lo)*priceH,vmax=Math.max(...c.map(x=>x.v))||1,f=v=>v.toFixed(1);
@@ -1280,30 +1311,50 @@ function drawChart(){
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="چارتی نرخ">${g}${s}${tl}${mk}</svg>`;
   renderMarksList();
 }
+async function fetchCandles(pool,tf,mint){
+  const fr=TFS[tf];
+  try{
+    const j=await getJSON("https://api.geckoterminal.com/api/v2/networks/solana/pools/"+encodeURIComponent(pool)+"/ohlcv/"+fr[0]+"?aggregate="+fr[1]+"&limit=300&currency=usd&token="+encodeURIComponent(mint),{headers:{Accept:"application/json;version=20230302"}});
+    return (j?.data?.attributes?.ohlcv_list||[]).map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]})).filter(k=>[k.t,k.o,k.h,k.l,k.c].every(Number.isFinite)).sort((a,b)=>a.t-b.t);
+  }catch(e){if(e.message==="HTTP 404")return [];throw e}
+}
+function chartNote(t){if(!CH.candles.length)$("chart").innerHTML='<p class="hint" style="padding:14px">'+t+'</p>'}
 async function loadCandles(){
   if(!CH.pool||CH.busy)return;
-  const pool=CH.pool,tf=CH.tf,fr=TFS[tf];CH.busy=true;
+  let pool=CH.pool;const tf=CH.tf,mint=CH.mint,same=()=>mint===CH.mint&&tf===CH.tf&&pool===CH.pool;CH.busy=true;
   try{
-    const j=await getJSON("https://api.geckoterminal.com/api/v2/networks/solana/pools/"+encodeURIComponent(pool)+"/ohlcv/"+fr[0]+"?aggregate="+fr[1]+"&limit=300&currency=usd",{headers:{Accept:"application/json;version=20230302"}});
-    const list=j?.data?.attributes?.ohlcv_list;
-    if(!Array.isArray(list))throw new Error("no data");
-    if(pool!==CH.pool||tf!==CH.tf)return;
-    CH.candles=list.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]})).filter(k=>[k.t,k.o,k.h,k.l,k.c].every(Number.isFinite)).sort((a,b)=>a.t-b.t);
-    CH.at=Date.now();drawChart();
+    let list=await fetchCandles(pool,tf,mint);
+    if(!same())return;
+    if(!list.length&&!CH.alt){
+      /* this pool has no history: ask GeckoTerminal for the token's main pool, once */
+      CH.alt=true;
+      const j=await getJSON("https://api.geckoterminal.com/api/v2/networks/solana/tokens/"+encodeURIComponent(mint)+"/pools");
+      const other=j?.data?.[0]?.attributes?.address;
+      if(!same())return;
+      if(other&&other!==pool){CH.pool=pool=other;list=await fetchCandles(pool,tf,mint);if(!same())return}
+    }
+    CH.at=Date.now();
+    if(list.length){CH.candles=list;CH.live=false;drawChart()}
+    else{CH.live=true;chartNote("هێشتا مێژووی نرخ نییە؛ چارت لە نرخی ڕاستەوخۆ دروست دەبێت…")}
   }catch(e){
+    if(mint!==CH.mint||tf!==CH.tf)return;
     CH.at=Date.now()-15000;
-    if(!CH.candles.length)$("chart").innerHTML='<p class="hint" style="padding:14px">چارت نەهات ('+esc(e.message)+')؛ دووبارە هەوڵ دەدرێتەوە.</p>';
-  }finally{CH.busy=false}
+    if(!CH.candles.length){CH.live=true;chartNote("مێژووی چارت نەهات ("+esc(e.message)+")؛ نرخی ڕاستەوخۆ دەکێشرێت و دووبارە هەوڵ دەدرێتەوە.")}
+  }finally{
+    CH.busy=false;
+    /* the coin or timeframe changed while loading: load the new one now */
+    if(mint!==CH.mint||tf!==CH.tf)loadCandles();
+  }
 }
 function initChart(m,pc,price,mint){
-  CH.mint=mint;renderMarksList();CH.pool=m?.pairAddress||null;CH.candles=[];CH.at=0;CH.n=60;CH.off=0;
-  if(!CH.pool){$("chart").innerHTML=sparkSvg(price,pc)||'<p class="hint" style="padding:14px">داتای چارت بەردەست نییە.</p>';return}
+  CH.mint=mint;renderMarksList();CH.pool=m?.pairAddress||null;CH.candles=[];CH.at=0;CH.n=60;CH.off=0;CH.alt=false;CH.live=!CH.pool;
+  if(!CH.pool){$("chart").innerHTML=sparkSvg(price,pc)||'<p class="hint" style="padding:14px">چارت لە نرخی ڕاستەوخۆ دروست دەبێت…</p>';return}
   $("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';
   loadCandles();
 }
 $("tfs").onclick=e=>{
   const b=e.target.closest("button[data-tf]");if(!b||b.dataset.tf===CH.tf)return;
-  CH.tf=b.dataset.tf;CH.candles=[];CH.n=60;CH.off=0;
+  CH.tf=b.dataset.tf;CH.candles=[];CH.n=60;CH.off=0;CH.live=!CH.pool;
   document.querySelectorAll("#tfs button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   if(CH.pool){$("chart").innerHTML='<p class="hint" style="padding:14px">چارت بار دەکرێت…</p>';loadCandles()}
 };
@@ -1370,8 +1421,10 @@ function applyPrice(mint,price){
   el.textContent=fmtPrice(price)+(Number.isFinite(ch24)?(ch24>=0?" ▲":" ▼"):"");
   if(prev&&price!==prev){el.classList.add(price>prev?"flu":"fld");setTimeout(()=>el.classList.remove("flu","fld"),450)}
   const cs=CH.candles;
-  if(cs.length&&CH.mint===mint){
-    const st=TFS[CH.tf][2],k=cs[cs.length-1],b=Math.floor(Date.now()/1000/st)*st;
+  if((cs.length||CH.live)&&CH.mint===mint){
+    const st=TFS[CH.tf][2],b=Math.floor(Date.now()/1000/st)*st;
+    if(!cs.length)cs.push({t:b,o:price,h:price,l:price,c:price,v:0});
+    const k=cs[cs.length-1];
     if(b>k.t){if(CH.off>0)CH.off++;cs.push({t:b,o:k.c,h:Math.max(k.c,price),l:Math.min(k.c,price),c:price,v:0})}
     else{k.c=price;if(price>k.h)k.h=price;if(price<k.l)k.l=price}
     drawChart();
@@ -1455,7 +1508,7 @@ $("srvBtn").onclick=async()=>{
 };
 $("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
 function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
-updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,5000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
+updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,3000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
 try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
 </script>
