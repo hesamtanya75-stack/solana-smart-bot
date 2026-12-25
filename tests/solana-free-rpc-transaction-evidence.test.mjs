@@ -93,3 +93,37 @@ test("accepts standard RPC token balance entries when optional owner/programId f
   assert.equal(result.preTokenBalances[0].owner, null);
   assert.equal(result.preTokenBalances[0].programId, null);
 });
+
+test("accepts the official Solana getTransaction JSON response shape (devnet example)", () => {
+  const tx = {
+    slot: 423108383,
+    blockTime: 1763747336,
+    transaction: {
+      signatures: ["4ReKprwf3WdLHRrzp4ctPWNBsQDPL3VZz3zMmoZfcGJMJCHh5Vq937mPdyxhCbw54wNnA6hZ7KfNpQdpt13yY7A9"],
+      message: {
+        accountKeys: [
+          "9B5XszUGdMaxCZ7uSQhPzdks5ZQSmWxrmzCSvtJ6Ns6g",
+          "D1UPrG5kHPhEvwAoYpFymQkHsNNzx8jWooeAvKiPfgFQ",
+          "11111111111111111111111111111111"
+        ],
+        instructions: [{ accounts: [0, 1], data: "3Bxs3zzLZLuLQEYX", programIdIndex: 2, stackHeight: 1 }]
+      }
+    },
+    meta: {
+      err: null,
+      fee: 5000,
+      innerInstructions: [],
+      loadedAddresses: { readonly: [], writable: [] },
+      preTokenBalances: [],
+      postTokenBalances: []
+    }
+  };
+  const sig = tx.transaction.signatures[0];
+  const result = verifyFreeRpcTransaction({ transaction: tx, signature: sig });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.transactionSlot, 423108383);
+  assert.equal(result.topLevelInstructionCount, 1);
+  assert.equal(result.cpiInstructionCount, 0);
+  assert.equal(result.historicalAccountBytesAvailable, false);
+  assert.equal(result.executionApproved, false);
+});
