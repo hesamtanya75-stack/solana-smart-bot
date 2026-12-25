@@ -1048,14 +1048,23 @@ async function paperServerReset(mode){
     ?"هەموو کرێنەکان و مێژووی پشکنین دەسڕدرێنەوە و باڵانس دەگەڕێتەوە $100. دڵنیایت؟"
     :"هەموو کرێنە داخراوەکان دەسڕدرێنەوە (کرێنە کراوەکان دەمێننەوە). دڵنیایت؟";
   if(!confirm(ask))return;
-  if(mode==="all")LP={balance:100,trades:[]};else LP.trades=LP.trades.filter(t=>!t.sold);
-  saveP();renderP();say("✅ مێژووی بۆتی خەیاڵی ناوخۆیی نوێکرایەوە.");
   say("چاوەڕێ بکە…");
   try{
-    const j=await api("/api/reset-paper",{method:"POST",body:JSON.stringify({mode:mode})});
-    applyServerState(j.state);
-    say("✅ تەواو بوو"+(typeof j.removed==="number"?" — "+j.removed+" کرێن سڕایەوە":"")+".");
-  }catch(e){say("❌ "+e.message)}
+    // When authenticated, confirm the server reset first. Do not mutate local state
+    // until the server confirms, so a failed request cannot silently erase local history.
+    let serverResult=null;
+    if(TOKEN) serverResult=await api("/api/reset-paper",{method:"POST",body:JSON.stringify({mode:mode})});
+    if(mode==="all")LP={balance:100,trades:[]};
+    else LP.trades=LP.trades.filter(t=>!t.sold);
+    saveP();
+    if(serverResult&&serverResult.state)applyServerState(serverResult.state);
+    renderP();
+    say(TOKEN
+      ?"✅ ڕیسێتی بۆتی خەیاڵی لە سێرڤەر و براوزەر تەواو بوو"+(typeof serverResult.removed==="number"?" — "+serverResult.removed+" کرێن سڕایەوە":"")+"."
+      :"✅ داتای بۆتی خەیاڵی ناوخۆیی ڕیسێت کرا.");
+  }catch(e){
+    say("❌ ڕیسێت سەرکەوتوو نەبوو؛ داتای ناوخۆیی نەگۆڕدرا. "+e.message);
+  }
 }
 $("paperReset").onclick=()=>paperServerReset("all");
 async function refreshPaper(){
