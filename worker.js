@@ -1386,9 +1386,15 @@ export default {
       }
       if (url.pathname === "/api/profile" && request.method === "GET") {
         const profile = await readProfile(env);
+        if (!profile.accountId) {
+          profile.accountId = "SB-" + crypto.randomUUID().slice(0, 8).toUpperCase();
+          await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
+        }
         return json({
           ok: true,
           profile: {
+            displayName: String(profile.displayName || ""),
+            accountId: profile.accountId,
             email: String(profile.email || ""),
             phone: String(profile.phone || ""),
             emailVerified: profile.emailVerified === true,
@@ -1400,8 +1406,11 @@ export default {
       if (url.pathname === "/api/profile" && request.method === "POST") {
         try {
           const body = await request.json();
-          const email = String(body.email || "").trim().toLowerCase();
-          const phone = String(body.phone || "").trim();
+          const current = await readProfile(env);
+          const email = String(body.email ?? current.email ?? "").trim().toLowerCase();
+          const phone = String(body.phone ?? current.phone ?? "").trim();
+          const displayName = String(body.displayName ?? current.displayName ?? "").trim();
+          if (displayName.length > 40) return json({ error: "ناوەکە زۆر درێژە" }, 400);
           if (email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
             return json({ error: "ناونیشانی Gmail دروست نییە" }, 400);
           }
@@ -1413,6 +1422,7 @@ export default {
           profile.phoneVerified = phone === String(profile.phone || "") && profile.phoneVerified === true;
           profile.email = email;
           profile.phone = phone;
+          profile.displayName = displayName;
           await env.BOT_STATE.put("admin_profile", JSON.stringify(profile));
           return json({ ok: true, profile: {
             email: profile.email, phone: profile.phone,
