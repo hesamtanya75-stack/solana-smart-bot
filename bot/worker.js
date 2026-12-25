@@ -123,15 +123,28 @@ const clampCfg = c => ({ enabled: !!c.enabled, maxTradeSol: Math.min(LIM.maxTrad
 const log = (st, msg) => { st.log.unshift({ t: new Date().toISOString(), msg }); st.log = st.log.slice(0, 40) };
 
 async function sellPos(env, sg, st, p, why) {
+  // Never sell the wallet's whole mint balance: sell only the amount recorded for this position.
+  const positionRaw = BigInt(p.tokensRaw || "0");
+  if (positionRaw <= 0n) { log(st, `FAIL-CLOSED ${p.symbol}: invalid recorded token amount`); return }
   const { raw } = await tokenBal(env, sg.pub, p.mint);
-  if (raw <= 0n) { st.positions = st.positions.filter(x => x !== p); log(st, `${p.symbol}: no balance, removed`); return }
-  const q = await quote(p.mint, WSOL, raw.toString(), 500);
+  if (raw < positionRaw) {
+    log(st, `FAIL-CLOSED ${p.symbol}: wallet balance below recorded position; no sale sent`);
+    return;
+  }
+  const q = await quote(p.mint, WSOL, positionRaw.toString(), 500);
+  const solBefore = await solBalance(env, sg.pub);
   const id = await swap(env, sg, q);
-  const out = Number(q.outAmount) / 1e9;
+  const solAfter = await solBalance(env, sg.pub);
+  // Net wallet SOL change is the realized amount after transaction fees, unlike a Jupiter quote.
+  const out = +(solAfter - solBefore).toFixed(9);
+  if (!(out > 0)) {
+    log(st, `FAIL-CLOSED ${p.symbol}: confirmed sale but no positive realized SOL delta; position retained for review`);
+    return;
+  }
   st.positions = st.positions.filter(x => x !== p);
   st.closed.unshift({ symbol: p.symbol, mint: p.mint, buySol: p.buySol, outSol: out, pnl: +(out - p.buySol).toFixed(5), why, sig: id, t: new Date().toISOString() });
   st.closed = st.closed.slice(0, 30);
-  log(st, `SOLD ${p.symbol} (${why}) → ${out.toFixed(5)} SOL, pnl ${(out - p.buySol).toFixed(5)}`);
+  log(st, `SOLD ${p.symbol} (${why}) → ${out.toFixed(5)} SOL net, pnl ${(out - p.buySol).toFixed(5)}`);
 }
 async function cycle(env, opts = {}) {
   calls = 0;
@@ -174,11 +187,25 @@ async function cycle(env, opts = {}) {
             const q = await quote(WSOL, mint, lamports);
             const back = await quote(mint, WSOL, q.outAmount, 500);   // honeypot / heavy-tax test
             if (Number(back.outAmount) < lamports * 0.8) { log(st, `skip ${r.symbol}: round-trip loss too high`); continue }
+            // Snapshot before the swap so pre-existing wallet holdings are never attributed to this buy.
+            const before = await tokenBal(env, sg.pub, mint);
+            const solBefore = await solBalance(env, sg.pub);
             const id = await swap(env, sg, q);
-            const { raw, dec } = await tokenBal(env, sg.pub, mint);
-            st.positions.push({ mint, symbol: r.symbol, name: r.name, buySol: amt, tokensRaw: raw.toString(), dec, boughtAt: new Date().toISOString(), sig: id });
-            st.day.spent = +(st.day.spent + amt).toFixed(4);
-            log(st, `BOUGHT ${r.symbol} for ${amt} SOL`);
+            const after = await tokenBal(env, sg.pub, mint);
+            const acquiredRaw = after.raw - before.raw;
+            if (acquiredRaw <= 0n) {
+              log(st, `FAIL-CLOSED ${r.symbol}: swap confirmed but acquired token delta is not positive; position not opened`);
+              continue;
+            }
+            const solAfter = await solBalance(env, sg.pub);
+            const actualCost = +(solBefore - solAfter).toFixed(9);
+            if (!(actualCost > 0)) {
+              log(st, `FAIL-CLOSED ${r.symbol}: unable to verify positive SOL spend; position not opened`);
+              continue;
+            }
+            st.positions.push({ mint, symbol: r.symbol, name: r.name, buySol: actualCost, tokensRaw: acquiredRaw.toString(), dec: after.dec, boughtAt: new Date().toISOString(), sig: id });
+            st.day.spent = +(st.day.spent + actualCost).toFixed(4);
+            log(st, `BOUGHT ${r.symbol} for ${actualCost} SOL net`);
           } catch (e) { log(st, `entry error ${mint.slice(0, 6)}: ${e.message}`) }
         }
         for (const k of Object.keys(st.seen)) if (Date.now() - st.seen[k] > 6 * 3600e3) delete st.seen[k];
