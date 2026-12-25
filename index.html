@@ -448,7 +448,7 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
 <span class="pbal-row">
 <span class="pbal-cell"><small>کراوە / داخراو</small><b id="pCount">0 / 0</b></span>
 <span class="pbal-cell"><small>ڕێژەی بردن</small><b id="pWin">—</b><small id="pWinDetail" class="pbal-sub">هیچ مامەڵەیەکی داخراو نییە</small></span>
-<span class="pbal-cell"><small>قازانجی خاڵی</small><b id="pNet">—</b></span>
+<span class="pbal-cell"><small>گۆڕانی سەرمایە لە $100</small><b id="pNet">—</b></span>
 </span></span><br>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٥٠٪ / −٢٠٪ / Trailing Stop.</p>
     <div id="trades"></div>
   </section>
@@ -2561,11 +2561,13 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   var num=function(id){var e=document.getElementById(id);if(!e)return NaN;var v=parseFloat(String(e.textContent).replace(/[^0-9.\-]/g,""));return v};
   function upd(){
     try{
-      var p=num("pProfit"),l=num("pLoss");
+      var bal=num("pBal");
       var chip=document.getElementById("pbChip"),net=document.getElementById("pNet"),fill=document.getElementById("pbFill"),win=num("pWin");
       if(fill&&!isNaN(win))fill.style.width=Math.max(0,Math.min(100,win))+"%";
-      if(isNaN(p)||isNaN(l)||!chip||!net)return;
-      var n=p-l,pct=n/100*100,up=n>=0,sg=up?"+":"-";
+      if(isNaN(bal)||!chip||!net)return;
+      // Net portfolio change is equity minus the original $100 paper balance.
+      // Gross trade wins/losses remain separate and may differ after history-only resets.
+      var n=bal-100,pct=n,up=n>=0,sg=up?"+":"-";
       var t=sg+"$"+Math.abs(n).toFixed(2);
       net.textContent=t;net.className=up?"up":"dn";
       chip.textContent=(up?"▲ ":"▼ ")+sg+Math.abs(pct).toFixed(1)+"%";
