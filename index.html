@@ -358,7 +358,7 @@ const RPCS=[
 ];
 
 function el(id){return document.getElementById(id)}
-function show(id,value){el(id).innerHTML=value}
+function show(id,value){const target=el(id);if(target)target.innerHTML=value}
 function row(label,value){
  return `<div class="item"><span>${label}</span><b class="value">${value}</b></div>`;
 }
@@ -722,8 +722,14 @@ const marketRows = market ? [
   row("DEX", safe(market.dexId || "داتا نییە")),
   row("ناونیشانی Pair", "<span dir='ltr'>" + safe(market.pairAddress || "داتا نییە") + "</span>")
 ].join("") : "<p class='bad'>هیچ Pair ـێکی Solana لە DexScreener نەدۆزرایەوە؛ زانیاری بازاڕ بەردەست نییە.</p>";
-const pairLink = typeof market?.url === "string" && market.url.startsWith("https://")
-  ? "<p><a href='" + safe(market.url) + "' target='_blank' rel='noopener noreferrer'>کردنەوەی Pair لە DexScreener ↗</a></p>"
+const marketUrl = (() => {
+  try {
+    const url = new URL(market?.url);
+    return url.protocol === "https:" && url.hostname === "dexscreener.com" ? url.href : "";
+  } catch (_) { return ""; }
+})();
+const pairLink = marketUrl
+  ? "<p><a href='" + safe(marketUrl) + "' target='_blank' rel='noopener noreferrer'>کردنەوەی Pair لە DexScreener ↗</a></p>"
   : "";
 show("market", marketRows + pairLink);
 if(market){
@@ -779,10 +785,10 @@ if(!mintChecked){
          show("security",
     row("Mint Authority",mintStatus)+
     row("Freeze Authority",freezeStatus)+
-    row("Token Program",programOwner||"داتا نییە")+
+    row("Token Program",safe(programOwner||"داتا نییە"))+
 row("Token-2022 Extensions",
   foundExtensions.length
-    ? foundExtensions.join("، ")
+    ? foundExtensions.map(safe).join("، ")
     : "هیچ Extension ـێک نەدۆزرایەوە"
 )+    (rpcErrors.length
       ? row("هەڵەی RPC",safe(rpcDiagnostic))
@@ -1082,7 +1088,7 @@ const safeValue = Number.isFinite(value) ? value : 0;
     return items.map(({t, profit}) => `
       <div class="item">
         <p>🪙 کڕین: $${Number(t.amount).toFixed(2)}</p>
-        <p>ناونیشان: <span dir="ltr">${String(t.mint).replace(/[&<>"']/g,"")}</span></p>
+        <p>ناونیشان: <span dir="ltr">${safe(t.mint)}</span></p>
         <p>قازانج / زیان: 
           <b>${profit >= 0 ? "+" : "-"}$${Math.abs(profit).toFixed(2)}</b>
         </p>
@@ -1516,7 +1522,8 @@ setInterval(() => {
 
 // ===== Cloudflare server mode: persistent paper trading =====
 let serverModeReady = false;
-let serverToken = localStorage.getItem("solanaBotSession") || "";
+try { localStorage.removeItem("solanaBotSession"); } catch (_) {}
+let serverToken = ""; // Keep bearer credentials in memory only; never persist them in Web Storage.
 let serverSaveTimer = null;
 let serverSyncIntervalsStarted = false;
 const serverLogin = document.getElementById("serverLogin") || document.createElement("div");
@@ -1534,7 +1541,8 @@ if (!serverLogin.isConnected) document.body.appendChild(serverLogin);
 
 async function serverRequest(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  if (serverToken) headers.Authorization = "Bearer " + serverToken;
+  const isPublicLogin = path === "/api/login" || path === "/api/login/totp";
+  if (serverToken && !isPublicLogin) headers.Authorization = "Bearer " + serverToken;
   const response = await fetch(path, { ...options, headers, cache: "no-store" });
   const data = await response.json().catch(() => ({}));
   // TOTP setup confirmation uses 401 for an incorrect one-time code;
@@ -1683,7 +1691,6 @@ function hasLegacyEmptyServerConflict(local, remote) {
 
 async function finishServerLogin(token) {
   serverToken = token;
-  localStorage.setItem("solanaBotSession", token);
   const remote = await serverRequest("/api/state");
   // Preserve both copies when a legacy Cron-created server record may be empty
   // while this browser still has paper-trading history. Never pick a winner silently.
@@ -1750,6 +1757,8 @@ function clearExpiredServerSession() {
   serverToken = "";
   localStorage.removeItem("solanaBotSession");
   serverMfaChallenge = "";
+  const passwordInput = document.getElementById("serverPassword");
+  if (passwordInput) passwordInput.value = "";
   const logoutButton = document.getElementById("serverLogoutButton");
   if (logoutButton) logoutButton.hidden = true;
   const otp = document.getElementById("serverTotpCode");
@@ -1841,7 +1850,6 @@ pauseBuyBtn.onclick = async function() {
 };
 if (serverToken) {
   finishServerLogin(serverToken).catch(() => {
-    localStorage.removeItem("solanaBotSession");
     serverToken = "";
     serverLogin.style.display = "flex";
   });
