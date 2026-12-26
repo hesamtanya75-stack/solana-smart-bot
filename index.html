@@ -2627,7 +2627,7 @@ function paint() {
       <h2>والێتەکەت ببەستەوە</h2><p>ناردن، وەرگرتن و بەدواداچوونی دراوەکانت لە یەک شوێن</p>
       <div class="wx-feats"><span>📊 دابەشبوونی سەرمایە</span><span>📈 گۆڕانی ٢٤ کاتژمێر</span><span>🔒 کلیلت لای خۆتە</span></div>
       ${hasP ? `<button class="wl-btn" data-a="connect">بەستنەوەی والێت</button>`
-        : `<button class="wl-btn" data-a="dlconnect">بەستنەوە بە Phantom</button><div class="wl-warn" style="margin-top:10px">Phantom ـەکە دەکرێتەوە بۆ پەسەندکردن، پاشان دەگەڕێیتەوە ئێرە. لێرە تەنها بینینە (بێ ناردن).</div><a class="wl-btn ghost" style="margin-top:10px;text-decoration:none" href="https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}">کردنەوە لە Phantom</a>`}</div>
+        : `<button class="wl-btn" data-a="dlconnect">بەستنەوە بە Phantom</button><div class="wl-warn" style="margin-top:10px">Phantom ـەکە دەکرێتەوە بۆ پەسەندکردن، پاشان دەگەڕێیتەوە ئێرە. لێرە تەنها SOL دەنێردرێت، تا 0.01 SOL لە هەر جارێک.</div><a class="wl-btn ghost" style="margin-top:10px;text-decoration:none" href="https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}">کردنەوە لە Phantom</a>`}</div>
       <div class="wlc"><div class="wx-title">تەنها بینین (بێ واژۆ)</div>
         <input id="wlWatch" class="wl-in" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(typed ?? lsGet("wl_watch", ""))}">
         <button class="wl-btn ghost" style="margin-top:8px" data-a="watch">بینینی باڵانس</button>
@@ -2638,7 +2638,7 @@ function paint() {
   if (root.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
   /* keep whatever the user is typing across the automatic refresh */
   const kept = [...root.querySelectorAll("input")].map(x => [x.id, x.value]), focus = root.contains(document.activeElement) ? document.activeElement.id : "";
-  const can = W.mode === "phantom", usd = totalUsd(), list = holdings(), day = dayChange(list), solUi = qty(W.sol, 9, 5);
+  const can = W.mode === "phantom" || W.mode === "link", usd = totalUsd(), list = holdings(), day = dayChange(list), solUi = qty(W.sol, 9, 5);
   root.innerHTML = `<div class="wlc wl-hero"><div class="wl-top"><span class="wl-net"><i></i>Solana Mainnet${W.mode === "watch" ? " · بینین" : ""}</span><button class="wl-chip" data-a="copyaddr">${IC.copy}${esc(short(W.addr, 4))}</button></div>
       <div class="wx-total"><small>کۆی باڵانس <button class="wx-eye" data-a="hide" aria-label="شاردنەوەی باڵانس" aria-pressed="${HIDE}">${HIDE ? EYEOFF : EYE}</button></small>
         <b>${W.at ? money(usd) : "…"}</b>
@@ -2831,7 +2831,7 @@ function openToken(id) {
     <div class="wl-kv"><span>نرخ</span><b>${h.price ? "$" + h.price.toLocaleString("en-US", { maximumSignificantDigits: 6 }) : "—"}</b></div>
     <div class="wl-kv"><span>گۆڕانی ٢٤ کاتژمێر</span><b>${chgHtml(h.chg) || "—"}</b></div>
     ${id === "SOL" ? "" : `<div class="wl-kv"><span>Mint</span><b>${esc(short(id, 6))}</b></div>`}
-    <div class="wl-acts" style="grid-template-columns:1fr 1fr;margin-top:14px"><button class="wl-btn" data-sa="send" ${W.mode === "phantom" ? "" : "disabled"}>ناردن</button><button class="wl-btn green" data-sa="recv">وەرگرتن</button></div>
+    <div class="wl-acts" style="grid-template-columns:1fr 1fr;margin-top:14px"><button class="wl-btn" data-sa="send" ${W.mode === "phantom" || W.mode === "link" ? "" : "disabled"}>ناردن</button><button class="wl-btn green" data-sa="recv">وەرگرتن</button></div>
     <a class="wl-btn ghost" style="margin-top:8px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://dexscreener.com/solana/${encodeURIComponent(mint)}">📈 بینینی چارت</a>
     <a class="wl-btn ghost" style="margin-top:8px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://solscan.io/token/${encodeURIComponent(mint)}">بینین لە Solscan</a>
     <button class="wl-btn ghost" style="margin-top:8px" data-sa="fav">${FAV.includes(id) ? "★ لابردن لە دڵخوازەکان" : "☆ زیادکردن بۆ دڵخوازەکان"}</button>
@@ -2891,7 +2891,7 @@ function openReceive() {
 
 /* ---- send flow ---- */
 const S = { asset: "SOL", to: "", amt: "", fast: false, step: 1, info: null, ack: false };
-const assetList = () => [{ id: "SOL", sym: "SOL", name: "Solana", dec: 9, max: W.sol, prog: SYS, icon: "" }, ...W.tokens.map(t => { const i = tokInfo(t); return { id: t.mint, sym: i.sym, name: i.name, dec: t.dec, max: t.acctAmt, prog: t.prog, icon: i.icon, tok: t }; })];
+const assetList = () => [{ id: "SOL", sym: "SOL", name: "Solana", dec: 9, max: W.sol, prog: SYS, icon: "" }, ...(W.mode === "link" ? [] : W.tokens).map(t => { const i = tokInfo(t); return { id: t.mint, sym: i.sym, name: i.name, dec: t.dec, max: t.acctAmt, prog: t.prog, icon: i.icon, tok: t }; })];
 const curAsset = () => assetList().find(a => a.id === S.asset) || assetList()[0];
 function feeEstimate(asset, newAta) {
   const limit = asset.id === "SOL" ? 5000 : (newAta ? 120000 : 60000), price = S.fast ? 100000n : 0n;
@@ -2899,7 +2899,8 @@ function feeEstimate(asset, newAta) {
   return { limit, price, lamports: BASE_FEE + prio, rent: newAta ? 2039280n : 0n };
 }
 function openSend(assetId, to) {
-  if (W.mode !== "phantom") { toast("بۆ ناردن Phantom ببەستەوە", true); return; }
+  if (W.mode !== "phantom" && W.mode !== "link") { toast("بۆ ناردن Phantom ببەستەوە", true); return; }
+  if (W.mode === "link") assetId = "SOL";
   Object.assign(S, { asset: assetId || "SOL", to: to || "", amt: "", fast: false, step: 1, info: null, ack: false });
   const sh = openSheet(""); renderSend(sh);
   sh.onclick = e => onSend(e, sh);
@@ -2968,6 +2969,7 @@ async function onSend(e, sh) {
     if (!isAddr(S.to)) return err("ناونیشانی وەرگر دروست نییە.");
     const raw = parseAmt(S.amt, as.dec); if (raw === null || raw <= 0n) return err("بڕەکە دروست نییە (زۆرترین " + as.dec + " ژمارە دوای فاریزە).");
     if (raw > as.max) return err("باڵانس بەس نییە.");
+    if (W.mode === "link" && raw > DL_MAX) return err("سنووری هەر ناردنێک 0.01 SOL ـە.");
     const btn = e.target.closest("button"); btn.disabled = true; btn.textContent = "دەپشکنرێت…";
     try { S.info = await analyze(as, raw); S.info.raw = raw; S.step = 2; renderSend(sh); }
     catch (ex) { btn.disabled = false; btn.textContent = "پێداچوونەوە"; err(esc(ex.message || String(ex))); }
@@ -3013,7 +3015,20 @@ async function analyze(as, raw) {
   return { plan, warns, danger, known, fee };
 }
 async function execute(as, info, say) {
-  throw new Error("Phantom signing and transaction submission are disabled in staging.");
+  if (W.mode !== "link" || as.id !== "SOL") throw new Error("Phantom signing and transaction submission are disabled in staging.");
+  if (!(info.raw > 0n && info.raw <= DL_MAX)) throw new Error("سنووری هەر ناردنێک 0.01 SOL ـە.");
+  const link = dlSession();
+  if (!link) throw new Error("دانیشتنی Phantom نەماوە. دەرچوون دابگرە و دووبارە ببەستەوە.");
+  say("ئامادەکردنی مامەڵە…");
+  const { value } = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
+  const msg = buildMessage(W.addr, value.blockhash, [ixCuLimit(30000), ixCuPrice(S.fast ? 16000 : 0), ixTransfer(W.addr, info.plan.to, info.raw)]);
+  const n = window.nacl, nonce = n.randomBytes(24), shared = n.box.before(dec58(link.pk), dec58(link.sk));
+  const box = n.box.after(new TextEncoder().encode(JSON.stringify({ transaction: dlEnc58(serializeTx(msg)), session: link.session })), nonce, shared);
+  localStorage.setItem(DL_SIGN, JSON.stringify({ from: W.addr, to: info.plan.to, raw: String(info.raw), at: Date.now() }));
+  const q = new URLSearchParams({ dapp_encryption_public_key: link.dapp, nonce: dlEnc58(nonce), redirect_link: location.origin + "/?phantom_sign=1", payload: dlEnc58(box) });
+  say("Phantom دەکرێتەوە…");
+  location.href = "https://phantom.com/ul/v1/signTransaction?" + q;
+  return new Promise(() => { });
 }
 
 /* ------------------------------------------------------------------ events + connection */
@@ -3024,6 +3039,9 @@ async function connect() {
 }
 /* Phantom deeplink connect (view only): no signing, no session kept. */
 const DL_KEY = "wl_dl_pending", DL_TTL = 600000;
+const DL_SESSION = "wl_dl_session", DL_SIGN = "wl_dl_sign", DL_MAX = 10000000n; // 0.01 SOL per send
+const DL_OK_PROGS = [CB_PROG, "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"]; // plus the one transfer
+const dlSession = () => { const l = lsGet(DL_SESSION, null); return l && l.addr === W.addr ? l : null; };
 const dlEnc58 = bytes => { const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; let n = 0n, o = ""; for (const x of bytes) n = n * 256n + BigInt(x); while (n > 0n) { o = A[Number(n % 58n)] + o; n /= 58n; } for (const x of bytes) { if (x) break; o = "1" + o; } return o; };
 function dlConnect() {
   const kp = window.nacl.box.keyPair();
@@ -3042,10 +3060,63 @@ function dlReturn() {
   try {
     if (!pending || Date.now() - pending.at > DL_TTL) throw new Error("expired");
     const n = window.nacl, open = n.box.open(dec58(q.get("data")), dec58(q.get("nonce")), dec58(q.get("phantom_encryption_public_key")), dec58(pending.sk));
-    const addr = JSON.parse(new TextDecoder().decode(open)).public_key;
-    if (!isAddr(addr)) throw new Error("bad address");
+    const res = JSON.parse(new TextDecoder().decode(open)), addr = res.public_key;
+    if (!isAddr(addr) || !res.session) throw new Error("bad response");
+    lsSet(DL_SESSION, { addr, session: res.session, pk: q.get("phantom_encryption_public_key"), sk: pending.sk, dapp: dlEnc58(n.box.keyPair.fromSecretKey(dec58(pending.sk)).publicKey) });
     return addr;
   } catch (e) { toast("بەستنەوە سەرکەوتوو نەبوو، دووبارە هەوڵ بدەوە", true); return ""; }
+}
+/* Reads a signed legacy/v0 transaction and checks it moves exactly what the user confirmed. */
+function dlCheckTx(tx, want) {
+  let o = 0;
+  const len = () => { let v = 0, sh = 0, b; do { b = tx[o++]; v |= (b & 127) << sh; sh += 7; } while (b & 128); return v; };
+  const take = k => { if (o + k > tx.length) throw new Error("short"); const r = tx.slice(o, o + k); o += k; return r; };
+  const sigs = len(); take(64 * sigs);
+  if (tx[o] & 128) o++;
+  take(3);
+  const keys = Array.from({ length: len() }, () => dlEnc58(take(32)));
+  take(32);
+  if (keys[0] !== want.from) throw new Error("payer");
+  let transfers = 0;
+  for (let i = len(); i > 0; i--) {
+    const prog = keys[take(1)[0]], acc = [...take(len())].map(x => keys[x]), data = take(len());
+    if (prog === SYS) {
+      const exact = cat(u32(2), u64(BigInt(want.raw)));
+      if (acc[0] !== want.from || acc[1] !== want.to || data.length !== exact.length || data.some((b, k) => b !== exact[k])) throw new Error("transfer");
+      transfers++;
+    } else if (!DL_OK_PROGS.includes(prog)) throw new Error("program");
+  }
+  if (transfers !== 1) throw new Error("transfer count");
+}
+async function dlSigned() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("phantom_sign")) return;
+  history.replaceState(null, "", location.pathname);
+  const want = lsGet(DL_SIGN, null), link = lsGet(DL_SESSION, null);
+  try { localStorage.removeItem(DL_SIGN); } catch (e) { }
+  if (typeof window.goTab === "function") window.goTab("wal"); else document.body.dataset.tab = "wal";
+  const show = done => { S.done = done; S.step = 4; S.to = want?.to || ""; const sh = openSheet(""); renderSend(sh); sh.onclick = e => onSend(e, sh); };
+  if (q.get("errorCode")) return show({ ok: false, msg: "مامەڵەکە لە Phantom ڕەتکرایەوە. هیچ نەنێردرا." });
+  let sig = "";
+  try {
+    if (!want || !link || Date.now() - want.at > DL_TTL || link.addr !== want.from || BigInt(want.raw) > DL_MAX) throw new Error("expired");
+    const n = window.nacl, open = n.box.open(dec58(q.get("data")), dec58(q.get("nonce")), dec58(q.get("phantom_encryption_public_key") || link.pk), dec58(link.sk));
+    const tx = dec58(JSON.parse(new TextDecoder().decode(open)).transaction);
+    dlCheckTx(tx, want);
+    sig = dlEnc58(tx.slice(1, 65));
+    await rpc("sendTransaction", [btoa(String.fromCharCode(...tx)), { encoding: "base64", preflightCommitment: "confirmed" }]);
+  } catch (e) {
+    return show({ ok: false, sig, msg: "نەتوانرا بنێردرێت: " + (e.message || e) + (sig ? " — پێش دووبارەکردنەوە Solscan بپشکنە." : "") });
+  }
+  for (let k = 0; k < 30; k++) {
+    await new Promise(r => setTimeout(r, 2000));
+    try {
+      const st = (await rpc("getSignatureStatuses", [[sig]])).value[0];
+      if (st?.err) return show({ ok: false, sig, msg: "مامەڵەکە لەسەر تۆڕ شکستی هێنا." });
+      if (st && st.confirmationStatus !== "processed") { refresh(true); return show({ ok: true, sig, msg: "مامەڵەکە لەسەر تۆڕ پشتڕاستکرایەوە." }); }
+    } catch (e) { }
+  }
+  show({ ok: false, sig, msg: "هێشتا پشتڕاست نەکراوەتەوە. پێش دووبارەکردنەوە Solscan بپشکنە." });
 }
 function setAccount(addr, mode) {
   W.addr = addr || ""; W.mode = addr ? mode : ""; W.sol = 0n; W.tokens = []; W.activity = []; W.at = 0; W.error = ""; W.query = ""; W.filter = "all"; W.approvals = []; W.frozen = []; W.checked = false; SW.out = null; SW.amt = "";
@@ -3079,7 +3150,7 @@ function onRoot(e) {
   if (act === "flip") { [SW.from, SW.to] = [SW.to, SW.from]; SW.out = null; paintBody(); askQuote(0); }
   if (act === "rate") { const n = Number(($("#wlRate")?.value || "").replace(/,/g, "")); if (!(n > 0)) return toast("نرخێکی دروست بنووسە", true); RATE = n; lsSet("wl_rate", n); document.activeElement?.blur(); paint(); toast("پاشەکەوت کرا ✓"); }
   if (act === "dust") { DUST = !DUST; lsSet("wl_dust", DUST); paintBody(); }
-  if (act === "logout") { const p = phantom(); if (W.mode === "phantom" && p) p.disconnect().catch(() => { }); lsSet("wl_pref", ""); setAccount("", ""); }
+  if (act === "logout") { const p = phantom(); if (W.mode === "phantom" && p) p.disconnect().catch(() => { }); lsSet("wl_pref", ""); try { localStorage.removeItem(DL_SESSION); } catch (e) { } setAccount("", ""); }
   if (act === "bookadd") {
     const n = ($("#wlBN")?.value || "").trim().slice(0, 24), a = ($("#wlBA")?.value || "").trim();
     if (!n || !isAddr(a)) return toast("ناو و ناونیشانی دروست پێویستە", true);
@@ -3090,8 +3161,11 @@ function init() {
   if (!ensureUI()) return setTimeout(init, 300);
   paint();
   const linked = dlReturn();
-  if (linked) { lsSet("wl_watch", linked); lsSet("wl_pref", "watch"); if (typeof window.goTab === "function") window.goTab("wal"); else document.body.dataset.tab = "wal"; }
+  if (linked) { setAccount(linked, "link"); if (typeof window.goTab === "function") window.goTab("wal"); else document.body.dataset.tab = "wal"; }
   const p = phantom();
+  const saved = lsGet(DL_SESSION, null);
+  if (!linked && saved && isAddr(saved.addr) && lsGet("wl_pref", "") === "link") setAccount(saved.addr, "link");
+  dlSigned();
   if (p) { p.on?.("accountChanged", k => { if (W.mode === "phantom") setAccount(k ? k.toString() : "", k ? "phantom" : ""); }); }
   if (p && lsGet("wl_pref", "") === "phantom") p.connect({ onlyIfTrusted: true }).then(r => setAccount((r?.publicKey || p.publicKey).toString(), "phantom")).catch(() => paint());
   else { const w = lsGet("wl_watch", ""); if (w && isAddr(w) && lsGet("wl_pref", "") === "watch") setAccount(w, "watch"); }
