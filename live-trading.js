@@ -11,6 +11,8 @@
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 // With a JUPITER_API_KEY secret (free at portal.jup.ag) the official api.jup.ag gateway is used; otherwise the keyless lite-api (being phased out by Jupiter).
 const jupBase = env => (env && String(env.JUPITER_API_KEY || "").trim()) ? "https://api.jup.ag/swap/v1" : "https://lite-api.jup.ag/swap/v1";
+import { shadowCheck } from "./presign-check.js";
+
 export const LIVE = {
   MIN_RESERVE_LAMPORTS: 20_000_000,  // keep 0.02 SOL for fees before buying
   SEND_RESERVE_LAMPORTS: 5_000_000,  // keep 0.005 SOL after a withdrawal
@@ -176,6 +178,12 @@ async function jupSwap(env, wallet, inputMint, outputMint, amount, isSell = fals
   if (!s.ok) throw new Error("Jupiter swap HTTP " + s.status);
   const { swapTransaction } = await s.json();
   if (!swapTransaction) throw new Error("Jupiter returned no transaction");
+  // Phase 1: log-only safety check. It never blocks the trade.
+  await shadowCheck(swapTransaction, {
+    wallet: wallet.address, isSell, amount: String(amount), inputMint, outputMint, env, rpc, b58: b58encode,
+    minOut: quote.otherAmountThreshold,
+    maxPriorityLamports: isSell ? LIVE.SELL_PRIORITY_LAMPORTS : LIVE.BUY_PRIORITY_LAMPORTS
+  });
   const signed = await signAndEncode(swapTransaction, wallet);
   const sig = await rpc("sendTransaction",
     [signed, { encoding: "base64", skipPreflight: false, maxRetries: 3, preflightCommitment: "confirmed" }], env);
