@@ -347,6 +347,30 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
 }}
 
 </style>
+<script>
+/* multi-wallet (Solana) */
+(function(){
+  const list=()=>[
+    ["Phantom",window.phantom&&window.phantom.solana],
+    ["Solflare",window.solflare],
+    ["Backpack",window.backpack],
+    ["Trust Wallet",window.trustwallet&&window.trustwallet.solana],
+    ["OKX Wallet",window.okxwallet&&window.okxwallet.solana],
+    ["Coinbase Wallet",window.coinbaseSolana],
+    ["Wallet",window.solana]
+  ].filter((w,i,a)=>w[1]&&typeof w[1].connect==="function"&&a.findIndex(x=>x[1]===w[1])===i);
+  const saved=()=>{try{return localStorage.getItem("ssb_wp")}catch(e){return null}};
+  window.ssbProvider=()=>{const l=list(),m=l.find(w=>w[0]===saved())||l[0];return m?m[1]:null};
+  window.ssbPick=()=>new Promise(done=>{
+    const l=list();if(l.length<2)return done(window.ssbProvider());
+    const d=document.createElement("div");
+    d.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:grid;place-content:center;gap:10px;padding:20px";
+    const add=(t,v)=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.style.cssText="min-width:240px;min-height:48px;border-radius:12px;background:#252058;border:1px solid #8b5cf6;color:#fff;font-weight:800";b.onclick=()=>{d.remove();if(v){try{localStorage.setItem("ssb_wp",t)}catch(e){}}done(v)};d.appendChild(b)};
+    l.forEach(w=>add(w[0],w[1]));add("پاشگەزبوونەوە",null);
+    document.body.appendChild(d);
+  });
+})();
+</script>
 </head>
 <body data-tab="scan">
 <main class="wrap">
@@ -675,7 +699,7 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
     <div class="wcard">
       <div class="wtop"><span class="wd" id="wDot"></span><span id="wInfo" class="note">Phantom نەبەستراوە. ئەگەر دوگمەکە ئەپەکە نەکردەوە، لینکی ئەم لاپەڕەیە لە براوزەری ناو Phantom (🌐) بکەرەوە.</span></div>
       <div id="wBal" class="wbig"></div><div id="wHint" class="note" style="text-align:center"></div>
-      <button id="wBtn" class="wcon">بەستنەوەی Phantom</button>
+      <button id="wBtn" class="wcon">بەستنەوەی والێت</button>
       <div class="wsep"><span>یان تەنها ببینە</span></div>
       <div style="display:flex;gap:6px;direction:ltr"><input id="wAddr" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid var(--line);background:#0b0a26;color:var(--text);padding:0 12px;font:inherit;font-size:12px"><button id="wView" style="height:44px;padding:0 14px;border-radius:12px;background:#252058;border:1px solid var(--line);font-size:13px;font-weight:800">باڵانس</button></div>
       <p class="note" style="margin-top:8px">بۆ تەنها بینینی باڵانس ناونیشانی گشتی (Public Address) دابنێ؛ پێویست بە بەستنەوە نییە. هەرگیز Seed Phrase مەنووسە.</p>
@@ -1230,7 +1254,7 @@ window.addEventListener("online",()=>refreshPaper());
 
 /* Phantom: read-only (address + SOL balance) */
 let wKey=null;
-const phantom=()=>{const p=window.phantom?.solana||window.solana;return p?.isPhantom?p:null};
+const phantom=()=>window.ssbProvider();
 async function showBal(k){
   const key=k||wKey;
   $("wInfo").innerHTML=ltr(esc(key.slice(0,4)+"…"+key.slice(-4)));
@@ -1249,12 +1273,12 @@ async function showBal(k){
 }
 function setW(k){
   wKey=k||null;updateLive();
-  $("wBtn").textContent=wKey?"دابڕان":"بەستنەوەی Phantom";
+  $("wBtn").textContent=wKey?"دابڕان":"بەستنەوەی والێت";
   if(wKey)showBal();else{$("wInfo").textContent="Phantom نەبەستراوە";$("wBal").textContent="";$("wHint").textContent=""}
 }
 $("wBtn").onclick=async()=>{
-  const p=phantom();
-  if(!p){
+  const p=wKey?phantom():await window.ssbPick();
+  if(!p){if(phantom())return;
     const enc=encodeURIComponent(location.href),ref=encodeURIComponent(location.origin);
     const link1="https://phantom.app/ul/browse/"+enc+"?ref="+ref;
     const link2="phantom://browse/"+enc+"?ref="+ref;
@@ -1264,12 +1288,12 @@ $("wBtn").onclick=async()=>{
   $("wInfo").textContent="⏳ داوای بەستنەوە لە Phantom دەکرێت…";
   try{
     if(wKey){await p.disconnect();setW(null)}
-    else{const r=await p.connect();setW(r.publicKey.toString())}
+    else{const r=await p.connect();setW((r&&r.publicKey||p.publicKey).toString())}
   }catch(e){
     $("wInfo").textContent="❌ بەستنەوە سەرکەوتوو نەبوو: "+(e&&e.message?e.message:String(e))+(e&&e.code?" (کۆد "+e.code+")":"");
   }
 };
-(()=>{const p=phantom();if(!p)return;p.on?.("accountChanged",k=>setW(k?k.toString():null));p.connect({onlyIfTrusted:true}).then(r=>setW(r.publicKey.toString())).catch(()=>{})})();
+(()=>{const p=phantom();if(!p)return;p.on?.("accountChanged",k=>setW(k?k.toString():null));p.connect({onlyIfTrusted:true}).then(r=>setW((r&&r.publicKey||p.publicKey).toString())).catch(()=>{})})();
 
 
 /* ---- real trading via Jupiter + Phantom (user signs every transaction) ---- */
@@ -1486,7 +1510,24 @@ function drawChart(){
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="چارتی نرخ">${g}${s}${mk}${o}</svg>`;
   renderMarksList();
 }
+const candleCache=new Map();let geckoPause=0;
 async function fetchCandles(pool,tf,mint){
+  const key=pool+"|"+tf,keep=l=>{if(l.length)candleCache.set(key,{at:Date.now(),l});return l};
+  let err=null;
+  if(Date.now()>=geckoPause){
+    try{const l=await geckoCandles(pool,tf,mint);if(l.length)return keep(l)}catch(e){err=e;geckoPause=Date.now()+30000}
+  }else err=new Error("HTTP 429");
+  try{
+    const j=await getJSON("/api/ohlcv?mint="+encodeURIComponent(mint)+"&pool="+encodeURIComponent(pool)+"&tf="+tf);
+    const l=(j.candles||[]).map(k=>({t:k.time,o:k.open,h:k.high,l:k.low,c:k.close,v:k.volume}));
+    if(l.length)return keep(l);
+  }catch(e){err=err||e}
+  const old=candleCache.get(key);
+  if(old&&Date.now()-old.at<120000)return old.l;
+  if(err)throw err;
+  return [];
+}
+async function geckoCandles(pool,tf,mint){
   const fr=TFS[tf];
   try{
     const j=await getJSON("https://api.geckoterminal.com/api/v2/networks/solana/pools/"+encodeURIComponent(pool)+"/ohlcv/"+fr[0]+"?aggregate="+fr[1]+"&limit=300&currency=usd&token="+encodeURIComponent(mint),{headers:{Accept:"application/json;version=20230302"}});
@@ -1622,7 +1663,7 @@ function applyPrice(mint,price){
 }
 /* fastest source: Jupiter price (~every 1.2s); DexScreener (every 2.5s) is the fallback and supplies the stats */
 async function fastTick(){
-  if(fastBusy||document.hidden||document.body.dataset.tab!=="scan"||!last||!last.mint||Date.now()<jupBackoff)return;
+  if(fastBusy||LP.trades.some(t=>!t.sold)||document.hidden||document.body.dataset.tab!=="scan"||!last||!last.mint||Date.now()<jupBackoff)return;
   const mint=last.mint;fastBusy=true;
   try{
     const r=await fetch("https://lite-api.jup.ag/price/v3?ids="+encodeURIComponent(mint),{signal:AbortSignal.timeout(4000),cache:"no-store"});
@@ -1698,7 +1739,7 @@ $("srvBtn").onclick=async()=>{
 };
 $("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
 function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
-updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,3000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
+updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,2000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
 try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
 </script>
@@ -2324,7 +2365,7 @@ let BOOK = lsGet("wl_book", []);   // [{name,addr}]
 let HIDE = !!lsGet("wl_hide", false), DUST = !!lsGet("wl_dust", false);
 let FAV = lsGet("wl_fav", []), ALERTS = lsGet("wl_alerts", []);
 let CUR = lsGet("wl_cur", "USD"), RATE = Number(lsGet("wl_rate", 0)) || 0; // IQD per 1 USD, typed by the user
-const phantom = () => { const p = window.phantom?.solana || window.solana; return p && p.isPhantom ? p : null; };
+const phantom = () => window.ssbProvider();
 
 async function loadMeta(mints) {
   const need = mints.filter(m => !META[m] || Date.now() - META[m].t > 2 * 60 * 1000);
@@ -2580,7 +2621,7 @@ function paint() {
     root.innerHTML = `<div class="wlc wl-hero wx-welcome"><div class="wx-logo">${IC.wallet}</div>
       <h2>والێتەکەت ببەستەوە</h2><p>ناردن، وەرگرتن و بەدواداچوونی دراوەکانت لە یەک شوێن</p>
       <div class="wx-feats"><span>📊 دابەشبوونی سەرمایە</span><span>📈 گۆڕانی ٢٤ کاتژمێر</span><span>🔒 کلیلت لای خۆتە</span></div>
-      ${hasP ? `<button class="wl-btn" data-a="connect">بەستنەوەی Phantom</button>`
+      ${hasP ? `<button class="wl-btn" data-a="connect">بەستنەوەی والێت</button>`
         : `<div class="wl-warn">Phantom لەم براوزەرەدا نەدۆزرایەوە. ئەم لاپەڕەیە لە براوزەری ناو ئەپی Phantom (🌐) بکەرەوە:</div><a class="wl-btn" style="margin-top:10px;text-decoration:none" href="https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}">کردنەوە لە Phantom</a>`}</div>
       <div class="wlc"><div class="wx-title">تەنها بینین (بێ واژۆ)</div>
         <input id="wlWatch" class="wl-in" placeholder="Public address ..." autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(typed ?? lsGet("wl_watch", ""))}">
@@ -2972,8 +3013,8 @@ async function execute(as, info, say) {
 
 /* ------------------------------------------------------------------ events + connection */
 async function connect() {
-  const p = phantom(); if (!p) return paint();
-  try { const r = await p.connect(); setAccount(r.publicKey.toString(), "phantom"); }
+  const p = await window.ssbPick(); if (!p) return paint();
+  try { const r = await p.connect(); setAccount((r?.publicKey || p.publicKey).toString(), "phantom"); }
   catch (e) { toast("بەستنەوە سەرکەوتوو نەبوو: " + (e?.message || e), true); }
 }
 function setAccount(addr, mode) {
@@ -3019,7 +3060,7 @@ function init() {
   paint();
   const p = phantom();
   if (p) { p.on?.("accountChanged", k => { if (W.mode === "phantom") setAccount(k ? k.toString() : "", k ? "phantom" : ""); }); }
-  if (p && lsGet("wl_pref", "") === "phantom") p.connect({ onlyIfTrusted: true }).then(r => setAccount(r.publicKey.toString(), "phantom")).catch(() => paint());
+  if (p && lsGet("wl_pref", "") === "phantom") p.connect({ onlyIfTrusted: true }).then(r => setAccount((r?.publicKey || p.publicKey).toString(), "phantom")).catch(() => paint());
   else { const w = lsGet("wl_watch", ""); if (w && isAddr(w) && lsGet("wl_pref", "") === "watch") setAccount(w, "watch"); }
   if (document.body.dataset.tab === "wal" || lsGet("ssb_tab_w", 0) && localStorage.getItem("ssb_tab") === "wal") {
     if (typeof window.goTab === "function") window.goTab("wal"); else document.body.dataset.tab = "wal";
