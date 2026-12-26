@@ -2,8 +2,9 @@
 // Only the authenticated, read-only /live/status endpoint is enabled for the dashboard wallet display.
 // All live trading, wallet mutation, send, and /api/live endpoints remain blocked.
 // All other requests are delegated to the unchanged base worker.js.
-// The only scheduled handler below is an isolated monitor-only Paper heartbeat; it never calls base scheduled().
+// The only scheduled handler below is an isolated monitor-only Paper heartbeat; it never calls live-worker scheduled().
 import base from "./worker.js";
+import { paperBotScheduled } from "./paper-bot.js";
 import { paperWatchApi, paperWatchScheduled } from "./paper-watch.js";
 import { limitedLogin } from "./login-limiter.js";
 export { LoginLimiter } from "./login-limiter.js";
@@ -13,7 +14,7 @@ import programManifest from "./program-manifest.js";
 
 // Isolated Paper Trading control plane. This engine is monitor-only until
 // server-side market validation is independently implemented and tested.
-// It never imports or calls base scheduled(), wallet, signing, or live APIs.
+// paper-bot.js runs the paper-only worker.js scheduler; no wallet, signing, or live APIs.
 const PAPER_PREFIX = "paper:v1:";
 const PAPER_STATE_KEY = PAPER_PREFIX + "state";
 const jsonResponse = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -228,8 +229,10 @@ export default {
     }
     return limitedLogin(request, env, () => base.fetch(request, env, ctx));
   },
-  async scheduled(controller, env) {
+  async scheduled(controller, env, ctx) {
     await paperScheduled(env);
     await paperWatchScheduled(env).catch(e => console.error("paper watch failed", e?.message));
+    // Server-side paper buying and selling; paper only, never live-worker.
+    if (ctx?.waitUntil) await paperBotScheduled(controller, env, ctx);
   }
 };
