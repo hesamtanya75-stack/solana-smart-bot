@@ -147,3 +147,65 @@ test("enforces the configured priority fee ceiling", () => {
   assert.equal(run(full(), { maxPriorityFeeLamports: 199 }).ok, false);
   assert.equal(run(full(), { maxPriorityFeeLamports: 200 }).ok, true);
 });
+
+const LIGHTHOUSE = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
+const postcondition = {
+  destinationTokenAccount: DEST, destinationMint: MINT, preBalance: "100", minNetOut: "890"
+};
+const assertion = ({ account = DEST, amount = 990, head = [9, 0, 2], operator = 4 } = {}) =>
+  [LIGHTHOUSE, [account], [...head, ...le(amount, 8), operator]];
+const guarded = (instructions, override = {}) =>
+  run(instructions, { netOutputPostcondition: { ...postcondition, ...override } });
+
+test("accepts one exact minimum-balance assertion immediately after route_v2", () => {
+  const result = guarded([swap, assertion()]);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.netOutputPostconditionPresent, true);
+  assert.equal(result.minimumOutputVerified, false);
+  assert.equal(result.token2022FeeSemanticsVerified, false);
+  assert.equal(result.executionApproval, "BLOCKED");
+  assert.equal(result.signingAllowed, false);
+  assert.equal(result.submissionAllowed, false);
+});
+
+test("accepts the assertion between route_v2 and temporary WSOL cleanup", () => {
+  const result = guarded([
+    createAta(SOURCE, WSOL, WALLET, TOKEN, [0]), transfer(), sync(), createAta(DEST, MINT),
+    swap, assertion(), close()
+  ]);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.netOutputPostconditionPresent, true);
+});
+
+const badAssertions = {
+  "missing assertion": [[swap]],
+  "assertion before the swap": [[assertion(), swap]],
+  "duplicate assertion": [[swap, assertion(), assertion()]],
+  "assertion not immediately after the swap": [[
+    createAta(SOURCE, WSOL, WALLET, TOKEN, [0]), transfer(), sync(), swap, close(), assertion()
+  ]],
+  "threshold one unit low": [[swap, assertion({ amount: 989 })]],
+  "threshold one unit high": [[swap, assertion({ amount: 991 })]],
+  "wrong account": [[swap, assertion({ account: OTHER })]],
+  "wrong operator": [[swap, assertion({ operator: 5 })]],
+  "wrong instruction variant": [[swap, assertion({ head: [10, 0, 2] })]],
+  "wrong assertion field": [[swap, assertion({ head: [9, 0, 6] })]],
+  "destination differs from policy": [[swap, assertion()], { destinationTokenAccount: OTHER }],
+  "mint differs from policy": [[swap, assertion()], { destinationMint: OTHER }],
+  "zero minimum": [[swap, assertion({ amount: 100 })], { minNetOut: "0" }],
+  "numeric amount instead of string": [[swap, assertion()], { minNetOut: 890 }],
+  "u64 overflow": [[swap, assertion()], { preBalance: "18446744073709551615" }]
+};
+for (const [name, [instructions, override]] of Object.entries(badAssertions)) {
+  test("net output post-condition rejects " + name, () => {
+    const result = guarded(instructions, override);
+    assert.equal(result.ok, false);
+    assert.equal(result.executionApproval, "BLOCKED");
+    assert.equal(result.signingAllowed, false);
+    assert.equal(result.submissionAllowed, false);
+  });
+}
+
+test("still rejects a Lighthouse instruction when no post-condition is configured", () => {
+  assert.equal(run([swap, assertion()]).ok, false);
+});
