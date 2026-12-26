@@ -2065,9 +2065,9 @@ export default {
       }
 
       // Fast take-profit / stop-loss checks: one cron run (every minute) re-checks
-      // open positions every ~10 seconds. Stops before the next cron run starts so
+      // open positions every ~5 seconds. Stops before the next cron run starts so
       // two runs never overlap.
-      const TICK_MS = 10000, MAX_RUN_MS = 48000;
+      const TICK_MS = 5000, MAX_RUN_MS = 48000;
       while (Date.now() - startedAt + TICK_MS < MAX_RUN_MS && state.trades.some(t => !t.sold)) {
         await sleep(TICK_MS);
         await priceTick();

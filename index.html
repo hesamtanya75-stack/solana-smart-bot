@@ -1464,6 +1464,7 @@ function drawChart(){
   /* never fewer than 36 slots, so a brand-new coin does not get giant candles */
   const W=360,H=318,R=58,plotW=W-R,T=30,priceH=200,volTop=T+priceH+18,volH=52,axisY=H-5,step=plotW/Math.max(n,36),bw=Math.max(1,step*.7);
   let lo=Math.min(...c.map(x=>x.l)),hi=Math.max(...c.map(x=>x.h));
+  for(const m of tradeMarks())if(m.price>0&&m.t>=c[0].t&&m.t<c[n-1].t+TFS[CH.tf][2]){lo=Math.min(lo,m.price);hi=Math.max(hi,m.price)}
   const padv=(hi-lo)*.08||hi*.02||1e-12;lo=Math.max(0,lo-padv);hi+=padv;
   const f=v=>v.toFixed(1),y=p=>T+(hi-p)/(hi-lo)*priceH,X=i=>i*step+step/2,vmax=Math.max(...c.map(x=>x.v))||1,vy=v=>volTop+volH-v/vmax*volH;
   const UP="#2ebd85",DN="#f6465d",MUT="#848e9c",E9="#f0b90b",E21="#c264fe";
@@ -1706,7 +1707,7 @@ function setToken(t){
 }
 function applyServerState(s){
   if(!s)return;
-  P={balance:Number(s.balance)||0,trades:(s.trades||[]).map(t=>({mint:t.mint,name:t.name,symbol:t.symbol,amount:Number(t.amount)||5,buy:Number(t.buyPrice),cur:livePx[t.mint]||Number(t.currentPrice)||Number(t.buyPrice),tokens:Number(t.tokens),sold:!!t.sold,saleValue:Number(t.saleValue),bAt:Date.parse(t.boughtAt)||0,sAt:Date.parse(t.soldAt)||0,sellP:Number(t.sellPrice)||0}))};
+  P={balance:Number(s.balance)||0,trades:(s.trades||[]).map(t=>({mint:t.mint,name:t.name,symbol:t.symbol,amount:Number(t.amount)||5,buy:Number(t.buyPrice),quoted:Number(t.quotedPrice)||0,cur:livePx[t.mint]||Number(t.currentPrice)||Number(t.buyPrice),tokens:Number(t.tokens),sold:!!t.sold,saleValue:Number(t.saleValue),bAt:Date.parse(t.boughtAt)||0,sAt:Date.parse(t.soldAt)||0,sellP:Number(t.sellPrice)||0}))};
   autoOn=!!s.autoEnabled&&!s.paused;paintAuto();
   const when=s.lastRunAt?new Date(s.lastRunAt).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):"—";
   $("srvInfo").textContent="✅ بەستراوە بە سێرڤەر · بۆت: "+(autoOn?"چالاک":"ڕاوەستاو")+" · دوایین خولی سێرڤەر: "+when;
@@ -1718,8 +1719,8 @@ async function syncServer(){
   if(!TOKEN||syncBusy||document.hidden)return;
   syncBusy=true;
   try{
-    const s=await api("/api/state");
-    try{Object.assign(livePx,(await api("/api/market-prices",{method:"POST",body:"{}"})).prices||{})}catch(e){}
+    const [s,px]=await Promise.all([api("/api/state"),api("/api/market-prices",{method:"POST",body:"{}"}).catch(()=>null)]);
+    Object.assign(livePx,(px&&px.prices)||{});
     applyServerState(s);
   }catch(e){$("srvMsg").textContent=e.message}
   finally{syncBusy=false}
@@ -1739,7 +1740,7 @@ $("srvBtn").onclick=async()=>{
   finally{b.disabled=false}
 };
 $("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
-function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
+function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,3000)}
 updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,2000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
 try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySelector('nav.bar button[data-go="'+t+'"]'))goTab(t);const m=localStorage.getItem("ssb_last");if(m&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)){$("mint").value=m;restoring=true;scan().finally(()=>{restoring=false})}}catch(e){}
@@ -3209,15 +3210,12 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   window.tradeMarks = function () {
     var out = [];
     if (!CH.mint) return out;
-    (book() === P ? [[P.trades, "بۆتی خەیاڵی"]] : [[LP.trades, "بۆتی خەیاڵی"], [P.trades, "بۆتی سێرڤەر"]]).forEach(function (g) {
-      g[0].forEach(function (t) {
-        if (t.mint !== CH.mint) return;
-        if (t.bAt > 0 && t.buy > 0) out.push({ side: "B", t: t.bAt / 1000, price: t.buy, src: g[1] });
-        if (t.sold && t.sAt > 0) {
-          var sp = t.sellP > 0 ? t.sellP : (t.tokens > 0 && t.saleValue > 0 ? t.saleValue / t.tokens : 0);
-          if (sp > 0) out.push({ side: "S", t: t.sAt / 1000, price: sp, src: g[1], pnl: (sp / t.buy - 1) * 100 });
-        }
-      });
+    // Server trades only. Markers sit at the market price: the stored fills include 3% simulated slippage.
+    (TOKEN ? P.trades : []).forEach(function (t) {
+      if (t.mint !== CH.mint) return;
+      var bp = t.quoted > 0 ? t.quoted : t.buy / 1.03;
+      if (t.bAt > 0 && bp > 0) out.push({ side: "B", t: t.bAt / 1000, price: bp, src: "بۆتی سێرڤەر" });
+      if (t.sold && t.sAt > 0 && t.sellP > 0) out.push({ side: "S", t: t.sAt / 1000, price: t.sellP / 0.97, src: "بۆتی سێرڤەر", pnl: (t.sellP / t.buy - 1) * 100 });
     });
     MARKS.forEach(function (m) { if (m.mint === CH.mint) out.push({ side: m.side, t: m.t, price: m.price, src: "Phantom" }); });
     return out.sort(function (a, b) { return a.t - b.t; });
@@ -3283,6 +3281,20 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
     try { await scan(); } finally { restoring = false; }
     $("mktBox").scrollIntoView();
   });
+
+  window.openTradeChart = async function (mint, bAt) {
+    if ($("scan").disabled) return;
+    paperAutoBusy = true;
+    FOCUS = { mint: mint, t: bAt / 1000 };
+    var age = Date.now() / 1000 - FOCUS.t;
+    CH.tf = Object.keys(TFS).find(function (k) { return age / TFS[k][2] < 250; }) || "1d";
+    document.querySelectorAll("#tfs button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.tf === CH.tf); });
+    goTab("scan");
+    $("mint").value = mint;
+    restoring = true;
+    try { await scan(); } finally { restoring = false; }
+    $("mktBox").scrollIntoView();
+  };
 
   // Resume the auto bot when leaving the chart
   document.querySelectorAll("nav.bar button").forEach(function (b) {
@@ -4203,7 +4215,7 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
       if(t.sold){closed++;if(pnl>0)wins++}else{open++;openValue+=value}
       if(filter==="open"&&t.sold||filter==="win"&&!(pnl>0)||filter==="loss"&&!(pnl<0))return "";
       var name=String(t.symbol||t.name||"?"),why=t.sold?(WHY[t.sellReason]||t.sellReason||"نەزانراو"):"هێشتا کراوەیە";
-      return '<div class="sp-tr"><i class="sp-av'+(up?"":" dn")+'">'+esc(name.replace(/^\$/,"")[0]||"?")+'</i><div class="sp-mid"><b>'+esc(name)+'</b><small>'+esc(why)+'</small></div><div class="sp-pnl '+(up?"good":"bad")+'">'+(up?"+":"-")+"$"+Math.abs(pnl).toFixed(2)+'<small>'+(up?"+":"-")+Math.abs(pnl/amount*100).toFixed(1)+'%</small></div></div>';
+      return '<div class="sp-tr" data-mint="'+esc(t.mint)+'" data-at="'+(Date.parse(t.boughtAt)||0)+'" style="cursor:pointer"><i class="sp-av'+(up?"":" dn")+'">'+esc(name.replace(/^\$/,"")[0]||"?")+'</i><div class="sp-mid"><b>'+esc(name)+'</b><small>'+esc(why)+' · 📈 B/S</small></div><div class="sp-pnl '+(up?"good":"bad")+'">'+(up?"+":"-")+"$"+Math.abs(pnl).toFixed(2)+'<small>'+(up?"+":"-")+Math.abs(pnl/amount*100).toFixed(1)+'%</small></div></div>';
     }).join("");
     var equity=(Number(s.balance)||0)+openValue,net=equity-100,on=!!s.autoEnabled&&!s.paused;
     pill($("spState"),on,on?"● چالاکە":"● ڕاوەستاوە");
@@ -4222,6 +4234,8 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
     window.renderSrvPanel(last);
   };
 
+  $("spTrades").onclick=function(e){var r=e.target.closest("[data-mint]");if(r&&window.openTradeChart)window.openTradeChart(r.dataset.mint,Number(r.dataset.at))};
+
   async function send(path,body){
     $("spMsg").textContent="چاوەڕێ بکە…";
     try{var j=await api(path,{method:"POST",body:JSON.stringify(body)});applyServerState(j.state);$("spMsg").textContent="✅ کرا"}
@@ -4236,5 +4250,15 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
   if(TOKEN)syncServer();
 })();
 </script>
+<style id="real-look">
+.wrap .botcard,.wrap .box.live{zoom:1.351;border-radius:24px!important;padding:16px!important;border:1px solid rgba(139,92,246,.45)!important;box-shadow:0 12px 30px rgba(0,0,0,.35)!important}
+.wrap .botcard{background:radial-gradient(circle at 12% 0,rgba(20,241,149,.16),transparent 45%),linear-gradient(160deg,rgba(64,40,150,.7),rgba(12,10,42,.96))!important}
+.wrap .box.live{background:radial-gradient(circle at 88% 0,rgba(251,113,133,.2),transparent 45%),linear-gradient(160deg,rgba(70,24,80,.6),rgba(12,10,42,.96))!important;border-color:rgba(251,113,133,.45)!important}
+.wrap .botcard h2,.wrap .box.live h2{font-size:17px!important;margin-bottom:12px}
+.wrap .botcard .ck .it,.wrap .box.live .ck .it{border-radius:16px;padding:12px;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.08)}
+.wrap .botcard .btn,.wrap .box.live .btn{min-height:52px;border-radius:16px;font-weight:800}
+.wrap .box.live select{font-size:16px!important;border-radius:12px;min-height:44px}
+.wrap #mainnetStagingLock{font-size:13px;font-weight:600!important}
+</style>
 </body>
 </html>
