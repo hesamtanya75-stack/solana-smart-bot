@@ -1,0 +1,24 @@
+name: apply-v29
+on:
+  push:
+    branches: [hesamtanya75-stack-patch-10]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cp ./*.patch /tmp/v29.patch
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -b v29-guards-on-main origin/main
+          git am /tmp/v29.patch
+          npm test
+          git push origin v29-guards-on-main
