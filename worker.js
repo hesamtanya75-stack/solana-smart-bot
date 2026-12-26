@@ -588,6 +588,34 @@ async function readProfile(env) {
   };
 }
 
+// CSP for the dashboard: inline scripts are allowed only by their SHA-256 hash,
+// computed from the HTML actually being served, so edits to index.html keep working.
+async function dashboardCsp(html) {
+  const hash = async code => {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+    return "'sha256-" + btoa(String.fromCharCode(...new Uint8Array(digest))) + "'";
+  };
+  const hashes = [];
+  const source = html.replace(/\r\n?/g, "\n");
+  for (const [, attrs, code] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (!/\ssrc\s*=/i.test(attrs)) hashes.push(await hash(code));
+  }
+  // The one inline event handler in index.html: onclick="scanToken()".
+  hashes.push("'unsafe-hashes'", await hash("scanToken()"));
+  return [
+    "default-src 'self'",
+    "script-src 'self' " + hashes.join(" "),
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: https:",
+    "connect-src 'self' https://api.dexscreener.com https://api.rugcheck.xyz https://solana-rpc.publicnode.com https://solana.drpc.org https://api.mainnet-beta.solana.com",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'"
+  ].join("; ");
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -938,6 +966,9 @@ export default {
       return new Response(html, {
         status: assetResponse.status,
         headers: {
+          "Content-Security-Policy": await dashboardCsp(html),
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer",
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
           "Pragma": "no-cache",
