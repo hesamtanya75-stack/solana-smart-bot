@@ -128,7 +128,12 @@ test("dashboard V29 panel displays status through the existing authenticated rea
 
 test("profile refreshes account and sessions after login, logout, and token expiry", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /window\.addEventListener\("ssb:auth-changed",\s*\(\)\s*=>\s*\{\s*loadAccountProfile\(\);\s*loadSessions\(\)\s*\}\)/);
+  assert.match(html, /function authChanged\(\)\{loadAccount\(\);loadSessions\(\)\}/);
+  assert.match(html, /window\.addEventListener\("ssb:auth-changed",authChanged\)/);
   assert.match(html, /window\.dispatchEvent\(new Event\("ssb:auth-changed"\)\)/);
-  assert.match(html, /if\(!TOKEN\)\{\$\("pfEmailInput"\)\.value="";\$\("pfPhoneInput"\)\.value=""/);
+  // Logged out (including token expiry): personal fields, TOTP secret and session list are cleared.
+  const loggedOut = html.match(/async function loadAccount\(\)\{\s*if\(!TOKEN\)\{([\s\S]*?)return;/)?.[1] || "";
+  for (const id of ["pfEmailInput", "pfPhoneInput", "pfTotpSecret", "pfTotpQr", "pfSessions"]) {
+    assert.ok(loggedOut.includes(`"${id}"`), `${id} is cleared on logout`);
+  }
 });
