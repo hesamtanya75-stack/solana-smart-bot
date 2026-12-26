@@ -16,6 +16,12 @@
     "run_worker_first": [
       "/",
       "/index.html",
+      "/bot",
+      "/bot.html",
+      "/security",
+      "/security.html",
+      "/auto",
+      "/auto.html",
       "/api/*",
       "/live/*",
       "/health"

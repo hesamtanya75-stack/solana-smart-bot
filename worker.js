@@ -1267,7 +1267,7 @@ async function readProfile(env) {
 
 // CSP for the dashboard: inline scripts are allowed only by their SHA-256 hash,
 // computed from the HTML actually being served, so edits to index.html keep working.
-async function dashboardCsp(html) {
+async function dashboardCsp(html, frameAncestors) {
   const hashes = [];
   const source = html.replace(/\r\n?/g, "\n");
   for (const [, attrs, code] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
@@ -1285,7 +1285,7 @@ async function dashboardCsp(html) {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    "frame-ancestors 'none'"
+    "frame-ancestors " + frameAncestors
   ].join("; ");
 }
 
@@ -1958,7 +1958,8 @@ export default {
     // metadata from the incoming request to the static-assets binding.
     const assetRequest = new Request(assetUrl, { method: "GET" });
     const assetResponse = await env.ASSETS.fetch(assetRequest);
-    if (isDashboardHtml && assetResponse.ok) {
+    const isHtml = (assetResponse.headers.get("Content-Type") || "").includes("text/html");
+    if (assetResponse.ok && (isDashboardHtml || isHtml)) {
       const html = await assetResponse.text();
       return new Response(html, {
         status: assetResponse.status,
@@ -1967,7 +1968,7 @@ export default {
           "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
           "Pragma": "no-cache",
           "X-Solana-Smart-Bot-Build": BUILD_ID,
-          "Content-Security-Policy": await dashboardCsp(html),
+          "Content-Security-Policy": await dashboardCsp(html, isDashboardHtml ? "'none'" : "'self'"),
           "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer"
         }
