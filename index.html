@@ -340,10 +340,10 @@ nav.bar,.hl,.setrow{zoom:1}
 
 /* iPhone Safari: float the tab bar above the address pill */
 @supports (-webkit-touch-callout:none){@media not all and (display-mode:standalone){
-nav.bar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:linear-gradient(to top,rgba(1,0,20,.96) 55%,rgba(1,0,20,0))!important;padding:14px 10px calc(84px + env(safe-area-inset-bottom))!important;pointer-events:none}
+nav.bar{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:linear-gradient(to top,rgba(1,0,20,.96) 55%,rgba(1,0,20,0))!important;padding:14px 10px calc(20px + env(safe-area-inset-bottom))!important;pointer-events:none}
 nav.bar>div{pointer-events:auto}
-body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-padding-bottom:calc(260px + env(safe-area-inset-bottom))!important}
-.wl-toast{bottom:calc(210px + env(safe-area-inset-bottom))!important}
+body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scroll-padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
+.wl-toast{bottom:calc(146px + env(safe-area-inset-bottom))!important}
 }}
 
 </style>
@@ -461,7 +461,7 @@ body{padding-bottom:calc(260px + env(safe-area-inset-bottom))!important;scroll-p
 <span class="pbal-cell"><small>کراوە / داخراو</small><b id="pCount">0 / 0</b></span>
 <span class="pbal-cell"><small>ڕێژەی بردن</small><b id="pWin">—</b><small id="pWinDetail" class="pbal-sub">هیچ مامەڵەیەکی داخراو نییە</small></span>
 <span class="pbal-cell"><small>گۆڕانی سەرمایە لە $100</small><b id="pNet">—</b></span>
-</span></span><span id="srvTrades" style="display:block;margin:0 0 12px"></span>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٤٠٪ / −١٥٪ / Trailing Stop.</p>
+</span></span>کاتێک بۆتەکە چالاکە، هەر کۆینێک بپشکنیت و هەموو پشکنینەکان تێپەڕێنێت، بە $5ـی خەیاڵی دەیکڕێت. فرۆشتنی خۆکار: +٤٠٪ / −١٥٪ / Trailing Stop.</p>
     <div id="trades"></div>
   </section>
 
@@ -1704,21 +1704,6 @@ function setToken(t){
   paintSrv();
   window.dispatchEvent(new Event("ssb:auth-changed"));
 }
-/* Server paper bot trade list (from /api/state). */
-const SRV_WHY={"take-profit":"گەیشتە ئامانجی قازانج","stop-loss":"وەستاندنی زیان","trailing-stop":"Trailing Stop","chart-atr-trail":"Trailing Stop ـی چارت","chart-structure-break":"پێکهاتەی چارت شکا","chart-volume-fade":"قەبارەی مامەڵە کز بوو","chart-dead":"چارت وەستا","no-price-writeoff":"نرخ نەما (هەمووی لەدەستچوو)"};
-function renderSrvTrades(list){
-  const box=$("srvTrades");if(!box)return;
-  if(!list){box.innerHTML="";return}
-  const rows=list.slice().sort((a,b)=>(Date.parse(b.soldAt||b.boughtAt)||0)-(Date.parse(a.soldAt||a.boughtAt)||0)).map(t=>{
-    const amount=Number(t.amount)||5;
-    const value=t.sold?Number(t.saleValue)||0:Number(t.tokens)*(Number(livePx[t.mint])||Number(t.currentPrice)||Number(t.buyPrice))||amount;
-    const pnl=value-amount,up=pnl>=0;
-    const name=String(t.symbol||t.name||"?");
-    const why=t.sold?(SRV_WHY[t.sellReason]||t.sellReason||"نەزانراو"):"هێشتا کراوەیە";
-    return '<div class="tcard '+(t.sold?"cl":"op")+'"><i class="tav '+(up?"up":"dn")+'">'+esc(name.replace(/^\$/,"")[0]||"?")+'</i><div class="tmid"><b>'+esc(name)+'</b><small>'+esc(why)+'</small></div><div class="tr '+(up?"good":"bad")+'"><bdi dir="ltr">'+(up?"+":"-")+"$"+Math.abs(pnl).toFixed(2)+"</bdi></div></div>";
-  });
-  box.innerHTML='<b style="display:block;margin:0 0 6px">مامەڵەکانی سێرڤەر</b>'+(rows.join("")||'<span class="note">هێشتا هیچ مامەڵەیەک نییە.</span>');
-}
 function applyServerState(s){
   if(!s)return;
   P={balance:Number(s.balance)||0,trades:(s.trades||[]).map(t=>({mint:t.mint,name:t.name,symbol:t.symbol,amount:Number(t.amount)||5,buy:Number(t.buyPrice),cur:livePx[t.mint]||Number(t.currentPrice)||Number(t.buyPrice),tokens:Number(t.tokens),sold:!!t.sold,saleValue:Number(t.saleValue),bAt:Date.parse(t.boughtAt)||0,sAt:Date.parse(t.soldAt)||0,sellP:Number(t.sellPrice)||0}))};
@@ -1726,7 +1711,7 @@ function applyServerState(s){
   const when=s.lastRunAt?new Date(s.lastRunAt).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):"—";
   $("srvInfo").textContent="✅ بەستراوە بە سێرڤەر · بۆت: "+(autoOn?"چالاک":"ڕاوەستاو")+" · دوایین خولی سێرڤەر: "+when;
   renderP();
-  renderSrvTrades(s.trades||[]);
+  window.renderSrvPanel&&window.renderSrvPanel(s);
 }
 let syncBusy=false;
 async function syncServer(){
@@ -1753,7 +1738,7 @@ $("srvBtn").onclick=async()=>{
   }catch(e){$("srvMsg").textContent="❌ "+e.message;if(MFA&&/بەسەرچوو|تەواو بوون/.test(e.message)){MFA="";paintSrv()}}
   finally{b.disabled=false}
 };
-$("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");renderSrvTrades(null);$("srvMsg").textContent="دەرچوویت.";MFA=""};
+$("srvOut").onclick=async()=>{try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}setToken("");$("srvMsg").textContent="دەرچوویت.";MFA=""};
 function srvInit(){paintSrv();if(TOKEN)syncServer();setInterval(syncServer,6000)}
 updateLive();renderP();renderHist();paintAuto();refreshPaper();setInterval(refreshPaper,2000);setInterval(paperAutoDiscover,5000);setInterval(liveTick,2500);setInterval(fastTick,1200);srvInit();
 /* restore the last tab and the last scanned coin after a refresh (no auto paper-buy) */
@@ -2107,7 +2092,7 @@ try{const t=localStorage.getItem("ssb_tab");if(t&&t!=="scan"&&document.querySele
   var b=$("sessBtn");
   if(b)b.onclick=function(){
     if(tok()){var o=$("srvOut");if(o)o.click();setTimeout(paint,400)}
-    else{if(typeof goTab==="function")goTab("bot");setTimeout(function(){var f=$("srvPw");if(f)f.focus()},300)}
+    else{if(typeof goTab==="function")goTab("bot");var sp=document.querySelector('.seg button[data-sub="paper"]');if(sp)sp.click();setTimeout(function(){var f=$("srvPw");if(f)f.focus()},300)}
   };
   paint();setInterval(function(){if(document.body.dataset.tab==="set")paint()},1500);
 })();
@@ -3674,7 +3659,7 @@ background:linear-gradient(135deg,#21146b,#0c0a30 55%,#092447) padding-box,conic
   }
   function goLogin(){
     goTab("bot");
-    var r=document.querySelector('.seg button[data-sub="real"]');if(r)r.click();
+    var r=document.querySelector('.seg button[data-sub="paper"]');if(r)r.click();
     setTimeout(function(){var f=$("srvPw");if(f){f.scrollIntoView({block:"center"});f.focus()}},300);
   }
   all(".pfx-tabs button").forEach(function(b){b.onclick=function(){tab(b.dataset.pf)}});
@@ -4088,9 +4073,9 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
   new MutationObserver(function(){apply();paint()}).observe(list,{childList:true});
 
   function paint(){
-    var t=LP.trades,open=t.filter(function(x){return!x.sold}),closed=t.filter(function(x){return x.sold});
-    var eq=Number(LP.balance)+open.reduce(function(a,x){return a+(Number(x.tokens)*Number(x.cur||x.buy)||0)},0);
-    set("txEq","$"+eq.toFixed(2));$("txEq").className=eq>100?"up":eq<100?"dn":"";
+    var t=TOKEN?P.trades:[],open=t.filter(function(x){return!x.sold}),closed=t.filter(function(x){return x.sold});
+    var eq=Number(P.balance)+open.reduce(function(a,x){return a+(Number(x.tokens)*Number(x.cur||x.buy)||0)},0);
+    set("txEq",TOKEN?"$"+eq.toFixed(2):"—");$("txEq").className=!TOKEN?"":eq>100?"up":eq<100?"dn":"";
     set("txOpen",open.length);
     set("txWin",closed.length?Math.round(closed.filter(function(x){return x.saleValue>x.amount}).length/closed.length*100)+"%":"—");
     var ok=H.items.filter(function(x){return x.ok}).length;
@@ -4124,6 +4109,131 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
   }
   sync();setInterval(sync,15000);
   document.addEventListener("visibilitychange",sync);
+})();
+</script>
+<style id="srv-panel-style">
+#srvSec{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;backdrop-filter:none!important}
+#srvSec::before,#srvSec::after{display:none!important}
+#srvSec>:not(#srvPanel):not(details){display:none!important}
+#srvBox{display:none!important}
+.wrap .seg{width:auto!important;max-width:none!important;margin-inline:0!important;justify-self:stretch!important;align-self:stretch!important;grid-column:1/-1}
+/* full-width switch */
+#srvPanel,#spMain{display:grid;gap:12px;font-size:14px}
+#spMain[hidden]{display:none}
+.sp-card{padding:14px;border-radius:22px;border:1px solid rgba(139,92,246,.28);background:linear-gradient(160deg,rgba(32,24,86,.75),rgba(10,9,36,.85));box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.sp-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:16px;font-weight:800}
+.sp-ic{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#8b5cf6,#3b82f6);color:#fff}
+.sp-ic svg,.sp-act svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sp-pill{margin-inline-start:auto;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:800;background:rgba(255,255,255,.08);color:#a9a8d6}
+.sp-pill.up{background:rgba(34,197,94,.16);color:#4ade80}.sp-pill.dn{background:rgba(244,63,94,.16);color:#fb7185}
+.sp-hero{text-align:center;border-color:rgba(139,92,246,.6);background:radial-gradient(circle at 15% 0,rgba(20,241,149,.18),transparent 55%),linear-gradient(150deg,rgba(76,49,170,.65),rgba(14,12,48,.95))}
+.sp-num{display:block;direction:ltr;font-size:42px;font-weight:800;line-height:1.2}
+.sp-sub{display:block;font-size:12px;color:#a9a8d6}
+.sp-bar{height:6px;margin-top:12px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;direction:ltr}
+.sp-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#8b5cf6,#22c55e);transition:width .5s}
+.sp-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sp-stat{display:flex;align-items:center;gap:10px;padding:12px;border-radius:18px}
+.sp-stat b{display:block;direction:ltr;text-align:start;font-size:18px}.sp-stat small{display:block;font-size:12px;color:#a9a8d6}
+.sp-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sp-act{display:grid;justify-items:center;gap:6px;padding:0;background:none;border:0;color:#e4e0ff;font:inherit;font-size:12px;font-weight:700}
+.sp-act i{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;border:1px solid currentColor;background:rgba(255,255,255,.05)}
+.sp-act.go i{color:#4ade80}.sp-act.st i{color:#fb7185}.sp-act.cl i{color:#fbbf24}.sp-act.rs i{color:#60a5fa}
+.sp-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;margin-bottom:10px;border-radius:14px;background:rgba(8,6,40,.7)}
+.sp-tabs button{min-height:36px;border:0;border-radius:11px;background:none;color:#a9a8d6;font:inherit;font-size:12px;font-weight:800}
+.sp-tabs button[aria-pressed=true]{background:linear-gradient(90deg,#8b5cf6,#3b82f6);color:#fff}
+.sp-tr{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid rgba(124,92,255,.18)}
+.sp-av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:rgba(34,197,94,.16);color:#4ade80}
+.sp-av.dn{background:rgba(244,63,94,.16);color:#fb7185}
+.sp-mid{flex:1;min-width:0}.sp-mid b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sp-mid small{display:block;font-size:12px;color:#a9a8d6}
+.sp-pnl{text-align:end;direction:ltr;font-weight:800}.sp-pnl small{display:block;font-size:11px;opacity:.8}
+.sp-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;font-size:12px}
+.sp-chips span{padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}
+#spLogin:not(:empty){padding:14px;border-radius:22px;border:1px solid rgba(139,92,246,.28);background:rgba(16,13,56,.8)}
+#spLogin #srvOn:not([hidden]){display:flex;align-items:center;gap:10px}#spLogin #srvInfo{flex:1;margin:0;font-size:12px;line-height:1.7}
+#spLogin #srvOut{margin:0!important}#spLogin #srvLogin:not([hidden]){display:grid;gap:8px}#spLogin #srvLogin [hidden]{display:none}
+#spLogin #srvMsg:empty{display:none}
+#srvSec>details{margin:12px 0 0;border-radius:22px;border:1px solid rgba(139,92,246,.28);background:rgba(16,13,56,.8)}
+</style>
+<script id="srv-panel">
+(function(){
+  var anchor=document.getElementById("paperClear"),sec=anchor&&anchor.closest("section");
+  if(!sec)return;
+  sec.id="srvSec";
+  var wrap=document.querySelector(".wrap"),z=wrap?parseFloat(getComputedStyle(wrap).zoom)||1:1;
+  if(z!==1)sec.style.zoom=String(1/z);
+  /* the browser-only paper bot is retired: make sure it cannot keep buying while hidden */
+  paperLocalOn=false;try{localStorage.setItem("ssb_paper_auto_local_v1","0")}catch(e){}
+
+  function svg(d){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>'}
+  var I={up:svg('<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'),down:svg('<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>'),
+    open:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),cup:svg('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>'),
+    play:svg('<path d="M7 5l12 7-12 7z"/>'),pause:svg('<path d="M8 5v14M16 5v14"/>'),trash:svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+    reset:svg('<path d="M4 12a8 8 0 1 0 3-6M4 4v4h4"/>'),list:svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>')};
+  function stat(icon,id,label,bg){return '<div class="sp-card sp-stat"><i class="sp-ic" style="background:'+bg+'">'+icon+'</i><div><b id="'+id+'">—</b><small>'+label+'</small></div></div>'}
+  function act(id,cls,icon,label){return '<button type="button" class="sp-act '+cls+'" id="'+id+'"><i>'+icon+'</i><span>'+label+'</span></button>'}
+
+  var box=document.createElement("div");box.id="srvPanel";
+  box.innerHTML='<div id="spMain">'+
+    '<div class="sp-card sp-hero"><div class="sp-head"><span>🖥️ بۆتی سێرڤەر</span><span class="sp-pill" id="spState">…</span></div>'+
+    '<b class="sp-num" id="spBal">—</b><span class="sp-sub">دەستپێک $100.00</span><span class="sp-pill" id="spChip" style="display:inline-block;margin-top:8px;direction:ltr">—</span><div class="sp-bar"><i id="spFill"></i></div></div>'+
+    '<div class="sp-acts">'+act("spStart","go",I.play,"دەستپێک")+act("spStop","st",I.pause,"ڕاگرتن")+act("spClear","cl",I.trash,"پاککردنەوە")+act("spReset","rs",I.reset,"ڕیسێت")+'</div>'+
+    '<div class="sp-stats">'+stat(I.up,"spProfit","قازانج","linear-gradient(135deg,#16a34a,#22c55e)")+stat(I.down,"spLoss","زیان","linear-gradient(135deg,#e02844,#fb7185)")+
+      stat(I.open,"spOpen","کراوە","linear-gradient(135deg,#2563eb,#22d3ee)")+stat(I.cup,"spWin","ڕێژەی بردن","linear-gradient(135deg,#d97706,#fbbf24)")+'</div>'+
+    '<div class="sp-card"><div class="sp-head"><i class="sp-ic">'+I.list+'</i><span>مامەڵەکان</span><span class="sp-pill" id="spCount">0</span></div>'+
+      '<div class="sp-tabs" id="spTabs"><button type="button" data-f="all" aria-pressed="true">هەموو</button><button type="button" data-f="open" aria-pressed="false">کراوە</button><button type="button" data-f="win" aria-pressed="false">قازانج</button><button type="button" data-f="loss" aria-pressed="false">زیان</button></div><div id="spTrades"></div></div>'+
+    '<div class="sp-chips"><span>کڕین <b>$5</b></span><span class="good">قازانج <bdi dir="ltr">+40%</bdi></span><span class="bad">زیان <bdi dir="ltr">-15%</bdi></span><span>Trailing Stop</span></div>'+
+    '</div><div id="spLogin"></div><p class="note" id="spMsg" role="status" style="text-align:center;margin:0"></p>';
+  sec.insertBefore(box,sec.firstChild);
+  /* the server login / logout lives here now */
+  var login=$("spLogin");["srvLogin","srvOn","srvMsg"].forEach(function(id){var e=$(id);if(e)login.appendChild(e)});
+
+  var WHY={"take-profit":"گەیشتە ئامانجی قازانج","stop-loss":"وەستاندنی زیان","trailing-stop":"Trailing Stop","chart-atr-trail":"Trailing Stop ـی چارت","chart-structure-break":"پێکهاتەی چارت شکا","chart-volume-fade":"قەبارەی مامەڵە کز بوو","chart-dead":"چارت وەستا","no-price-writeoff":"نرخ نەما (هەمووی لەدەستچوو)"};
+  var last=null,filter="all";
+  function pill(el,up,text){el.className="sp-pill"+(up===null?"":up?" up":" dn");el.textContent=text}
+  window.renderSrvPanel=function(s){
+    last=s;
+    $("spMain").hidden=!TOKEN;
+    if(!TOKEN||!s)return;
+    var profit=0,loss=0,openValue=0,open=0,closed=0,wins=0,total=(s.trades||[]).length;
+    var rows=(s.trades||[]).slice().sort(function(a,b){return (Date.parse(b.soldAt||b.boughtAt)||0)-(Date.parse(a.soldAt||a.boughtAt)||0)}).map(function(t){
+      var amount=Number(t.amount)||5;
+      var value=t.sold?Number(t.saleValue)||0:Number(t.tokens)*(Number(livePx[t.mint])||Number(t.currentPrice)||Number(t.buyPrice))||amount;
+      var pnl=value-amount,up=pnl>=0;
+      if(pnl>0)profit+=pnl;else loss-=pnl;
+      if(t.sold){closed++;if(pnl>0)wins++}else{open++;openValue+=value}
+      if(filter==="open"&&t.sold||filter==="win"&&!(pnl>0)||filter==="loss"&&!(pnl<0))return "";
+      var name=String(t.symbol||t.name||"?"),why=t.sold?(WHY[t.sellReason]||t.sellReason||"نەزانراو"):"هێشتا کراوەیە";
+      return '<div class="sp-tr"><i class="sp-av'+(up?"":" dn")+'">'+esc(name.replace(/^\$/,"")[0]||"?")+'</i><div class="sp-mid"><b>'+esc(name)+'</b><small>'+esc(why)+'</small></div><div class="sp-pnl '+(up?"good":"bad")+'">'+(up?"+":"-")+"$"+Math.abs(pnl).toFixed(2)+'<small>'+(up?"+":"-")+Math.abs(pnl/amount*100).toFixed(1)+'%</small></div></div>';
+    }).join("");
+    var equity=(Number(s.balance)||0)+openValue,net=equity-100,on=!!s.autoEnabled&&!s.paused;
+    pill($("spState"),on,on?"● چالاکە":"● ڕاوەستاوە");
+    pill($("spChip"),net>=0,(net<0?"▼ -":"▲ +")+Math.abs(net).toFixed(1)+"%");
+    $("spBal").textContent="$"+equity.toFixed(2);
+    $("spFill").style.width=Math.max(0,Math.min(100,closed?wins/closed*100:0))+"%";
+    $("spProfit").textContent="+$"+profit.toFixed(2);$("spLoss").textContent="-$"+loss.toFixed(2);
+    $("spOpen").textContent=open;
+    $("spWin").textContent=closed?Math.round(wins/closed*100)+"%":"—";
+    $("spCount").textContent=total;
+    $("spTrades").innerHTML=rows||'<p class="note" style="text-align:center;padding:14px 0;margin:0">هیچ مامەڵەیەک نییە.</p>';
+  };
+  $("spTabs").onclick=function(e){
+    var b=e.target.closest("button[data-f]");if(!b)return;filter=b.dataset.f;
+    Array.prototype.forEach.call(this.children,function(x){x.setAttribute("aria-pressed",x===b)});
+    window.renderSrvPanel(last);
+  };
+
+  async function send(path,body){
+    $("spMsg").textContent="چاوەڕێ بکە…";
+    try{var j=await api(path,{method:"POST",body:JSON.stringify(body)});applyServerState(j.state);$("spMsg").textContent="✅ کرا"}
+    catch(e){$("spMsg").textContent="❌ "+e.message}
+  }
+  $("spStart").onclick=function(){send("/api/automation",{enabled:true,paused:false})};
+  $("spStop").onclick=function(){send("/api/automation",{enabled:false,paused:false})};
+  $("spClear").onclick=function(){if(confirm("هەموو کرێنە داخراوەکان دەسڕدرێنەوە. دڵنیایت؟"))send("/api/reset-paper",{mode:"history"})};
+  $("spReset").onclick=function(){if(confirm("هەموو کرێنەکان دەسڕدرێنەوە و باڵانس دەگەڕێتەوە $100. دڵنیایت؟"))send("/api/reset-paper",{mode:"all"})};
+  window.addEventListener("ssb:auth-changed",function(){window.renderSrvPanel(last)});
+  window.renderSrvPanel(null);
+  if(TOKEN)syncServer();
 })();
 </script>
 </body>
