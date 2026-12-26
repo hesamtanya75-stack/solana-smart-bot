@@ -4058,5 +4058,26 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
   renderHist();apply();paint();
 })();
 </script>
+<script id="paper-watch">
+(function(){
+  let sent=null,busy=false;
+  async function sync(){
+    const tok=localStorage.getItem("ssb_token");if(!tok||busy)return;busy=true;
+    const h={"Content-Type":"application/json",Authorization:"Bearer "+tok};
+    try{
+      const r=await fetch("/api/paper/watch",{headers:h,cache:"no-store"});if(!r.ok)return;
+      const sold=(await r.json()).sold||{};let changed=false;
+      for(const t of LP.trades){const x=!t.sold&&sold[t.mint+"|"+t.bAt];if(!x)continue;
+        t.sold=true;t.why=x.why;t.sAt=x.at;t.sellP=t.cur=x.price;t.saleValue=+(t.tokens*x.price).toFixed(2);
+        LP.balance=+(LP.balance+t.saleValue).toFixed(2);changed=true}
+      if(changed){saveP();renderP()}
+      const body=JSON.stringify({positions:LP.trades.filter(t=>!t.sold).map(t=>({mint:t.mint,buy:t.buy,peak:Math.floor((t.peak||t.buy)/t.buy*20)/20*t.buy,bAt:t.bAt}))});
+      if(body!==sent&&(await fetch("/api/paper/watch",{method:"POST",headers:h,body})).ok)sent=body;
+    }catch(e){}finally{busy=false}
+  }
+  sync();setInterval(sync,15000);
+  document.addEventListener("visibilitychange",sync);
+})();
+</script>
 </body>
 </html>

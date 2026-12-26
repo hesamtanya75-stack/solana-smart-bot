@@ -4,6 +4,7 @@
 // All other requests are delegated to the unchanged base worker.js.
 // The only scheduled handler below is an isolated monitor-only Paper heartbeat; it never calls base scheduled().
 import base from "./worker.js";
+import { paperWatchApi, paperWatchScheduled } from "./paper-watch.js";
 import { limitedLogin } from "./login-limiter.js";
 export { LoginLimiter } from "./login-limiter.js";
 import { liveStatus } from "./live-trading.js";
@@ -32,6 +33,7 @@ async function getPaperState(env) {
 }
 async function paperApi(request, env, path) {
   if (!await paperSession(request, env)) return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+  if (path === "/api/paper/watch") return paperWatchApi(request, env);
   if (request.method === "GET" && path === "/api/paper/status") {
     return jsonResponse({ ok: true, state: await getPaperState(env) });
   }
@@ -168,7 +170,7 @@ export default {
       sessions.sort((a, b) => Number(b.current) - Number(a.current) || a.expiresAt - b.expiresAt);
       return new Response(JSON.stringify({ ok: true, sessions }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     }
-    if (path === "/api/paper/status" || path === "/api/paper/start" || path === "/api/paper/stop" || path === "/api/paper/reset") {
+    if (path === "/api/paper/status" || path === "/api/paper/start" || path === "/api/paper/stop" || path === "/api/paper/reset" || path === "/api/paper/watch") {
       return paperApi(request, env, path);
     }
     if (path === "/live/status" && request.method === "GET") {
@@ -228,5 +230,6 @@ export default {
   },
   async scheduled(controller, env) {
     await paperScheduled(env);
+    await paperWatchScheduled(env).catch(e => console.error("paper watch failed", e?.message));
   }
 };
