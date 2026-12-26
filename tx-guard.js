@@ -19,6 +19,8 @@ const COMPUTE_BUDGET_PROGRAM_ID = "ComputeBudget111111111111111111111111111111";
 const ASSOCIATED_TOKEN_PROGRAM_ID = programManifest.PROGRAM_IDS.associatedToken;
 const CLASSIC_TOKEN_PROGRAM_ID = programManifest.PROGRAM_IDS.classicToken;
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+const LIGHTHOUSE_PROGRAM_ID = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
+const U64_MAX = (1n << 64n) - 1n;
 const DEFAULT_MAX_PRIORITY_FEE_LAMPORTS = 1000000;
 const MAX_COMPUTE_UNIT_LIMIT = 1400000;
 
@@ -144,7 +146,13 @@ function cloneAndFreezeConfig(input) {
     }
   }
 
+  let netOutputPostcondition = null;
+  if (input.netOutputPostcondition !== undefined) {
+    netOutputPostcondition = cloneNetOutputPostcondition(input.netOutputPostcondition);
+  }
+
   return deepFreeze({
+    netOutputPostcondition,
     walletPublicKey,
     systemProgramId,
     allowedProgramIds,
@@ -154,6 +162,37 @@ function cloneAndFreezeConfig(input) {
     maxPriorityFeeLamports,
     addressLookupTables
   });
+}
+
+/*
+ * Optional bot-supplied post-condition. Every value must come from the bot's own
+ * policy and account reads, never from the transaction being inspected.
+ */
+function cloneNetOutputPostcondition(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("netOutputPostcondition must be an object");
+  }
+  const destinationTokenAccount = String(input.destinationTokenAccount || "");
+  decodeBase58(destinationTokenAccount);
+  const destinationMint = String(input.destinationMint || "");
+  decodeBase58(destinationMint);
+  const amount = name => {
+    const value = input[name];
+    if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,19})$/.test(value) || BigInt(value) > U64_MAX) {
+      throw new Error("netOutputPostcondition." + name + " must be a u64 decimal string");
+    }
+    return BigInt(value);
+  };
+  const preBalance = amount("preBalance");
+  const minNetOut = amount("minNetOut");
+  if (minNetOut === 0n) throw new Error("netOutputPostcondition.minNetOut must be greater than zero");
+  if (preBalance + minNetOut > U64_MAX) throw new Error("netOutputPostcondition balance threshold exceeds u64");
+  return {
+    destinationTokenAccount,
+    destinationMint,
+    preBalance: preBalance.toString(),
+    minNetOut: minNetOut.toString()
+  };
 }
 
 function readShortVec(bytes, state) {
@@ -397,8 +436,25 @@ function inspectSystemInstruction(instruction, keys, privileges, config) {
  */
 function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
   const swapPosition = parsed.instructions.indexOf(swapInstruction);
+  const postcondition = config.netOutputPostcondition;
+  if (postcondition) {
+    if (swap.instruction !== "route_v2" ||
+        swap.userDestinationTokenAccount !== postcondition.destinationTokenAccount ||
+        swap.destinationMint !== postcondition.destinationMint ||
+        swap.destinationMint === WRAPPED_SOL_MINT ||
+        swap.sourceTokenAccount === swap.userDestinationTokenAccount ||
+        swap.optionalDestinationTokenAccount) {
+      throw new Error("net output post-condition does not match a supported route_v2 destination");
+    }
+    // Exactly one assertion, immediately after the swap, so nothing runs between them.
+    const next = parsed.instructions[swapPosition + 1];
+    if (!next || parsed.accountKeys[next.programIdIndex] !== LIGHTHOUSE_PROGRAM_ID) {
+      throw new Error("net output post-condition must immediately follow route_v2");
+    }
+  }
   if (parsed.instructions.length === 1) {
     return {
+      netOutputPostconditionPresent: false,
       surroundingInstructions: [],
       priorityFeeLamports: "0",
       ataAddressDerivationVerified: false,
@@ -420,6 +476,7 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
   let swapSeen = false;
   let createdTemporaryWsolSource = false;
   let closedTemporaryWsolSource = false;
+  let postconditionSeen = false;
 
   const readUint = bytes => bytes.reduceRight((n, byte) => (n << 8n) | BigInt(byte), 0n);
   const requirePrivilege = (accountIndex, { signer, writable }, label) => {
@@ -451,6 +508,21 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
       requirePrivilege(instruction.accountIndexes[0], { signer: false, writable: true }, "SyncNative account");
       pendingSync = null;
       summary.push("syncNative");
+    } else if (programId === LIGHTHOUSE_PROGRAM_ID && postcondition &&
+        position === swapPosition + 1) {
+      // Borsh: AssertTokenAccount (9), LogLevel::Silent (0),
+      // TokenAccountAssertion::Amount (2), u64 LE, IntegerOperator >= (4).
+      if (instruction.accountIndexes.length !== 1 || data.length !== 12 ||
+          data[0] !== 9 || data[1] !== 0 || data[2] !== 2 || data[11] !== 4 ||
+          accounts[0] !== postcondition.destinationTokenAccount ||
+          readUint(data.subarray(3, 11)) !==
+            BigInt(postcondition.preBalance) + BigInt(postcondition.minNetOut)) {
+        throw new Error("Lighthouse assertion does not match the configured net output post-condition");
+      }
+      // The swap writes this account, so the message-level privilege is writable.
+      requirePrivilege(instruction.accountIndexes[0], { signer: false, writable: true }, "asserted destination");
+      postconditionSeen = true;
+      summary.push("assertMinimumDestinationBalance");
     } else if (programId === COMPUTE_BUDGET_PROGRAM_ID && beforeSwap &&
         instruction.accountIndexes.length === 0) {
       if (data.length === 5 && data[0] === 2 && unitLimit === null) {
@@ -543,6 +615,7 @@ function inspectSurroundingInstructions(parsed, swapInstruction, swap, config) {
     throw new Error("priority fee exceeds configured maximum");
   }
   return {
+    netOutputPostconditionPresent: postconditionSeen,
     surroundingInstructions: summary,
     priorityFeeLamports: priorityFee.toString(),
     // The ATA program validates its PDA during execution; this inspection
