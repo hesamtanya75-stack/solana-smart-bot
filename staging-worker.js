@@ -11,6 +11,7 @@ export { LoginLimiter } from "./login-limiter.js";
 import { liveStatus } from "./live-trading.js";
 import programManifest from "./program-manifest.js";
 import { labStub } from "./strategy-lab.js";
+import { okxStatus } from "./okx.js";
 export { StrategyLab } from "./strategy-lab.js";
 
 
@@ -175,6 +176,12 @@ export default {
     }
     if (path === "/api/paper/status" || path === "/api/paper/start" || path === "/api/paper/stop" || path === "/api/paper/reset" || path === "/api/paper/watch") {
       return paperApi(request, env, path);
+    }
+    if (path === "/api/okx") {
+      // Read-only OKX check: balances and a price quote, never an order.
+      if (request.method !== "GET") return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
+      if (!await paperSession(request, env)) return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+      return jsonResponse({ ok: true, ...(await okxStatus(env)) });
     }
     if (path === "/api/lab") {
       if (request.method !== "GET") return jsonResponse({ ok: false, error: "Method not allowed" }, 405);

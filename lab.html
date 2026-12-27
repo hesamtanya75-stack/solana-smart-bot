@@ -12,6 +12,11 @@ body{font-family:system-ui,sans-serif;background:#0f1218;color:#e8eaf0;margin:0;
 <body>
 <h2>تاقیگەی ستراتیژی <small>(تەنها دیمۆ)</small></h2>
 <div id="out">...</div>
+<div class="card">
+<b>OKX (تەنها خوێندنەوە)</b><br>
+<button type="button" onclick="checkOkx()">🔍 پشکنینی پەیوەندی</button>
+<div id="okx" style="white-space:pre-line"></div>
+</div>
 <p><a href="/bot.html">گەڕانەوە بۆ بۆت</a></p>
 <script>
 function add(parent, tag, text, cls) {
@@ -41,6 +46,24 @@ async function load() {
     add(c, "small", "بەبێ ٣ باشترین مامەڵە: $" + s.withoutBest.toFixed(2));
   });
   add(out, "small", "دوایین نوێکردنەوە: " + (d.lastTick ? new Date(d.lastTick).toLocaleTimeString() : "—") + " · " + d.info);
+}
+async function checkOkx() {
+  var box = document.getElementById("okx"), tok = "";
+  try { tok = sessionStorage.getItem("tok") || localStorage.getItem("ssb_token") || ""; } catch (e) {}
+  box.textContent = "...";
+  try {
+    var r = await fetch("/api/okx", { headers: { Authorization: "Bearer " + tok }, cache: "no-store" });
+    if (r.status === 401) { box.textContent = "سەرەتا لە لاپەڕەی بۆت بچۆ ژوورەوە."; return; }
+    var d = await r.json();
+    var line = function (name, x, good) {
+      if (!x || !x.configured) return name + ": کلیل دانەنراوە";
+      return name + ": " + (x.ok ? "✅ " + good(x) : "❌ " + x.error);
+    };
+    box.textContent = [
+      line("ئاڵوگۆڕ", d.exchange, function (x) { return x.balances.map(function (b) { return b.amount + " " + b.ccy; }).join("، ") || "باڵانس سفرە"; }),
+      line("DEX (0.01 SOL)", d.dex, function (x) { return "OKX " + x.okxUsdc + " / Jupiter " + (x.jupiterUsdc == null ? "—" : x.jupiterUsdc) + " USDC"; })
+    ].join("\n");
+  } catch (e) { box.textContent = "هەڵە لە پەیوەندی"; }
 }
 load(); setInterval(load, 30000);
 </script>
