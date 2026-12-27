@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ckb" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تاقیگەی ستراتیژی</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f1218;color:#e8eaf0;margin:0;padding:14px}
+.card{background:#1a1f29;border-radius:12px;padding:12px;margin:10px 0}
+.up{color:#3ddc84}.down{color:#ff6b6b}small{color:#9aa3b5}a{color:#7ab7ff}
+</style>
+</head>
+<body>
+<h2>تاقیگەی ستراتیژی <small>(تەنها دیمۆ)</small></h2>
+<div id="out">...</div>
+<p><a href="/bot.html">گەڕانەوە بۆ بۆت</a></p>
+<script>
+function add(parent, tag, text, cls) {
+  var e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls;
+  parent.appendChild(e); return e;
+}
+async function load() {
+  var out = document.getElementById("out"), tok = "";
+  try { tok = sessionStorage.getItem("tok") || localStorage.getItem("ssb_token") || ""; } catch (e) {}
+  var d, status;
+  try {
+    var r = await fetch("/api/lab", { headers: { Authorization: "Bearer " + tok }, cache: "no-store" });
+    status = r.status; d = await r.json();
+  } catch (e) { out.textContent = "هەڵە لە پەیوەندی"; return; }
+  out.textContent = "";
+  if (status === 401) { add(out, "p", "سەرەتا لە لاپەڕەی بۆت بچۆ ژوورەوە، پاشان بگەڕێوە ئێرە."); return; }
+  if (!d.ok) { add(out, "p", d.error || "هەڵە"); return; }
+  if (!d.started) { add(out, "p", "هێشتا دەستی پێنەکردووە. دوو خولەک چاوەڕێ بکە."); return; }
+  add(out, "p", "ڕۆژ: " + d.days.toFixed(1) + " لە " + d.need.days +
+    (d.solChange == null ? "" : " · SOL لە هەمان ماوەدا: " + d.solChange.toFixed(1) + "%"));
+  d.strategies.forEach(function (s) {
+    var c = add(out, "div", "", "card");
+    add(c, "b", s.title + (s.passed ? " ✅ مەرجەکەی بڕی" : ""));
+    add(c, "div", "داخراو: " + s.closed + " لە " + d.need.closed + " · کراوە: " + s.open +
+      " · بردنەوە: " + (s.closed ? Math.round(s.wins / s.closed * 100) : 0) + "%");
+    add(c, "div", "قازانج/زیان: $" + s.net.toFixed(2), s.net > 0 ? "up" : s.net < 0 ? "down" : "");
+    add(c, "small", "بەبێ ٣ باشترین مامەڵە: $" + s.withoutBest.toFixed(2));
+  });
+  add(out, "small", "دوایین نوێکردنەوە: " + (d.lastTick ? new Date(d.lastTick).toLocaleTimeString() : "—") + " · " + d.info);
+}
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

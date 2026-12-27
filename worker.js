@@ -836,6 +836,10 @@ async function inspectMint(mint, env) {
 
   // Smarter entry filters (momentum / chasing / thin liquidity).
   const ageMin = market.pairCreatedAt ? (Date.now() - Number(market.pairCreatedAt)) / 60000 : NaN;
+  // Fail closed: the backup price sources have no age / 1h data, so the checks below would be skipped silently.
+  if (!Number.isFinite(ageMin) || market.priceChange?.h1 == null || !market.txns?.h1) {
+    reasons.push("Pair age or 1h data missing (momentum checks cannot run)");
+  }
   if (Number.isFinite(ageMin) && ageMin < MIN_AGE_MIN) {
     reasons.push("Pair younger than " + MIN_AGE_MIN + " min (too early)");
   }

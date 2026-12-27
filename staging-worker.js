@@ -10,6 +10,8 @@ import { limitedLogin } from "./login-limiter.js";
 export { LoginLimiter } from "./login-limiter.js";
 import { liveStatus } from "./live-trading.js";
 import programManifest from "./program-manifest.js";
+import { labStub } from "./strategy-lab.js";
+export { StrategyLab } from "./strategy-lab.js";
 
 
 // Isolated Paper Trading control plane. This engine is monitor-only until
@@ -174,6 +176,13 @@ export default {
     if (path === "/api/paper/status" || path === "/api/paper/start" || path === "/api/paper/stop" || path === "/api/paper/reset" || path === "/api/paper/watch") {
       return paperApi(request, env, path);
     }
+    if (path === "/api/lab") {
+      if (request.method !== "GET") return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
+      if (!await paperSession(request, env)) return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
+      const lab = labStub(env);
+      if (!lab) return jsonResponse({ ok: false, error: "STRATEGY_LAB binding missing" }, 503);
+      return jsonResponse({ ok: true, ...(await (await lab.fetch("https://lab/status")).json()) });
+    }
     if (path === "/live/status" && request.method === "GET") {
       return readOnlyLiveStatus(request, env);
     }
@@ -230,6 +239,9 @@ export default {
     return limitedLogin(request, env, () => base.fetch(request, env, ctx));
   },
   async scheduled(controller, env, ctx) {
+    // Paper-only strategy lab; a failure here must not stop the paper bot.
+    const lab = labStub(env);
+    if (lab && ctx?.waitUntil) ctx.waitUntil(lab.fetch("https://lab/tick").catch(e => console.error("lab failed", e?.message)));
     await paperScheduled(env);
     await paperWatchScheduled(env).catch(e => console.error("paper watch failed", e?.message));
     // Server-side paper buying and selling; paper only, never live-worker.

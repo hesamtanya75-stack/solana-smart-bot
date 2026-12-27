@@ -28,9 +28,15 @@
     ]
   },
   "durable_objects": {
-    "bindings": [{ "name": "LOGIN_LIMITER", "class_name": "LoginLimiter" }]
+    "bindings": [
+      { "name": "LOGIN_LIMITER", "class_name": "LoginLimiter" },
+      { "name": "STRATEGY_LAB", "class_name": "StrategyLab" }
+    ]
   },
-  "migrations": [{ "tag": "login-limiter-v1", "new_sqlite_classes": ["LoginLimiter"] }],
+  "migrations": [
+    { "tag": "login-limiter-v1", "new_sqlite_classes": ["LoginLimiter"] },
+    { "tag": "strategy-lab-v1", "new_sqlite_classes": ["StrategyLab"] }
+  ],
   "kv_namespaces": [
     {
       "binding": "BOT_STATE",
