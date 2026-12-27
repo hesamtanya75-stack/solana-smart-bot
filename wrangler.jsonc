@@ -26,6 +26,10 @@
       "id": "f51746fea25e4b56a28bdcf2aa9b4065"
     }
   ],
+  "durable_objects": {
+    "bindings": [{ "name": "LIVE_GUARD", "class_name": "LiveGuard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveGuard"] }],
   "triggers": {
     "crons": [
       "* * * * *"

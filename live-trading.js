@@ -11,7 +11,7 @@
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 // With a JUPITER_API_KEY secret (free at portal.jup.ag) the official api.jup.ag gateway is used; otherwise the keyless lite-api (being phased out by Jupiter).
 const jupBase = env => (env && String(env.JUPITER_API_KEY || "").trim()) ? "https://api.jup.ag/swap/v1" : "https://lite-api.jup.ag/swap/v1";
-import { shadowCheck } from "./presign-check.js";
+import { shadowCheck, blockingWarnings } from "./presign-check.js";
 
 export const LIVE = {
   MIN_RESERVE_LAMPORTS: 20_000_000,  // keep 0.02 SOL for fees before buying
@@ -163,7 +163,8 @@ async function jupQuote(env, inMint, outMint, amount, slippageBps = LIVE.SLIPPAG
   return r.json();
 }
 // isSell = true: higher slippage + priority fee and a much looser price-impact limit, so exits do not get stuck.
-async function jupSwap(env, wallet, inputMint, outputMint, amount, isSell = false) {
+// onSigned runs after signing and BEFORE sending, so a trade is recorded even if sending times out.
+async function jupSwap(env, wallet, inputMint, outputMint, amount, isSell = false, onSigned = null) {
   const quote = await jupQuote(env, inputMint, outputMint, amount, isSell ? LIVE.SELL_SLIPPAGE_BPS : LIVE.SLIPPAGE_BPS);
   const maxImpact = isSell ? LIVE.SELL_MAX_PRICE_IMPACT : LIVE.MAX_PRICE_IMPACT;
   if (Number(quote.priceImpactPct || 0) > maxImpact) throw new Error("price impact too high");
@@ -178,15 +179,24 @@ async function jupSwap(env, wallet, inputMint, outputMint, amount, isSell = fals
   if (!s.ok) throw new Error("Jupiter swap HTTP " + s.status);
   const { swapTransaction } = await s.json();
   if (!swapTransaction) throw new Error("Jupiter returned no transaction");
-  // Phase 1: log-only safety check. It never blocks the trade.
-  await shadowCheck(swapTransaction, {
+  // Safety check: a blocked transaction is never signed.
+  const warnings = await shadowCheck(swapTransaction, {
     wallet: wallet.address, isSell, amount: String(amount), inputMint, outputMint, env, rpc, b58: b58encode,
     minOut: quote.otherAmountThreshold,
     maxPriorityLamports: isSell ? LIVE.SELL_PRIORITY_LAMPORTS : LIVE.BUY_PRIORITY_LAMPORTS
   });
+  const blocked = blockingWarnings(warnings, isSell);
+  if (blocked.length) throw new Error("blocked by presign check: " + blocked.join(" | ").slice(0, 160));
   const signed = await signAndEncode(swapTransaction, wallet);
-  const sig = await rpc("sendTransaction",
-    [signed, { encoding: "base64", skipPreflight: false, maxRetries: 3, preflightCommitment: "confirmed" }], env);
+  const sig = b58encode(Uint8Array.from(atob(signed), c => c.charCodeAt(0)).slice(1, 65));
+  if (onSigned) await onSigned(sig, Number(quote.outAmount || 0));
+  try {
+    await rpc("sendTransaction",
+      [signed, { encoding: "base64", skipPreflight: false, maxRetries: 3, preflightCommitment: "confirmed" }], env);
+  } catch (e) {
+    // It may still have reached the network: fall through and ask for its status.
+    console.error("send failed", sig, String(e?.message || e).slice(0, 160));
+  }
   const status = await confirmSig(sig, env);
   return { sig, status, outAmount: Number(quote.outAmount || 0) };
 }
@@ -195,6 +205,14 @@ async function tokenBalanceRaw(owner, mint, env) {
   let total = 0n;
   for (const a of r?.value || []) total += BigInt(a?.account?.data?.parsed?.info?.tokenAmount?.amount || "0");
   return total;
+}
+// SOL that really arrived in our wallet (fee already subtracted); the quote is only the fallback.
+async function receivedByTx(sig, env, fallback) {
+  try {
+    const tx = await rpc("getTransaction", [sig, { encoding: "json", commitment: "confirmed", maxSupportedTransactionVersion: 0 }], env);
+    const delta = Number(tx.meta.postBalances[0]) - Number(tx.meta.preBalances[0]);
+    return Number.isFinite(delta) ? Math.max(0, delta) : fallback;
+  } catch { return fallback; }
 }
 async function solBalanceLamports(address, env) {
   const r = await rpc("getBalance", [address, { commitment: "confirmed" }], env);
@@ -209,6 +227,13 @@ export async function checkSafety(env, mint) {
   if (!info) return "not a valid token mint";
   if (info.mintAuthority) return "mint authority not revoked";
   if (info.freezeAuthority) return "freeze authority not revoked";
+  for (const x of info.extensions || []) {
+    if (["transferFeeConfig", "nonTransferable", "pausableConfig"].includes(x.extension) ||
+        (x.extension === "transferHook" && x.state?.programId) ||
+        (x.extension === "permanentDelegate" && x.state?.delegate) ||
+        (x.extension === "defaultAccountState" && x.state?.accountState === "frozen"))
+      return "dangerous token extension: " + x.extension;
+  }
   const supply = Number(info.supply);
   if (!(supply > 0)) return "zero supply";
 
@@ -228,8 +253,49 @@ export async function checkSafety(env, mint) {
 // ---------- state (KV) ----------
 const DEFAULT_LIVE = { positions: [], halted: false, haltReason: "", day: "", buysToday: 0,
   consecutiveLosses: 0, lossToday: 0, enabled: false, buySol: LIVE.BUY_DEFAULT_SOL };
+// LiveGuard (Durable Object): one strongly consistent home for live_state plus a lock, so overlapping
+// cron runs and dashboard buttons cannot buy or sell the same thing twice.
+const LOCK_TTL_MS = 120_000;
+export class LiveGuard {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch(request) {
+    const { op, value, token } = await request.json();
+    const s = this.ctx.storage;
+    let out = {};
+    if (op === "get") out = { value: (await s.get("live_state")) ?? null };
+    else if (op === "put") {
+      // Trade code never overwrites the owner's switches: those change only through "patch".
+      const cur = await s.get("live_state");
+      await s.put("live_state", cur ? { ...value, enabled: cur.enabled, buySol: cur.buySol } : value);
+    } else if (op === "patch") await s.put("live_state", { ...((await s.get("live_state")) ?? value.initial), ...value.fields });
+    else if (op === "lock") {
+      const cur = await s.get("lock");
+      out = { ok: !cur || cur.until <= Date.now() };
+      if (out.ok) await s.put("lock", { token, until: Date.now() + LOCK_TTL_MS });
+    } else if (op === "unlock") {
+      if ((await s.get("lock"))?.token === token) await s.delete("lock");
+    }
+    return Response.json(out);
+  }
+}
+async function guard(env, body) {
+  const stub = env.LIVE_GUARD.get(env.LIVE_GUARD.idFromName("live"));
+  const r = await stub.fetch("https://guard/", { method: "POST", body: JSON.stringify(body) });
+  return r.json();
+}
+const BUSY = "busy: another trade is running";
+async function withLock(env, fn) {
+  if (!env.LIVE_GUARD) return fn();
+  const token = crypto.randomUUID();
+  if (!(await guard(env, { op: "lock", token })).ok) return BUSY;
+  try { return await fn(); }
+  finally { await guard(env, { op: "unlock", token }).catch(() => {}); }
+}
+
 async function readLive(env) {
-  const st = await env.BOT_STATE.get("live_state", "json");
+  let st = null;
+  if (env.LIVE_GUARD) st = (await guard(env, { op: "get" })).value;
+  if (!st) st = await env.BOT_STATE.get("live_state", "json"); // state saved before LiveGuard existed
   return { ...DEFAULT_LIVE, ...(st && typeof st === "object" ? st : {}) };
 }
 async function saveLive(env, st) {
@@ -237,7 +303,8 @@ async function saveLive(env, st) {
   const skip = Math.max(0, st.positions.filter(p => p.sold).length - 100);
   let seen = 0;
   st.positions = st.positions.filter(p => !p.sold || seen++ >= skip);
-  await env.BOT_STATE.put("live_state", JSON.stringify(st));
+  if (env.LIVE_GUARD) await guard(env, { op: "put", value: st });
+  else await env.BOT_STATE.put("live_state", JSON.stringify(st));
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -258,6 +325,11 @@ function applyLossRules(st, pos, receivedLamports) {
 
 // ---------- trading ----------
 export async function liveBuy(env, mint, symbol) {
+  // Without the guard two runs could buy twice, so no buying (selling still works).
+  if (!env.LIVE_GUARD) return "LIVE_GUARD binding missing";
+  return withLock(env, () => buyLocked(env, mint, symbol));
+}
+async function buyLocked(env, mint, symbol) {
   if (env.LIVE_TRADING !== "on") return "live off (master secret)";
   if (!env.LIVE_WALLET_KEY) return "no wallet";
   const st = await readLive(env);
@@ -273,16 +345,30 @@ export async function liveBuy(env, mint, symbol) {
   const wallet = await loadWallet(env);
   const bal = await solBalanceLamports(wallet.address, env);
   if (bal < buyLamports + LIVE.MIN_RESERVE_LAMPORTS) return "wallet balance too low";
-  const res = await jupSwap(env, wallet, SOL_MINT, mint, buyLamports, false);
-  if (res.status === "failed") return "buy tx failed";
-  st.positions.push({ mint, symbol: symbol || "", spentLamports: buyLamports, expectedOut: res.outAmount,
-    buySig: res.sig, status: res.status, boughtAt: Date.now(), sold: false, peakRatio: 1 });
-  st.buysToday++;
-  await saveLive(env, st);
-  return "bought " + res.status;
+  // Re-read before every save: the owner may have changed settings while the swap was running.
+  const res = await jupSwap(env, wallet, SOL_MINT, mint, buyLamports, false, async (sig, out) => {
+    const now = await readLive(env);
+    if (!now.enabled || now.halted) throw new Error("stopped by owner before sending");
+    if (now.day !== today()) { now.day = today(); now.buysToday = 0; now.lossToday = 0; }
+    now.positions.push({ mint, symbol: symbol || "", spentLamports: buyLamports, expectedOut: out,
+      buySig: sig, status: "unconfirmed", boughtAt: Date.now(), sold: false, peakRatio: 1 });
+    now.buysToday++;
+    await saveLive(env, now);
+  });
+  const after = await readLive(env);
+  const pos = after.positions.find(p => p.buySig === res.sig);
+  if (pos) {
+    pos.status = res.status;
+    if (res.status === "failed") { pos.sold = true; pos.soldAt = Date.now(); pos.receivedLamports = null; pos.note = "buy tx failed"; }
+    await saveLive(env, after);
+  }
+  return res.status === "failed" ? "buy tx failed" : "bought " + res.status;
 }
 
 export async function liveSell(env, mint) {
+  return withLock(env, () => sellLocked(env, mint));
+}
+async function sellLocked(env, mint) {
   if (!env.LIVE_WALLET_KEY) return "no wallet";
   const st = await readLive(env);
   const pos = st.positions.find(p => p.mint === mint && !p.sold);
@@ -297,33 +383,42 @@ export async function liveSell(env, mint) {
         const s = r?.value?.[0];
         if (s && !s.err && (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized")) {
           pos.sold = true; pos.sellSig = pos.pendingSell.sig; pos.soldAt = Date.now();
-          pos.receivedLamports = pos.pendingSell.out; delete pos.pendingSell;
+          pos.receivedLamports = await receivedByTx(pos.sellSig, env, pos.pendingSell.out); delete pos.pendingSell;
           applyLossRules(st, pos, pos.receivedLamports);
           await saveLive(env, st);
           return "sold";
         }
       } catch (e) { /* fall through */ }
     }
-    if (pos.status === "unconfirmed" && Date.now() - pos.boughtAt < 3 * 60 * 1000) return "waiting for buy";
+    // A lagging RPC node can show 0 right after a buy, so never close a position younger than 3 minutes.
+    if (Date.now() - pos.boughtAt < 3 * 60 * 1000) return "waiting for buy";
     pos.sold = true; pos.note = "no token balance (buy never landed)"; pos.soldAt = Date.now();
     await saveLive(env, st);
     return "closed empty";
   }
-  const res = await jupSwap(env, wallet, mint, SOL_MINT, raw.toString(), true);
-  if (res.status !== "confirmed") {
-    if (res.status === "unconfirmed") { pos.pendingSell = { sig: res.sig, out: res.outAmount }; await saveLive(env, st); }
-    return "sell " + res.status + " (will retry)";
-  }
-  pos.sold = true; pos.sellSig = res.sig; pos.soldAt = Date.now(); pos.receivedLamports = res.outAmount;
-  delete pos.pendingSell;
-  applyLossRules(st, pos, res.outAmount);
-  await saveLive(env, st);
+  const res = await jupSwap(env, wallet, mint, SOL_MINT, raw.toString(), true, async (sig, out) => {
+    const now = await readLive(env);
+    const p = now.positions.find(x => x.mint === mint && !x.sold);
+    if (p) { p.pendingSell = { sig, out }; await saveLive(env, now); }
+  });
+  if (res.status !== "confirmed") return "sell " + res.status + " (will retry)";
+  const received = await receivedByTx(res.sig, env, res.outAmount);
+  const now = await readLive(env);
+  const p = now.positions.find(x => x.mint === mint && !x.sold);
+  if (!p) return "sold";
+  p.sold = true; p.sellSig = res.sig; p.soldAt = Date.now(); p.receivedLamports = received;
+  delete p.pendingSell;
+  applyLossRules(now, p, received);
+  await saveLive(env, now);
   return "sold";
 }
 
 // Counts a failed exit attempt; after ABANDON_AFTER_MS of failures the position is written off
 // (the tokens stay in the wallet) so it stops occupying one of the MAX_OPEN slots.
 async function bumpSellFail(env, mint) {
+  await withLock(env, () => bumpLocked(env, mint));
+}
+async function bumpLocked(env, mint) {
   const st = await readLive(env);
   const pos = st.positions.find(p => p.mint === mint && !p.sold);
   if (!pos) return;
@@ -371,11 +466,11 @@ export async function liveSweep(env) {
       let result = "";
       try { result = await liveSell(env, pos.mint); console.info("live sell", exit, pos.mint, result); }
       catch (e) { result = "error: " + String(e?.message || e).slice(0, 100); console.error("live sell failed", pos.mint, result); }
-      if (!/^(sold|closed empty|waiting for buy)/.test(result)) await bumpSellFail(env, pos.mint);
+      if (!/^(sold|closed empty|waiting for buy|busy)/.test(result)) await bumpSellFail(env, pos.mint);
     }
   }
   // Persist new peaks (re-read first: liveSell may have changed the state meanwhile).
-  if (peaks.size) {
+  if (peaks.size) await withLock(env, async () => {
     const fresh = await readLive(env);
     let changed = false;
     for (const p of fresh.positions) {
@@ -383,7 +478,7 @@ export async function liveSweep(env) {
       if (v && !p.sold && v > Number(p.peakRatio || 1)) { p.peakRatio = v; changed = true; }
     }
     if (changed) await saveLive(env, fresh);
-  }
+  });
 }
 
 // Emergency: sell every open live position right now.
@@ -435,12 +530,16 @@ export async function setLiveSettings(env, body) {
     if (body.enabled && !env.LIVE_WALLET_KEY) throw new Error("LIVE_WALLET_KEY is missing");
     st.enabled = body.enabled;
   }
-  await saveLive(env, st);
+  await saveOwner(env, st, { enabled: st.enabled, buySol: st.buySol });
 }
 export async function resumeLive(env) {
   const st = await readLive(env);
-  st.halted = false; st.haltReason = ""; st.consecutiveLosses = 0;
-  await saveLive(env, st);
+  const fields = { halted: false, haltReason: "", consecutiveLosses: 0 };
+  await saveOwner(env, { ...st, ...fields }, fields);
+}
+async function saveOwner(env, st, fields) {
+  if (env.LIVE_GUARD) await guard(env, { op: "patch", value: { initial: st, fields } });
+  else await saveLive(env, st);
 }
 
 // ---------- send SOL (System Program transfer) ----------

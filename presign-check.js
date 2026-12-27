@@ -1,4 +1,5 @@
-// Phase 1 "shadow" check of a Jupiter swap BEFORE it is signed: it only logs, it never blocks a trade.
+// Check of a Jupiter swap BEFORE it is signed. It returns warnings; live-trading.js blocks the trade on them
+// (every warning blocks a BUY; only clear theft signals block a SELL, so exits do not get stuck).
 // Read the result in Cloudflare logs: search for "presign".
 
 const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
@@ -8,7 +9,7 @@ const ATA = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const JUPITER = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const KNOWN = new Set([...TOKEN_PROGRAMS, SYSTEM, BUDGET, ATA, JUPITER]);
 const RENT_AND_FEE_ALLOWANCE = 5_000_000; // 0.005 SOL: token account rent plus base fee
-const SIM_TIMEOUT_MS = 2500;
+const SIM_TIMEOUT_MS = 5000;
 
 const uint = (bytes, at, len) => {
   let v = 0n;
@@ -103,7 +104,13 @@ async function simulateBuy(parsed, txB64, { wallet, amount, outputMint, minOut, 
   return warnings;
 }
 
-// Never throws and never changes the trade.
+// Warnings that block even a sell: each one means the transaction moves or delegates our funds.
+export const SELL_BLOCKERS = /^(token approval|token authority change|direct token transfer|account closed to another address|SOL transfer larger|fee payer is not|more than one signer|priority fee too high)/;
+export function blockingWarnings(warnings, isSell) {
+  return isSell ? warnings.filter(w => SELL_BLOCKERS.test(w)) : warnings;
+}
+
+// Never throws and never changes the transaction.
 export async function shadowCheck(txB64, context) {
   let timer;
   const label = context.isSell ? "sell" : "buy";

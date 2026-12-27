@@ -1272,63 +1272,6 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, build: BUILD_ID, frontend: "premium-dashboard-v2", asset: "index.html" });
     }
-    if (url.pathname === "/login-diagnostics" && request.method === "GET") {
-      const result = {
-        worker: true,
-        passwordSecretConfigured: typeof env.BOT_LOGIN_PASSWORD === "string" && env.BOT_LOGIN_PASSWORD.length > 0,
-        kvBindingConfigured: !!env.BOT_STATE,
-        kvRead: false,
-        kvWrite: false,
-        kvDelete: false
-      };
-      if (env.BOT_STATE) {
-        const key = "login_diagnostic:" + crypto.randomUUID();
-        let stage = "read";
-        try {
-          await env.BOT_STATE.get(key);
-          result.kvRead = true;
-          stage = "write";
-          await env.BOT_STATE.put(key, "ok", { expirationTtl: 60 });
-          result.kvWrite = true;
-          stage = "delete";
-          await env.BOT_STATE.delete(key);
-          result.kvDelete = true;
-        } catch (error) {
-          const message = String(error?.message || error || "Unknown KV error");
-          console.error("Login diagnostics KV error", { stage, name: String(error?.name || "Error"), message });
-          result.kvErrorStage = stage;
-          result.kvErrorName = String(error?.name || "Error").slice(0, 80);
-          result.kvErrorMessage = message.slice(0, 240);
-        }
-      }
-      return json(result);
-    }
-    if (url.pathname === "/asset-check" && request.method === "GET") {
-      try {
-        const assetUrl = new URL("/index.html", request.url);
-        const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
-        const html = await asset.clone().text();
-        return json({ ok: asset.ok, status: asset.status, contentType: asset.headers.get("Content-Type"), bytes: new TextEncoder().encode(html).length, hasDashboardTitle: html.includes("پشکنەری زیرەکی کۆینی سولانا"), hasPremiumDesign: html.includes("SOLANA SMART BOT · FINAL PREMIUM DASHBOARD V2"), hasFinalPurpleGlass: html.includes('id="SB_FINAL_PURPLE_GLASS"'), hasOldClaudeSkin: html.includes("SB_CLAUDE_SKIN"), hasLegacyPremiumSection: html.includes("FINAL PREMIUM DASHBOARD V2"), styleTags: [...html.matchAll(/<style\b[^>]*>/gi)].map(match => match[0]), hasLoginPanel: html.includes("serverLogin") });
-      } catch (error) {
-        return json({ ok: false, error: String(error?.message || error) }, 500);
-      }
-    }
-    if (url.pathname === "/dashboard-test" && request.method === "GET") {
-      const assetUrl = new URL("/index.html", request.url);
-      const asset = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
-      if (!asset.ok) return new Response("Dashboard asset unavailable", { status: 502 });
-      let html = await asset.text();
-      const probe = `<div id="sb-page-probe" style="position:fixed;z-index:2147483647;left:8px;right:8px;bottom:8px;padding:12px;border:2px solid #27e7d3;border-radius:12px;background:#07152b;color:#fff;font:12px/1.45 system-ui;direction:ltr;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere">DASHBOARD TEST: checking page and API…</div><script>(function(){var p=document.getElementById("sb-page-probe");var lines=[];function add(s){lines.push(s);p.textContent=lines.join("\\n");}function info(){var w=document.querySelector(".wrap"),h=document.querySelector("header"),l=document.getElementById("serverLogin"),f=document.getElementById("loginForm"),scan=document.getElementById("scan"),disc=document.getElementById("disc");var cs=function(x){if(!x)return "missing";var s=getComputedStyle(x),r=x.getBoundingClientRect();return "display="+s.display+", visibility="+s.visibility+", rect="+Math.round(r.width)+"x"+Math.round(r.height)};add("DASHBOARD TEST: HTML loaded");add("Wrap: "+cs(w));add("Header: "+cs(h));add("Login overlay: "+cs(l));add("Login form: "+cs(f));add("Scan button: "+cs(scan)+", handler="+(scan&&typeof scan.onclick));add("Discover button: "+cs(disc)+", handler="+(disc&&typeof disc.onclick));add("Body text length: "+((document.body.innerText||"").length));}window.addEventListener("error",function(e){add("JAVASCRIPT ERROR: "+e.message+" @ "+e.lineno+":"+e.colno)});window.addEventListener("unhandledrejection",function(e){add("PROMISE ERROR: "+String(e.reason&&e.reason.message||e.reason))});setTimeout(async function(){info();for(var path of ["/api/state","/api/discover"]){try{var controller=new AbortController();var timer=setTimeout(function(){controller.abort()},12000);var res=await fetch(path,{cache:"no-store",signal:controller.signal});clearTimeout(timer);var data=await res.json().catch(function(){return {}});add(path+": HTTP "+res.status+" "+(path==="/api/state"?"balance="+data.balance+", trades="+(Array.isArray(data.trades)?data.trades.length:"?"):"tokens="+(Array.isArray(data.tokens)?data.tokens.length:"?")+(data.error?", error="+data.error:"")));}catch(e){add(path+": FAILED "+String(e.message||e));}}},1200);})();</script>`;
-      html = html.replace(/<body[^>]*>/i, match => match + probe);
-      return new Response(html, {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
-      });
-    }
-    if (url.pathname === "/screen-test" && request.method === "GET") {
-      return new Response("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Screen Test</title><style>html,body{margin:0;min-height:100%;background:#10152b;color:#fff;font:18px system-ui}main{margin:24px auto;padding:24px;max-width:520px;border:2px solid #27e7d3;border-radius:18px;background:linear-gradient(135deg,#24104d,#063b43);text-align:center}h1{color:#27e7d3}p{line-height:1.6}</style></head><body><main><h1>SCREEN TEST OK</h1><p>If you can read this, your browser can display a page from this Worker.</p><p>HTTP route: /screen-test</p></main></body></html>", {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
-      });
-    }
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
         const { password } = await request.json();
