@@ -48,15 +48,27 @@ function transaction(feePayer, tokenAccount, minimum) {
   ]).toString("base64");
 }
 
+// Takes a live token account and a funded fee payer from a recent USDC transaction.
+// getTokenLargestAccounts is avoided because the public endpoint rate-limits it.
 async function findAccounts() {
-  const { value } = await rpc("getTokenLargestAccounts", [USDC_DEVNET]);
-  for (const item of value) {
-    const token = await rpc("getAccountInfo", [item.address, { encoding: "jsonParsed" }]);
-    const owner = token.value?.data?.parsed?.info?.owner;
-    if (!owner) continue;
-    const wallet = await rpc("getAccountInfo", [owner, { encoding: "base64" }]);
-    if (wallet.value?.owner === SYSTEM && wallet.value.lamports > 1_000_000) {
-      return { tokenAccount: item.address, feePayer: owner };
+  const signatures = await rpc("getSignaturesForAddress", [USDC_DEVNET, { limit: 25 }]);
+  for (const { signature, err } of signatures) {
+    if (err) continue;
+    await new Promise(r => setTimeout(r, 1000));
+    const tx = await rpc("getTransaction", [signature, { encoding: "json", maxSupportedTransactionVersion: 0 }]);
+    const balance = tx?.meta?.postTokenBalances?.find(b => b.mint === USDC_DEVNET);
+    if (!balance) continue;
+    const keys = [
+      ...tx.transaction.message.accountKeys,
+      ...(tx.meta.loadedAddresses?.writable ?? []),
+      ...(tx.meta.loadedAddresses?.readonly ?? [])
+    ];
+    const feePayer = keys[0];
+    const tokenAccount = keys[balance.accountIndex];
+    const payer = await rpc("getAccountInfo", [feePayer, { encoding: "base64" }]);
+    const token = await rpc("getAccountInfo", [tokenAccount, { encoding: "base64" }]);
+    if (payer.value?.owner === SYSTEM && payer.value.lamports > 1_000_000 && token.value) {
+      return { tokenAccount, feePayer };
     }
   }
   throw new Error("no suitable devnet token account found");
