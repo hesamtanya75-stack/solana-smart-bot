@@ -528,6 +528,7 @@ body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scroll-p
       <button type="button" role="tab" data-pf="security"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>ئاسایش</span></button>
       <button type="button" role="tab" data-pf="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5H5a2 2 0 0 0 0 4h15v11H5a2 2 0 0 1-2-2V7"/><circle cx="16" cy="14.5" r="1.3"/></svg><span>والێت</span></button>
       <button type="button" role="tab" data-pf="prefs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>هەڵبژاردە</span></button>
+      <button type="button" role="tab" data-pf="colors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.500-2s0-2 1.500-2H18a3 3 0 0 0 3-3c0-6-4-11-9-11z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.500" cy="11" r="1"/></svg><span>ڕەنگەکان</span></button>
     </div>
 
     <!-- overview -->
@@ -676,24 +677,35 @@ body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scroll-p
     </div>
 
     <!-- preferences + data -->
-    <div class="pfx-pane" data-pane="prefs">
+    <div class="pfx-pane" data-pane="colors" hidden>
       <div class="pfx-card">
-        <div class="pfx-h">ڕووکار و تایبەتێتی</div>
         <div class="pfx-row"><span>ڕەنگی سەرەکی</span><div class="pfx-picks sm" id="pfAccents"></div></div>
-        <label class="pfx-row"><span>🙈 شاردنەوەی باڵانسەکان</span><input type="checkbox" class="pfx-sw" id="pfPrivacy"></label>
-        <label class="pfx-row"><span>🔔 ئاگادارکردنەوەی داخستنی مامەڵە</span><input type="checkbox" class="pfx-sw" id="pfNotify"></label>
-        <p class="pfx-note" id="pfNotifyNote">تەنها کاتێک کار دەکات کە ماڵپەڕەکە کراوەیە.</p>
-        <label class="pfx-row"><span>زمان</span><select id="pfLang" style="background:#1b1640;color:#fff;border:1px solid #4c3f91;border-radius:10px;padding:8px 12px;font-size:16px"><option value="ckb">کوردی</option><option value="ar">العربية</option><option value="en">English</option></select></label>
-        <div class="pfx-row"><span>ناوچەی کات</span><b id="pfTimezone" dir="ltr">—</b></div>
+        <div id="clrPresets" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px"></div>
+        <label class="pfx-row"><span>پاشخان</span><input type="color" data-clr="bg" value="#010014" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>کارتەکان</span><input type="color" data-clr="card" value="#0e0b30" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>ڕەنگی سەرەکی</span><input type="color" data-clr="a1" value="#8b5cf6" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>ڕەنگی دووەم</span><input type="color" data-clr="a2" value="#3b82f6" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>نووسین</span><input type="color" data-clr="text" value="#f4f2ff" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>نووسینی لاوەکی</span><input type="color" data-clr="muted" value="#b3afe0" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>لێوارەکان</span><input type="color" data-clr="line" value="#4a2ba8" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>شریتی خوارەوە</span><input type="color" data-clr="nav" value="#12103c" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>ئایکۆنی ناچالاک</span><input type="color" data-clr="icon" value="#9d99d0" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>قازانج</span><input type="color" data-clr="up" value="#22c55e" style="width:52px;height:36px;border:0;background:none"></label>
+        <label class="pfx-row"><span>زیان</span><input type="color" data-clr="down" value="#f43f5e" style="width:52px;height:36px;border:0;background:none"></label>
+        <button type="button" id="clrReset" style="width:100%;min-height:46px;margin-top:10px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px">گەڕانەوە بۆ ڕەنگی بنەڕەت</button>
       </div>
-      <div class="pfx-card">
-        <div class="pfx-h">داتاکانم <em id="pfStorage" dir="ltr"></em></div>
+    </div>
+    <div class="pfx-pane" data-pane="prefs">
+<details class="pfx-card pfx-grp"><summary><span>🌐 زمان و کات</span></summary><label class="pfx-row"><span>زمان</span><select id="pfLang" style="background:#1b1640;color:#fff;border:1px solid #4c3f91;border-radius:10px;padding:8px 12px;font-size:16px"><option value="ckb">کوردی</option><option value="ar">العربية</option><option value="en">English</option></select></label><div class="pfx-row"><span>ناوچەی کات</span><b id="pfTimezone" dir="ltr">—</b></div></details>
+<details class="pfx-card pfx-grp"><summary><span>🔒 تایبەتێتی و ئاگاداری</span></summary><label class="pfx-row"><span>🙈 شاردنەوەی باڵانسەکان</span><input type="checkbox" class="pfx-sw" id="pfPrivacy"></label><label class="pfx-row"><span>🔔 ئاگادارکردنەوەی داخستنی مامەڵە</span><input type="checkbox" class="pfx-sw" id="pfNotify"></label><p class="pfx-note" id="pfNotifyNote">تەنها کاتێک کار دەکات کە ماڵپەڕەکە کراوەیە.</p></details>
+<details class="pfx-card pfx-grp"><summary><span>💾 داتاکانم</span> <em id="pfStorage" dir="ltr"></em></summary>
         <button type="button" class="pfx-btn pri" id="pfExport">⬇️ داگرتنی باکئەپ</button>
         <label class="pfx-btn">⬆️ گەڕاندنەوەی باکئەپ<input type="file" id="pfImport" accept=".json,application/json" hidden></label>
         <button type="button" class="pfx-btn" id="pfCsv">📄 داگرتنی مامەڵەکان (CSV)</button>
         <button type="button" class="pfx-btn dng" id="pfWipe">🗑️ سڕینەوەی داتای ئەم ئامێرە</button>
         <p class="pfx-note">باکئەپ مێژوو، مامەڵە خەیاڵییەکان، ناونیشانەکان و ڕێکخستنی پرۆفایل دەگرێتەوە. تۆکنی چوونەژوورەوەی تێدا نییە.</p>
-      </div>
+      </details>
+<button type="button" class="pfx-btn" id="pfMore">⚙️ ڕێکخستنی تر</button>
     </div>
     <p id="pfMsg" role="status" aria-live="polite"></p>
   </section>
@@ -4475,6 +4487,175 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
   })});
 })();
 </script>
-<script src="/i18n.js"></script>
+<style id="nav-v3">
+nav.bar>div,nav.bar>div.wl5{gap:2px!important;padding:7px!important;border-radius:30px!important;border:1px solid transparent!important;background:linear-gradient(180deg,#1b1650,#090822) padding-box,linear-gradient(120deg,#8b5cf6,rgba(255,255,255,.08) 35%,rgba(255,255,255,.08) 65%,#14f195) border-box!important;box-shadow:0 14px 34px rgba(0,0,0,.6),0 0 24px rgba(124,77,255,.25)!important}
+nav.bar button{position:relative;min-height:58px;justify-content:center;gap:5px!important;border-radius:22px!important;color:#9d99d0;transition:color .25s,transform .12s;-webkit-tap-highlight-color:transparent}
+nav.bar button::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(150deg,#8b5cf6,#4f46e5 55%,#0ea5e9);box-shadow:0 6px 18px rgba(99,70,255,.6),inset 0 1px 0 rgba(255,255,255,.35);opacity:0;transform:scale(.7);transition:opacity .25s,transform .3s cubic-bezier(.3,1.6,.5,1)}
+nav.bar button::after{content:"";position:absolute;bottom:4px;left:50%;width:0;height:3px;margin-left:-8px;border-radius:3px;background:#14f195;box-shadow:0 0 8px #14f195;transition:width .25s}
+nav.bar button>*{position:relative;z-index:1}
+nav.bar button{isolation:isolate}
+nav.bar button::before{z-index:-1}
+nav.bar button .ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+nav.bar button:active{transform:scale(.92)}
+nav.bar button[aria-selected="true"]{background:none!important;color:#fff!important}
+nav.bar button[aria-selected="true"]::before{opacity:1;transform:scale(1)}
+nav.bar button[aria-selected="true"]::after{width:16px}
+nav.bar button[aria-selected="true"] .ic{transform:translateY(-1px) scale(1.14);filter:drop-shadow(0 0 6px rgba(255,255,255,.55))}
+@media (prefers-reduced-motion:reduce){nav.bar button,nav.bar button::before,nav.bar button::after,nav.bar .ic{transition:none!important}}
+</style>
+<style>.pfx-tabs{grid-template-columns:repeat(6,minmax(0,1fr))!important}.pfx-tabs span{font-size:10px!important}</style>
+<script id="colors">
+(function(){
+  var KEY='ssb_colors',c={};
+  try{c=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){c={}}
+  var st=document.createElement('style');document.head.appendChild(st);
+  var inputs=[].slice.call(document.querySelectorAll('[data-clr]'));
+  function ok(v){return /^#[0-9a-f]{6}$/i.test(v)}
+  function paint(){
+    var o='',r=function(k,sel,prop){if(ok(c[k]))o+=sel+'{'+prop.replace(/\$/g,c[k])+'}'};
+    r('bg','html,body','background:$!important;--bg:$');
+    r('card','.box:not(#profileBox),.pfx-card,.pfx-hero,.wlc,.botcard','background:$!important');
+    r('a1','body #profileBox','--a:$!important');r('a1',':root','--violet:$');
+    r('a2','body #profileBox','--a2:$!important');r('a2',':root','--blue:$');
+    r('a1','nav.bar button::before','background:$!important');
+    r('text','body,#profileBox','color:$!important;--text:$');
+    r('muted','body,#profileBox','--muted:$!important');
+    r('line','body','--line:$!important');r('line','.box:not(#profileBox),.pfx-card,.wlc','border-color:$!important');
+    r('nav','nav.bar>div','background:$!important');
+    r('icon','nav.bar button:not([aria-selected="true"])','color:$!important');
+    r('up',':root','--green:$');r('down',':root','--red:$');
+    st.textContent=o;
+  }
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(c))}catch(e){}paint()}
+  var defs={};
+  inputs.forEach(function(i){var k=i.dataset.clr;defs[k]=i.value;if(ok(c[k]))i.value=c[k];i.addEventListener('input',function(){c[k]=i.value;save()})});
+  function set(v){c=v;inputs.forEach(function(i){i.value=c[i.dataset.clr]||defs[i.dataset.clr]});save()}
+  [['#010014','#0e0b30','#8b5cf6','#3b82f6'],['#000000','#111111','#14f195','#0ea5e9'],['#04121f','#0a2236','#06b6d4','#2563eb'],['#170510','#2a0b1d','#ec4899','#8b5cf6'],['#120c02','#241a06','#f59e0b','#ef4444'],['#02140b','#062818','#22c55e','#14b8a6']].forEach(function(p,n){
+    var b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Theme '+(n+1));
+    b.style.cssText='width:42px;height:42px;border-radius:50%;border:2px solid #fff5;background:linear-gradient(135deg,'+p[2]+','+p[3]+' 50%,'+p[1]+' 50%)';
+    b.onclick=function(){set({bg:p[0],card:p[1],a1:p[2],a2:p[3],nav:p[1]})};
+    document.getElementById('clrPresets').appendChild(b);
+  });
+  document.getElementById('clrReset').onclick=function(){set({})};
+  paint();
+})();
+</script>
+<style id="nav-noset">html body nav.bar>div button[data-go="set"]{display:none!important}html body nav.bar>div.wl5{grid-template-columns:repeat(5,minmax(0,1fr))!important}html body nav.bar>div button{font-size:11px!important}</style>
+<style>.pfx-grp summary{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:800;cursor:pointer;list-style:none}.pfx-grp summary::-webkit-details-marker{display:none}.pfx-grp summary::after{content:"‹";margin-inline-start:auto;font-size:22px;transition:transform .2s}.pfx-grp[open] summary::after{transform:rotate(-90deg)}</style>
+<script>document.getElementById('pfMore').addEventListener('click',function(){var n=document.querySelector('nav.bar button[data-go="set"]');if(n){n.click();window.scrollTo(0,0)}});</script>
+<style>.pfx-fold>.pfx-h{display:flex;align-items:center;gap:8px;min-height:44px;margin:0!important;cursor:pointer}.pfx-fold>.pfx-h::after{content:"‹";margin-inline-start:auto;font-size:22px;transform:rotate(-90deg);transition:transform .2s}.pfx-fold.shut>.pfx-h::after{transform:none}.pfx-fold.shut>:not(.pfx-h){display:none!important}</style>
+<style id="pfx-tidy">
+#profileBox .pfx-pane:not([hidden]){display:flex;flex-direction:column;gap:8px}
+#profileBox .pfx-card{margin:0!important;padding:10px 14px!important;border-radius:18px!important}
+#profileBox .pfx-fold>.pfx-h,#profileBox .pfx-grp>summary{font-size:15px!important}
+#profileBox .pfx-fold:not(.shut)>.pfx-h,#profileBox .pfx-grp[open]>summary{margin-bottom:8px!important;border-bottom:1px solid rgba(160,140,255,.18)}
+</style>
+<script id="fold">
+document.querySelectorAll('#profileBox .pfx-pane').forEach(function(pane){
+  pane.querySelectorAll('.pfx-card').forEach(function(card){
+    var h=card.firstElementChild;
+    if(!h||!h.classList.contains('pfx-h'))return;
+    card.classList.add('pfx-fold');
+    card.classList.add('shut');
+    h.tabIndex=0;h.setAttribute('role','button');
+    function paint(){h.setAttribute('aria-expanded',!card.classList.contains('shut'))}
+    function flip(e){if(e.target.closest('button,a,input,select,label'))return;card.classList.toggle('shut');paint()}
+    h.addEventListener('click',flip);
+    h.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(e)}});
+    paint();
+  });
+});
+</script>
+<script id="i18n">
+(function () {
+  'use strict';
+  var KEY = 'ssb_lang', CURRENT = 'کوردی (سۆرانی)';
+  // [Kurdish, English, Arabic]
+  var ROWS = [
+    ['پشکنین', 'Scan', 'فحص'], ['بۆت', 'Bot', 'البوت'], ['مێژوو', 'History', 'السجل'],
+    ['پرۆفایل', 'Profile', 'الملف الشخصي'], ['ڕێکخستن', 'Settings', 'الإعدادات'],
+    ['بەکارهێنەر', 'User', 'المستخدم'], ['هەژماری ناوخۆیی', 'Local account', 'حساب محلي'],
+    ['دەستکاری ناونیشان', 'Edit address', 'تعديل العنوان'], ['شاردنەوە', 'Hide', 'إخفاء'], ['باکئەپ', 'Backup', 'نسخة احتياطية'],
+    ['مامەڵە', 'Trades', 'الصفقات'], ['ڕێژەی بردن', 'Win rate', 'نسبة الربح'], ['ئاسایش', 'Security', 'الأمان'],
+    ['وێنە هەڵبژێرە', 'Choose photo', 'اختر صورة'], ['گەڕانەوە بۆ پیت', 'Back to initial', 'العودة إلى الحرف'],
+    ['وێنەکە تەنها لەم ئامێرە دەمێنێتەوە و نانێردرێت.', 'The photo stays on this device and is not uploaded.', 'تبقى الصورة على هذا الجهاز ولا تُرسل.'],
+    ['پوختە', 'Summary', 'ملخص'], ['هەژمار', 'Account', 'الحساب'], ['والێت', 'Wallet', 'المحفظة'], ['هەڵبژاردە', 'Preferences', 'التفضيلات'],
+    ['تەواوکردنی پاراستن', 'Complete protection', 'إكمال الحماية'],
+    ['قازانج و زیانی مامەڵە داخراوەکان', 'Profit and loss of closed trades', 'ربح وخسارة الصفقات المغلقة'],
+    ['باشترین', 'Best', 'الأفضل'], ['خراپترین', 'Worst', 'الأسوأ'], ['ناوەند', 'Average', 'المتوسط'],
+    ['پشکنینەکان', 'Scans', 'الفحوصات'], ['دەستکەوتەکان', 'Achievements', 'الإنجازات'], ['دوایین چالاکی', 'Recent activity', 'آخر النشاطات'],
+    ['ناوی پیشاندراو', 'Display name', 'الاسم المعروض'], ['ناو', 'Name', 'الاسم'], ['پاشەکەوتکردنی ناو', 'Save name', 'حفظ الاسم'],
+    ['چوونەژوورەوە', 'Sign in', 'تسجيل الدخول'], ['پەیوەندی', 'Contact', 'التواصل'],
+    ['ئیمەیڵ', 'Email', 'البريد الإلكتروني'], ['ژمارەی مۆبایل', 'Mobile number', 'رقم الهاتف'],
+    ['پاشەکەوتکردنی زانیاری هەژمار', 'Save account info', 'حفظ معلومات الحساب'],
+    ['ناسنامەی هەژمار', 'Account ID', 'معرّف الحساب'], ['کۆپیکردنی ناسنامە', 'Copy ID', 'نسخ المعرّف'],
+    ['جۆری هەژمار', 'Account type', 'نوع الحساب'], ['بەکارهێنەری وێبسایت', 'Website user', 'مستخدم الموقع'],
+    ['ڕووکار و تایبەتێتی', 'Appearance and privacy', 'المظهر والخصوصية'], ['ڕەنگی سەرەکی', 'Accent color', 'اللون الأساسي'],
+    ['شاردنەوەی باڵانسەکان', 'Hide balances', 'إخفاء الأرصدة'],
+    ['ئاگادارکردنەوەی داخستنی مامەڵە', 'Trade close alerts', 'تنبيهات إغلاق الصفقات'],
+    ['تەنها کاتێک کار دەکات کە ماڵپەڕەکە کراوەیە.', 'Works only while the site is open.', 'يعمل فقط عندما يكون الموقع مفتوحاً.'],
+    ['زمان', 'Language', 'اللغة'], ['ناوچەی کات', 'Time zone', 'المنطقة الزمنية'], ['داتاکانم', 'My data', 'بياناتي'],
+    ['داگرتنی باکئەپ', 'Download backup', 'تنزيل النسخة الاحتياطية'], ['گەڕاندنەوەی باکئەپ', 'Restore backup', 'استعادة النسخة الاحتياطية'],
+    ['داگرتنی مامەڵەکان (CSV)', 'Download trades (CSV)', 'تنزيل الصفقات (CSV)'],
+    ['سڕینەوەی داتای ئەم ئامێرە', 'Delete this device’s data', 'حذف بيانات هذا الجهاز'],
+    ['دەرچوون لە هەژماری سێرڤەر', 'Sign out of server account', 'تسجيل الخروج من الخادم']
+  ];
+  ROWS.push(['ڕووکار و زمان', 'Appearance and language', 'المظهر واللغة'], ['هەژمارەکەم', 'My account', 'حسابي'], ['ڕەنگی ئەپ', 'App color', 'لون التطبيق']);
+  ROWS.push.apply(ROWS, [["ڕەنگەکان", "Colors", "الألوان"], ["گەڕانەوە بۆ ڕەنگی بنەڕەت", "Reset colors", "استعادة الألوان الافتراضية"], ["پاشخان", "Background", "الخلفية"], ["کارتەکان", "Cards", "البطاقات"], ["ڕەنگی سەرەکی", "Accent color", "اللون الأساسي"], ["ڕەنگی دووەم", "Second color", "اللون الثاني"], ["نووسین", "Text", "النص"], ["نووسینی لاوەکی", "Secondary text", "النص الثانوي"], ["لێوارەکان", "Borders", "الحدود"], ["شریتی خوارەوە", "Bottom bar", "الشريط السفلي"], ["ئایکۆنی ناچالاک", "Inactive icons", "الأيقونات غير النشطة"], ["قازانج", "Profit", "الربح"], ["زیان", "Loss", "الخسارة"]]);
+  ROWS.push.apply(ROWS, [["زمان و کات", "Language and time", "اللغة والوقت"], ["تایبەتێتی و ئاگاداری", "Privacy and alerts", "الخصوصية والتنبيهات"], ["ڕێکخستنی تر", "More settings", "إعدادات أخرى"]]);
+  var MAP = {}, saved = new WeakMap(), lang = 'ku';
+  ROWS.forEach(function (r) { MAP[r[0]] = { en: r[1], ar: r[2] }; });
+  try { lang = localStorage.getItem(KEY) || 'ku'; } catch (e) {}
+  if (lang !== 'en' && lang !== 'ar') lang = 'ku';
+
+  function node(n) {
+    var p = n.parentElement;
+    if (!p || p.closest('script,style,textarea,[data-noi18n]')) return;
+    var s = saved.get(n);
+    // if the app wrote new text, treat it as the new original
+    if (!s || n.nodeValue !== s.out) s = { src: n.nodeValue, out: n.nodeValue };
+    var m = s.src.match(/^([^\p{L}\p{N}]*)([\s\S]*?)(\s*)$/u);
+    var hit = m && MAP[m[2].replace(/\s+/g, ' ')];
+    s.out = lang !== 'ku' && hit ? m[1] + hit[lang] + m[3] : s.src;
+    saved.set(n, s);
+    if (n.nodeValue !== s.out) n.nodeValue = s.out;
+  }
+  function walk(root) {
+    if (root.nodeType === 3) return node(root);
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) node(n);
+  }
+  function apply() {
+    document.documentElement.lang = lang === 'ku' ? 'ckb' : lang;
+    document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
+    walk(document.body);
+  }
+  function addPicker() {
+    ['pfLang', 'setLang'].forEach(function (id) {
+      var sel = document.getElementById(id);
+      if (!sel) return;
+      sel.value = lang === 'ku' ? 'ckb' : lang;
+      sel.addEventListener('change', function () {
+        lang = sel.value === 'ckb' ? 'ku' : sel.value;
+        try { localStorage.setItem(KEY, sel.value); } catch (e) {}
+        ['pfLang', 'setLang'].forEach(function (o) { var x = document.getElementById(o); if (x) x.value = sel.value; });
+        apply();
+      });
+    });
+  }
+  function start() {
+    addPicker();
+    apply();
+    new MutationObserver(function (list) {
+      list.forEach(function (m) {
+        if (m.type === 'characterData') node(m.target);
+        else m.addedNodes.forEach(walk);
+      });
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
 </body>
 </html>
