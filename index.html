@@ -532,6 +532,24 @@ body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scroll-p
 
     <!-- overview -->
     <div class="pfx-pane" data-pane="home">
+      <div class="pfx-card" id="sysCard">
+        <div class="pfx-h">دۆخی گشتی</div>
+        <div class="pfx-row"><span>بۆتی سێرڤەر</span><b id="sysBot" dir="auto">—</b></div>
+        <div class="pfx-row"><span>باڵانسی خەیاڵی</span><b id="sysBal" dir="auto">—</b></div>
+        <div class="pfx-row"><span>مامەڵەی کراوە</span><b id="sysOpen" dir="auto">—</b></div>
+        <div class="pfx-row"><span>ڕێژەی بردن</span><b id="sysWin" dir="auto">—</b></div>
+        <div class="pfx-row"><span>دوایین کڕین</span><b id="sysLast" dir="auto">—</b></div>
+        <div class="pfx-row"><span>تاقیگەی ستراتیژی (ڕۆژ)</span><b id="sysLab" dir="auto">—</b></div>
+        <div class="pfx-row"><span>باشترین ستراتیژ</span><b id="sysBest" dir="auto">—</b></div>
+        <div class="pfx-row"><span>OKX</span><b id="sysOkx" dir="auto">—</b></div>
+        <div class="pfx-row"><span>کڕینی ڕاستەقینە</span><b id="sysLive" dir="auto">—</b></div>
+        <div class="pfx-row"><span>Google Authenticator</span><b id="sys2fa" dir="auto">—</b></div>
+        <p class="pfx-note" id="sysNote"></p>
+        <div style="display:flex;gap:8px">
+          <button type="button" id="sysRefresh" style="flex:1;padding:12px;border-radius:12px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px">نوێکردنەوە</button>
+          <a href="/lab.html" style="flex:1;padding:12px;border-radius:12px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:center;text-decoration:none">کردنەوەی تاقیگە</a>
+        </div>
+      </div>
       <div class="pfx-card">
         <div class="pfx-h">تەواوکردنی پاراستن <em id="pfScoreTxt"></em></div>
         <div id="pfTodo"></div>
@@ -688,6 +706,31 @@ body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scroll-p
 
   <section class="box full stg" data-t="set">
     <div class="stg-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><div><h2>ڕێکخستن</h2><small>کۆنترۆڵی بەرنامە، هەژمار و وۆڵێت</small></div></div>
+
+    <div id="allSet">
+    <div class="stg-t">ڕووکار و زمان</div>
+    <div style="display:grid;gap:8px;margin-bottom:10px">
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit"><span>🌐 زمان</span><select id="setLang" style="background:#120e30;color:#fff;border:1px solid #4c3f91;border-radius:10px;padding:8px;font-size:16px"><option value="ckb">کوردی</option><option value="ar">العربية</option><option value="en">English</option></select></label>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit"><span>🙈 شاردنەوەی باڵانسەکان</span><input type="checkbox" class="pfx-sw" data-mirror="pfPrivacy"></label>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit"><span>🔔 ئاگادارکردنەوەی داخستنی مامەڵە</span><input type="checkbox" class="pfx-sw" data-mirror="pfNotify"></label>
+      <button type="button" data-act="go:prefs" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">🎨 ڕەنگی ئەپ</button>
+    </div>
+    <div class="stg-t">هەژمارەکەم</div>
+    <div style="display:grid;gap:8px;margin-bottom:10px">
+      <button type="button" data-act="go:account" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">👤 ناو، ئیمەیڵ و مۆبایل</button>
+      <button type="button" data-act="go:security" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">🛡️ ئاسایش، Authenticator و سێشنەکان</button>
+      <button type="button" data-act="go:wallet" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">👛 والێت و OKX</button>
+      <button type="button" data-act="go:home" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">📊 دۆخی گشتی</button>
+      <button type="button" data-act="lab" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">🧪 تاقیگەی ستراتیژی</button>
+    </div>
+    <div class="stg-t">داتاکانم</div>
+    <div style="display:grid;gap:8px;margin-bottom:10px">
+      <button type="button" data-act="click:pfExport" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">⬇️ داگرتنی باکئەپ</button>
+      <button type="button" data-act="click:pfImport" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">⬆️ گەڕاندنەوەی باکئەپ</button>
+      <button type="button" data-act="click:pfCsv" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">📄 داگرتنی مامەڵەکان (CSV)</button>
+      <button type="button" data-act="click:pfWipe" style="width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4c3f91;background:#1b1640;color:#fff;font-size:15px;text-align:start;font-family:inherit">🗑️ سڕینەوەی داتای ئەم ئامێرە</button>
+    </div>
+    </div>
 
     <div class="stg-t">گشتی</div>
     <div class="stg-g">
@@ -4361,6 +4404,75 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
   btn.addEventListener("click",check);
   var tab=document.querySelector('[data-pf="wallet"]');
   if(tab)tab.addEventListener("click",check);
+})();
+</script>
+<script>
+(function(){
+  if(!document.getElementById("sysCard"))return;
+  var busy=false;
+  function set(id,t){var e=document.getElementById(id);if(e)e.textContent=t}
+  function money(n){return (n<0?"-$":"$")+Math.abs(n).toFixed(2)}
+  async function get(path,tok){
+    try{var r=await fetch(path,{headers:{Authorization:"Bearer "+tok},cache:"no-store"});
+      if(r.status===401)return{_auth:false};return r.ok?await r.json():null}catch(e){return null}
+  }
+  async function load(){
+    if(busy)return;busy=true;
+    var tok="";try{tok=sessionStorage.getItem("tok")||localStorage.getItem("ssb_token")||""}catch(e){}
+    try{
+      var res=await Promise.all(["/api/state","/api/lab","/api/okx","/live/status","/api/profile"].map(function(p){return get(p,tok)}));
+      var st=res[0],lab=res[1],okx=res[2],live=res[3],pr=res[4];
+      if(st&&st._auth===false){set("sysNote","سەرەتا بچۆ ژوورەوە.");return}
+      if(st&&st.trades){
+        var open=st.trades.filter(function(t){return !t.sold}),done=st.trades.filter(function(t){return t.sold});
+        var wins=done.filter(function(t){return Number(t.saleValue)>Number(t.amount)}).length;
+        var last=st.trades.map(function(t){return t.boughtAt||""}).sort().pop();
+        set("sysBot",st.autoEnabled&&!st.paused?"چالاک":"ڕاوەستاو");
+        set("sysBal",money(Number(st.balance)));
+        set("sysOpen",String(open.length));
+        set("sysWin",done.length?Math.round(wins/done.length*100)+"%":"—");
+        set("sysLast",last?new Date(last).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—");
+      }
+      var passed=false;
+      if(lab&&lab.started){
+        set("sysLab",Math.floor(lab.days)+" / "+lab.need.days);
+        var best=lab.strategies.slice().sort(function(a,b){return b.net-a.net})[0];
+        passed=lab.strategies.some(function(x){return x.passed});
+        set("sysBest",best?money(best.net):"—");
+      }
+      var x=okx&&okx.exchange;
+      set("sysOkx",x?(x.configured?(x.ok?"✅ بەستراوە":"❌ نەبەستراوە"):"کلیل دانەنراوە"):"—");
+      if(live&&typeof live.masterOn==="boolean")set("sysLive",live.masterOn?"چالاک":"ناچالاک");
+      if(pr&&pr.profile)set("sys2fa",pr.profile.totpEnabled?"چالاکە ✓":"ناچالاکە");
+      set("sysNote",lab&&lab.started&&!passed?"هێشتا هیچ ستراتیژێک قازانجی نەسەلماندووە؛ پارەی ڕاستەقینە مەخە مەترسییەوە.":"");
+    }finally{busy=false}
+  }
+  document.getElementById("sysRefresh").addEventListener("click",load);
+  var tab=document.querySelector('[data-go="profile"]');
+  if(tab)tab.addEventListener("click",load);
+  load();
+})();
+</script>
+<script>
+(function(){
+  var box=document.getElementById("allSet");if(!box)return;
+  var sel=document.getElementById("setLang");
+  try{sel.value=localStorage.getItem("ssb_lang")||"ckb"}catch(e){}
+  sel.addEventListener("change",function(){try{localStorage.setItem("ssb_lang",sel.value)}catch(e){}location.reload()});
+  var mirrors=box.querySelectorAll("[data-mirror]");
+  function sync(){mirrors.forEach(function(m){var o=document.getElementById(m.getAttribute("data-mirror"));if(o)m.checked=o.checked})}
+  mirrors.forEach(function(m){m.addEventListener("change",function(){
+    var o=document.getElementById(m.getAttribute("data-mirror"));if(o&&o.checked!==m.checked)o.click();
+    setTimeout(sync,800)})});
+  var tab=document.querySelector('nav.bar button[data-go="set"]');if(tab)tab.addEventListener("click",sync);
+  sync();
+  box.querySelectorAll("[data-act]").forEach(function(b){b.addEventListener("click",function(){
+    var a=b.getAttribute("data-act").split(":");
+    if(a[0]==="lab"){location.href="/lab.html";return}
+    if(a[0]==="click"){var el=document.getElementById(a[1]);if(el)el.click();return}
+    var nav=document.querySelector('nav.bar button[data-go="profile"]');if(nav)nav.click();
+    var t=document.querySelector('[data-pf="'+a[1]+'"]');if(t){t.click();setTimeout(function(){t.scrollIntoView({block:"start",behavior:"smooth"})},150)}
+  })});
 })();
 </script>
 <script src="/i18n.js"></script>
