@@ -30,12 +30,14 @@
   "durable_objects": {
     "bindings": [
       { "name": "LOGIN_LIMITER", "class_name": "LoginLimiter" },
-      { "name": "STRATEGY_LAB", "class_name": "StrategyLab" }
+      { "name": "STRATEGY_LAB", "class_name": "StrategyLab" },
+      { "name": "LIVE_GUARD", "class_name": "LiveGuard" }
     ]
   },
   "migrations": [
     { "tag": "login-limiter-v1", "new_sqlite_classes": ["LoginLimiter"] },
-    { "tag": "strategy-lab-v1", "new_sqlite_classes": ["StrategyLab"] }
+    { "tag": "strategy-lab-v1", "new_sqlite_classes": ["StrategyLab"] },
+    { "tag": "live-guard-v1", "new_sqlite_classes": ["LiveGuard"] }
   ],
   "kv_namespaces": [
     {

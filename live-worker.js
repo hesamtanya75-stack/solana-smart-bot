@@ -6,7 +6,9 @@
 // v2: during every cron run (~50 s) the live positions are checked every LIVE_TICK_MS (default 10 s)
 // instead of once at the end, and a new paper buy is mirrored as a real buy within a few seconds.
 import base from "./worker.js";
-import { liveBuy, liveSweep, liveStatus, setLiveSettings, resumeLive, sellAll, sendSol } from "./live-trading.js";
+import { liveBuy, liveSweep, liveStatus, setLiveSettings, resumeLive, sellAll, sendSol, LiveGuard } from "./live-trading.js";
+
+export { LiveGuard, handleLive };
 
 const jsonRes = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
@@ -75,7 +77,9 @@ async function handleLive(request, env, path) {
       }
       const to = String(body.to || "").trim();
       const locked = String(env.WITHDRAW_ADDRESS || "").trim();
-      if (locked && to !== locked) return jsonRes({ error: "تەنها بۆ ناونیشانی پاراستراو (WITHDRAW_ADDRESS) دەتوانرێت بنێردرێت" }, 403);
+      // Without a fixed destination the password alone could empty the wallet, so sending stays off.
+      if (!locked) return jsonRes({ error: "ناردن ناچالاکە تا WITHDRAW_ADDRESS لە Cloudflare دانەنرێت" }, 403);
+      if (to !== locked) return jsonRes({ error: "تەنها بۆ ناونیشانی پاراستراو (WITHDRAW_ADDRESS) دەتوانرێت بنێردرێت" }, 403);
       const lamports = Math.floor(Number(body.amountSol) * 1e9);
       const result = await sendSol(env, to, lamports);
       await env.BOT_STATE.delete(failKey).catch(() => {});
@@ -326,7 +330,11 @@ async function liveStep(env, startedAt, tried) {
     const fresh = trades.filter(t => !t.sold && !tried.has(t.mint) && Date.parse(t.boughtAt) >= startedAt - 5000);
     for (const t of fresh) {
       tried.add(t.mint);
-      try { console.info("live buy", t.mint, await liveBuy(env, t.mint, t.symbol)); }
+      try {
+        const result = await liveBuy(env, t.mint, t.symbol);
+        if (result.startsWith("busy")) tried.delete(t.mint); // try again on the next tick
+        console.info("live buy", t.mint, result);
+      }
       catch (e) { console.error("live buy failed", t.mint, String(e?.message || e)); }
     }
   } catch (e) {

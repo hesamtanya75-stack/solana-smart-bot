@@ -17,6 +17,18 @@ body{font-family:system-ui,sans-serif;background:#0f1218;color:#e8eaf0;margin:0;
 <button type="button" onclick="checkOkx()">🔍 پشکنینی پەیوەندی</button>
 <div id="okx" style="white-space:pre-line"></div>
 </div>
+<div class="card">
+<b>مامەڵەی ڕاستەقینە</b>
+<div id="live">...</div>
+<div id="liveCtl" hidden>
+<button type="button" onclick="arm(true)">▶ چالاککردن (0.005 SOL)</button>
+<button type="button" onclick="arm(false)">⏸ ڕاگرتن</button>
+<p><input id="mint" placeholder="ئەدرەسی کۆین" dir="ltr" style="width:100%"></p>
+<button type="button" onclick="buy()">کڕینی دەستی</button>
+<button type="button" onclick="sellAll()">فرۆشتنی هەموو</button>
+<div id="liveMsg"></div>
+</div>
+</div>
 <p><a href="/bot.html">گەڕانەوە بۆ بۆت</a></p>
 <script>
 function add(parent, tag, text, cls) {
@@ -65,6 +77,40 @@ async function checkOkx() {
     ].join("\n");
   } catch (e) { box.textContent = "هەڵە لە پەیوەندی"; }
 }
+async function live(path, body) {
+  var tok = "";
+  try { tok = sessionStorage.getItem("tok") || localStorage.getItem("ssb_token") || ""; } catch (e) {}
+  var r = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store",
+    headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  var d = await r.json().catch(function () { return {}; });
+  d.status = r.status; return d;
+}
+async function loadLive() {
+  var box = document.getElementById("live"), ctl = document.getElementById("liveCtl");
+  try {
+    var s = await live("/live/status");
+    if (s.status !== 200) { box.textContent = s.status === 401 ? "سەرەتا بچۆ ژوورەوە" : "هەڵە: " + (s.error || s.status); return; }
+    ctl.hidden = !s.masterOn;
+    box.textContent = !s.masterOn ? "⛔ ناچالاکە (ئامادەیە، بەڵام داخراوە)" :
+      (s.armed ? "✅ چالاکە" : "⏸ ڕاوەستاوە") + " · باڵانس: " + (s.sol == null ? "—" : s.sol.toFixed(4)) + " SOL" + (s.halted ? " · " + s.haltReason : "");
+  } catch (e) { box.textContent = "هەڵە لە پەیوەندی"; }
+}
+async function act(path, body) {
+  var m = document.getElementById("liveMsg"); m.textContent = "...";
+  var d = await live(path, body);
+  m.textContent = d.error ? "هەڵە: " + d.error : (d.live || "کرا");
+  loadLive();
+}
+function arm(on) {
+  if (on && !confirm("بە پارەی ڕاستەقینە. دڵنیایت؟")) return;
+  act("/live/settings", on ? { enabled: true, buySol: 0.005 } : { enabled: false });
+}
+function buy() {
+  if (!confirm("کڕینی ڕاستەقینە. دڵنیایت؟")) return;
+  act("/live/buy", { mint: document.getElementById("mint").value.trim() });
+}
+function sellAll() { if (confirm("هەموو بفرۆشرێن؟")) act("/live/sell-all", {}); }
+loadLive(); setInterval(loadLive, 30000);
 load(); setInterval(load, 30000);
 </script>
 </body>

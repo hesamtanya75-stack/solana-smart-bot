@@ -8,7 +8,10 @@ import { paperBotScheduled } from "./paper-bot.js";
 import { paperWatchApi, paperWatchScheduled } from "./paper-watch.js";
 import { limitedLogin } from "./login-limiter.js";
 export { LoginLimiter } from "./login-limiter.js";
-import { liveStatus } from "./live-trading.js";
+import { liveStatus, liveSweep } from "./live-trading.js";
+// Real trading is PREPARED BUT OFF: nothing under /live/ (except status) exists unless the owner sets LIVE_TRADING=on.
+import { handleLive } from "./live-worker.js";
+export { LiveGuard } from "./live-trading.js";
 import programManifest from "./program-manifest.js";
 import { labStub } from "./strategy-lab.js";
 import { okxStatus } from "./okx.js";
@@ -190,6 +193,9 @@ export default {
       if (!lab) return jsonResponse({ ok: false, error: "STRATEGY_LAB binding missing" }, 503);
       return jsonResponse({ ok: true, ...(await (await lab.fetch("https://lab/status")).json()) });
     }
+    if (env.LIVE_TRADING === "on" && path.startsWith("/live/")) {
+      return handleLive(request, env, path);
+    }
     if (path === "/live/status" && request.method === "GET") {
       return readOnlyLiveStatus(request, env);
     }
@@ -246,6 +252,16 @@ export default {
     return limitedLogin(request, env, () => base.fetch(request, env, ctx));
   },
   async scheduled(controller, env, ctx) {
+    // Automatic exits for real positions (stop-loss / take-profit / max hold). Does nothing without a wallet key.
+    // It runs even when LIVE_TRADING is switched off again, so an open position is never left unwatched.
+    if (env.LIVE_WALLET_KEY && env.LIVE_GUARD && ctx?.waitUntil) {
+      ctx.waitUntil((async () => {
+        for (let i = 0; i < 5; i++) {
+          await liveSweep(env).catch(e => console.error("live sweep failed", e?.message));
+          if (i < 4) await new Promise(resolve => setTimeout(resolve, 10000));
+        }
+      })());
+    }
     // Paper-only strategy lab; a failure here must not stop the paper bot.
     const lab = labStub(env);
     if (lab && ctx?.waitUntil) ctx.waitUntil(lab.fetch("https://lab/tick").catch(e => console.error("lab failed", e?.message)));
