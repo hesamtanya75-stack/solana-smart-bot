@@ -2034,7 +2034,10 @@ export default {
       const signature = s => JSON.stringify([
         s.balance, s.trades.length, s.trades.filter(t => t.sold).length,
         s.scannedMints.length, s.pendingMints.length, s.deferredMints.length,
-        s.autoEnabled, s.paused
+        s.autoEnabled, s.paused,
+        // The queue length stays constant when 3 mints leave and 3 join, so compare the contents too;
+        // otherwise progress is only saved every 5 minutes and the same mints are inspected again.
+        s.pendingMints.join(), (s.lastScanReport || []).map(r => r.mint).join()
       ]);
       const before = signature(state);
       let sold = 0;
