@@ -945,6 +945,20 @@ async function getChartCandles(pool, env, allowFetch) {
     return hit || null;
   }
 }
+// Chart check before a paper buy: "" means the closed 5m candles show a steady up-trend.
+// Missing or old candles never allow a buy.
+function chartEntryReason(candles, now = Date.now()) {
+  const closed = Array.isArray(candles) ? candles.slice(0, -1) : [];
+  if (closed.length < 21 || now / 1000 - closed[closed.length - 1].time > 20 * 60) return "چارت بەردەست نییە یان کۆنە";
+  const ema = n => closed.reduce((avg, c, i) => i ? avg + (c.close - avg) * 2 / (n + 1) : c.close, 0);
+  const fast = ema(9), slow = ema(21), last = closed[closed.length - 1].close;
+  if (!(fast > slow && last > fast)) return "چارت: ڕەوت بەرەو سەرەوە نییە";
+  if (!(last > closed[closed.length - 4].close)) return "چارت: لە ١٥ خولەکی دواییدا بەرز نەبووەتەوە";
+  if (last > slow * 1.15) return "چارت: زۆر بەرز بووەتەوە (ڕاکردن بەدوایدا مەترسیدارە)";
+  const volume = list => list.reduce((a, c) => a + (c.volume || 0), 0);
+  if (volume(closed.slice(-3)) < volume(closed.slice(-6, -3)) * 0.5) return "چارت: قەبارەی مامەڵە کز دەبێت";
+  return "";
+}
 // Returns "" or an exit reason, using only CLOSED 5m candles (the last candle is still forming).
 function chartExitReason(candles, price, peakPrice, gainPct, peakGainPct) {
   if (!Array.isArray(candles) || candles.length < 8) return "";
@@ -1082,6 +1096,14 @@ async function refreshTrades(state, env) {
       else if (change <= -rule.sl) reason = "stop-loss";
       else if ((trade.peakPrice / entry - 1) * 100 >= rule.trail[0] && price <= trade.peakPrice * (1 - rule.trail[1] / 100)) reason = "trailing-stop";
       else if (Date.now() - Date.parse(trade.boughtAt) >= rule.holdH * 3600e3) reason = TREND_MAX_HOLD;
+      else {
+        // Chart reading: in profit and a closed candle breaks below the two before it => take the profit now.
+        const chart = chartCache.get(trade.pairAddress);
+        if (chart && Date.now() - chart.at < CHART_FRESH_MS &&
+            chartExitReason(chart.candles, price, trade.peakPrice, gain, peakGain) === "chart-structure-break") {
+          reason = "chart-structure-break";
+        }
+      }
     }
     else if (gain >= TAKE_PROFIT_PCT) reason = "take-profit";
     else if (gain <= -STOP_LOSS_PCT) reason = "stop-loss";
@@ -1173,6 +1195,14 @@ async function autoBuy(state, env) {
       continue;
     }
     if (state.balance < TREND_BET || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) break;
+    const pool = String(result.market?.pairAddress || "");
+    const chart = pool ? await getChartCandles(pool, env, true) : null;
+    const chartWhy = chartEntryReason(chart?.candles);
+    if (chartWhy) {
+      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
+      report.push({ mint, status: "rejected", reasons: [chartWhy] });
+      continue;
+    }
     state.balance = Number((state.balance - TREND_BET).toFixed(2));
     const fillPrice = result.price * (1 + SLIPPAGE_PCT / 100); // simulated slippage on buy
     state.trades.push({
@@ -1182,7 +1212,7 @@ async function autoBuy(state, env) {
       amount: TREND_BET, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
       peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
       tokens: TREND_BET / fillPrice, sold: false, boughtAt: new Date().toISOString(),
-      mode: "paper", riskChecks: "passed", entry: entryFeatures(result), strategy: "trend"
+      mode: "paper", riskChecks: "passed", entry: entryFeatures(result), strategy: "trend", pairAddress: pool
     });
     bought++;
     report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکانی تێپەڕاند"] });
