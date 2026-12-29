@@ -767,7 +767,7 @@ body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scroll-p
     </div>
 
     <div class="stg-t">یاساکانی بۆتی خەیاڵی</div>
-    <div class="chips"><span>کڕین <b>$5</b></span><span>قازانج <b class="good">+٤٠٪</b></span><span>زیان <b class="bad">−١٥٪</b></span><span><b>Trailing Stop</b></span></div>
+    <div class="chips"><span>کڕین <b>$40</b></span><span>قازانج <b class="good">+٣٠٪</b></span><span>زیان <b class="bad">−١٠٪</b></span><span><b>Trailing Stop</b></span></div>
 
     <div class="stg-t">ئاسایش</div>
     <div class="stg-g">
@@ -4192,7 +4192,7 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
       stats.map(function(x){return '<div><b id="'+x[0]+'">—</b><span>'+x[1]+'</span></div>'}).join("")+'</div>';
     wrap.insertBefore(s,wrap.firstChild);
   }
-  hero("bot","ڕۆبۆتی ئۆتۆماتیکی","ڕاستەقینە و خەیاڵی لە یەک شوێن","#8b5cf6","#14f195",'<rect x="4" y="8" width="16" height="12" rx="4"/><path d="M12 4v4M2 13v3M22 13v3"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/>',[["txEq","باڵانسی خەیاڵی"],["txOpen","مامەڵەی کراوە"],["txWin","ڕێژەی بردن"]]);
+  hero("bot","ڕۆبۆتی ئۆتۆماتیکی","بۆتی خەیاڵی (بە پارەی ڕاستەقینە نییە)","#8b5cf6","#14f195",'<rect x="4" y="8" width="16" height="12" rx="4"/><path d="M12 4v4M2 13v3M22 13v3"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/>',[["txEq","باڵانسی خەیاڵی"],["txOpen","مامەڵەی کراوە"],["txWin","ڕێژەی بردن"]]);
   hero("hist","مێژووی پشکنین","دوایین ٣٠ کۆین کە پشکنیوتن","#3b82f6","#22d3ee",'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',[["txAll","کۆی گشتی"],["txSafe","سەلامەت"],["txRisk","مەترسیدار"]]);
   hero("set","ڕێکخستن","کۆنترۆڵی بەرنامە، هەژمار و وۆڵێت","#ec4899","#8b5cf6",'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',[["txSess","سێشن"],["txWal","والێت"],["txSave","پاشەکەوتی مێژوو"]]);
 
@@ -4718,5 +4718,40 @@ document.querySelectorAll('#profileBox .pfx-pane').forEach(function(pane){
   else start();
 })();
 </script>
+<style>/* scan tab: no real-bot card and no chart pin button */
+body[data-tab=scan] .wrap .botcard,#chartPin{display:none!important}
+/* duplicate buttons: quick backup/address repeat the prefs and wallet tabs; settings shortcuts repeat the profile tabs */
+#profileBox .pfx-quick [data-quick=pfExport],#profileBox .pfx-quick [data-quick=pfCopyWallet]{display:none!important}
+#profileBox .pfx-quick{grid-template-columns:repeat(2,1fr)!important}
+#allSet>.stg-t,#allSet>div>:not([data-act=lab]){display:none!important}
+.stg .stg-t:has(+.wcard),.stg .wcard,.stg .setrow:has(#paperReset){display:none!important}</style>
+<style>/* the profile wallet tab repeated the bottom wallet page */
+.pfx-tabs{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+#profileBox .pfx-tabs button[data-pf=wallet]{display:none!important}
+#okxWal{margin-bottom:110px!important}
+#okxWal .pfx-card{margin:0;padding:14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(124,92,255,.25)}</style>
+<script>
+(function(){
+  /* the OKX card now lives on the wallet page */
+  var btn=document.getElementById("okxBtn"),wrap=document.querySelector(".wrap");
+  if(!btn||!wrap)return;
+  var sec=document.createElement("section");sec.className="box full";sec.id="okxWal";sec.dataset.t="wal";sec.style.order="99";
+  sec.appendChild(btn.closest(".pfx-card"));wrap.appendChild(sec);
+  document.addEventListener("click",function(){setTimeout(function(){
+    if(document.body.dataset.tab==="wal"&&document.getElementById("okxState").textContent==="—")btn.click();
+  },150)},true);
+})();
+</script>
+<style>/* staging cannot trade for real: show only the paper bot */
+.wrap .seg:has([data-sub=paper]),.tx-hero[data-t=bot]{display:none!important}</style>
+<script>
+(function(){
+  var b=document.querySelector('.seg button[data-sub="paper"]');
+  if(b)b.click();
+})();
+</script>
+<style>/* wallet page: one connect button; the feature pills only looked like buttons */
+.wx-welcome a.wl-btn,.wx-welcome .wx-feats{display:none!important}
+.wx-welcome p{margin-bottom:18px!important}</style>
 </body>
 </html>
