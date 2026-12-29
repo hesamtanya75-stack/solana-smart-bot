@@ -1,3 +1,4 @@
+import { STRATEGIES, readToken, matches } from "./strategy-lab.js";
 const BUILD_ID = "provider-resilience-v9-chart-exits";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -1073,7 +1074,16 @@ async function refreshTrades(state, env) {
     const peakGain = (trade.peakPrice / buy - 1) * 100;
     const fromPeak = (1 - price / trade.peakPrice) * 100;
     let reason = "";
-    if (gain >= TAKE_PROFIT_PCT) reason = "take-profit";
+    if (trade.strategy === "trend") {
+      // Same exit rules as the strategy lab: measured from the quoted price, no chart rules.
+      const rule = STRATEGIES.trend, entry = Number(trade.quotedPrice);
+      const change = (price / entry - 1) * 100;
+      if (change >= rule.tp) reason = "take-profit";
+      else if (change <= -rule.sl) reason = "stop-loss";
+      else if ((trade.peakPrice / entry - 1) * 100 >= rule.trail[0] && price <= trade.peakPrice * (1 - rule.trail[1] / 100)) reason = "trailing-stop";
+      else if (Date.now() - Date.parse(trade.boughtAt) >= rule.holdH * 3600e3) reason = TREND_MAX_HOLD;
+    }
+    else if (gain >= TAKE_PROFIT_PCT) reason = "take-profit";
     else if (gain <= -STOP_LOSS_PCT) reason = "stop-loss";
     else {
       // v9: chart-based exits (the hard stop-loss above always runs every tick, chart rules run on fresh candles)
@@ -1094,99 +1104,74 @@ async function refreshTrades(state, env) {
   else state.lastPriceProvider = "DexScreener";
   return sold;
 }
+// The automatic PAPER bot follows the lab's "trend" rules: coins older than 1 day, liquidity
+// over $100k, already rising. Every safety check of inspectMint still has to pass as well.
+const TREND_MAX_HOLD = "کاتی ٢٤ سەعات تەواو بوو";
+const TREND_LISTS = [
+  ["Jupiter trending", "/tokens/v2/toptrending/1h?limit=100"],
+  ["Jupiter organic", "/tokens/v2/toporganicscore/24h?limit=100"]
+];
+const TREND_RETRY_MS = 30 * 60 * 1000;
+
+async function getTrendCandidates(env) {
+  const headers = { Accept: "application/json" };
+  if (env?.JUPITER_API_KEY) headers["x-api-key"] = String(env.JUPITER_API_KEY).trim();
+  const sources = [], errors = [], found = new Map();
+  for (const [index, [name, path]] of TREND_LISTS.entries()) {
+    if (index) await new Promise(resolve => setTimeout(resolve, 2500)); // keyless rate limit
+    try {
+      const response = await fetch("https://api.jup.ag" + path, { headers, signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const list = await response.json();
+      if (!Array.isArray(list)) throw new Error("invalid response");
+      let fit = 0;
+      for (const raw of list) {
+        const token = readToken(raw, Date.now());
+        if (token && matches(STRATEGIES.trend, token)) { found.set(token.mint, token); fit++; }
+      }
+      sources.push({ name, ok: true, candidates: fit });
+    } catch (error) {
+      sources.push({ name, ok: false, candidates: 0 });
+      errors.push(name + ": " + String(error?.message || error));
+    }
+  }
+  return { tokens: [...found.values()], diagnostics: { sources, errors, totalCandidates: found.size } };
+}
+
 async function autoBuy(state, env) {
   if (!state.autoEnabled || state.paused || state.balance < 5 || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) return "Auto-buy inactive, paused, or limit reached.";
-  const profiles = await getLatestSolanaProfiles(env);
-  const discoveryDiagnostics = profiles.discoveryDiagnostics || { sources: [], errors: ["Discovery diagnostics unavailable"], totalCandidates: profiles.length };
-  state.lastDiscoveryDiagnostics = discoveryDiagnostics;
-  const seen = new Set();
-  const tokens = Array.isArray(profiles) ? profiles.filter(t => {
-    const mint = String(t?.tokenAddress || "");
-    if (t?.chainId !== "solana" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || seen.has(mint)) return false;
-    seen.add(mint);
-    return true;
-  }) : [];
-  let checked = 0, bought = 0, skippedExisting = 0, newlyQueued = 0;
-  const report = discoveryDiagnostics.sources.map(source => ({
+  const { tokens, diagnostics } = await getTrendCandidates(env);
+  state.lastDiscoveryDiagnostics = diagnostics;
+  const report = diagnostics.sources.map(source => ({
     status: source.ok ? "discovery-source" : "discovery-error",
     mint: source.name,
     reasons: [source.ok ? ("Candidates received: " + source.candidates) : "Source request failed"]
   }));
-  for (const error of discoveryDiagnostics.errors) {
-    const name = String(error).split(":")[0];
-    const row = report.find(item => item.status === "discovery-error" && item.mint === name);
-    if (row) row.reasons = [String(error)];
-    else report.push({ status: "discovery-error", mint: name || "Discovery", reasons: [String(error)] });
-  }
-  const scanned = new Set(state.scannedMints);
   const traded = new Set(state.trades.map(t => t.mint));
-  // Keep a bounded FIFO backlog; accept at most MAX_NEW_QUEUED new candidates per cycle.
-  state.pendingMints = [...new Set(state.pendingMints)].slice(0, MAX_PENDING);
-  const queued = new Set(state.pendingMints);
-  for (const token of tokens) {
-    const mint = token.tokenAddress;
-    if (newlyQueued >= MAX_NEW_QUEUED || state.pendingMints.length >= MAX_PENDING) break;
-    if (!scanned.has(mint) && !traded.has(mint) && !queued.has(mint)) {
-      state.pendingMints.push(mint);
-      queued.add(mint);
-      newlyQueued++;
-    }
-  }
-  // Inspect several candidates IN PARALLEL each cycle (default 3; set the
-  // MAX_INSPECT variable to raise it on a paid Workers plan).
+  state.pendingMints = []; // the old queue of brand-new coins is not used by the trend rules
+  state.deferredMints = state.deferredMints.filter(item => Number(item.retryAt) > Date.now());
+  const waiting = new Set(state.deferredMints.map(item => item.mint));
   const maxInspect = Math.max(1, Math.min(8, Number(env?.MAX_INSPECT) || DEFAULT_INSPECT));
-  const batch = [];
-  let queueChecksRemaining = state.pendingMints.length;
-  while (batch.length < maxInspect && queueChecksRemaining-- > 0 && state.pendingMints.length) {
-    const mint = state.pendingMints.shift();
-    if (scanned.has(mint) || traded.has(mint)) { skippedExisting++; continue; }
-    const deferred = state.deferredMints.find(item => item.mint === mint);
-    if (deferred && Number(deferred.retryAt) > Date.now()) {
-      state.pendingMints.push(mint);
-      continue;
-    }
-    state.deferredMints = state.deferredMints.filter(item => item.mint !== mint);
-    batch.push(mint);
-  }
-  checked = batch.length;
+  const batch = tokens.filter(t => !traded.has(t.mint) && !waiting.has(t.mint)).slice(0, maxInspect).map(t => t.mint);
   const settled = await Promise.allSettled(batch.map(mint => inspectMint(mint, env)));
+  let bought = 0;
   for (let i = 0; i < batch.length; i++) {
     const mint = batch[i];
     const outcome = settled[i];
     if (outcome.status === "rejected") {
-      const message = String(outcome.reason?.message || "داتای پشکنین بەردەست نییە");
-      // Keep temporary market/RPC failures in the persistent queue for retry.
-      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
-      state.pendingMints.push(mint);
-      if (message === "No Solana market pair") {
-        report.push({ mint, status: "deferred", reasons: ["بازاڕی Solana هێشتا نەدۆزراوەتەوە؛ دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
-      } else {
-        report.push({ mint, status: "blocked-error", reasons: [message, "دوای ٥ خولەک دووبارە پشکنین دەکرێت"] });
-      }
       // Unknown or unavailable data always means no simulated purchase.
+      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
+      report.push({ mint, status: "blocked-error", reasons: [String(outcome.reason?.message || "داتای پشکنین بەردەست نییە")] });
       continue;
     }
     const result = outcome.value;
-    if (result.ok && (state.balance < 5 || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS)) {
-      // Passed, but no room for another position: keep it queued, do not mark scanned.
-      state.pendingMints.push(mint);
-      report.push({ mint, status: "deferred", reasons: ["پشکنین تێپەڕی؛ چاوەڕێی شوێنی پۆزیشنی بەتاڵ"] });
-      continue;
-    }
-    // A token rejected ONLY for being too young is retried later, not discarded.
-    if (!result.ok && result.reasons.length === 1 && /^Pair younger than/.test(result.reasons[0])) {
-      state.deferredMints.push({ mint, retryAt: Date.now() + 10 * 60 * 1000 });
-      state.pendingMints.push(mint);
-      report.push({ mint, status: "deferred", reasons: ["هێشتا زۆر نوێیە؛ دوای ١٠ خولەک دووبارە دەپشکنرێت"] });
-      continue;
-    }
-    // Only mark a mint as scanned after a complete inspection.
-    state.scannedMints.push(mint);
-    scanned.add(mint);
     if (!result.ok) {
+      // Market conditions change, so a rejected coin is looked at again later.
+      state.deferredMints.push({ mint, retryAt: Date.now() + TREND_RETRY_MS });
       report.push({ mint, status: "rejected", reasons: result.reasons });
       continue;
     }
+    if (state.balance < 5 || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) break;
     state.balance = Number((state.balance - 5).toFixed(2));
     const fillPrice = result.price * (1 + SLIPPAGE_PCT / 100); // simulated slippage on buy
     state.trades.push({
@@ -1196,26 +1181,15 @@ async function autoBuy(state, env) {
       amount: 5, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
       peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
       tokens: 5 / fillPrice, sold: false, boughtAt: new Date().toISOString(),
-      mode: "paper", riskChecks: "passed", entry: entryFeatures(result)
+      mode: "paper", riskChecks: "passed", entry: entryFeatures(result), strategy: "trend"
     });
-    traded.add(mint);
     bought++;
     report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکانی تێپەڕاند"] });
   }
-  state.scannedMints = state.scannedMints.slice(-1000);
-  state.deferredMints = [...new Map(state.deferredMints.map(item => [item.mint, item])).values()].slice(-1000);
-  state.pendingMints = [...new Set(state.pendingMints)].slice(0, MAX_PENDING);
+  state.deferredMints = state.deferredMints.slice(-1000);
   state.lastScanReport = report.slice(0, 20);
-  const sourceSummary = discoveryDiagnostics.sources.map(source =>
-    source.name + ": " + (source.ok ? source.candidates + " candidates" : "FAILED")
-  ).join(", ");
-  const sourceErrors = discoveryDiagnostics.errors.length ? " Source errors: " + discoveryDiagnostics.errors.join(" | ") + "." : "";
-  const blocked = report.filter(x => x.status === "rejected" || x.status === "blocked-error").length;
-  const deferred = report.filter(x => x.status === "deferred").length;
-  const noNewTokens = checked === 0
-    ? " No unscanned candidates were processed; " + skippedExisting + " already-seen tokens skipped."
-    : "";
-  return "Discovery sources: " + sourceSummary + ". Total merged candidates: " + discoveryDiagnostics.totalCandidates + ". Checked " + checked + " new tokens (max " + maxInspect + " per cycle; up to " + MAX_NEW_QUEUED + " new candidates queued per cycle); paper buys: " + bought + ". " + blocked + " blocked; " + deferred + " waiting for retry; " + state.pendingMints.length + " candidates queued; source details and scan reasons saved in report." + sourceErrors + noNewTokens;
+  const errorText = diagnostics.errors.length ? " Source errors: " + diagnostics.errors.join(" | ") + "." : "";
+  return "Trend rules: " + diagnostics.totalCandidates + " coins fit, checked " + batch.length + ", paper buys: " + bought + "." + errorText;
 }
 
 
