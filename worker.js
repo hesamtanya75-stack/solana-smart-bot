@@ -1112,6 +1112,7 @@ const TREND_LISTS = [
   ["Jupiter organic", "/tokens/v2/toporganicscore/24h?limit=100"]
 ];
 const TREND_RETRY_MS = 30 * 60 * 1000;
+const TREND_BET = 40; // virtual dollars per paper buy
 
 async function getTrendCandidates(env) {
   const headers = { Accept: "application/json" };
@@ -1139,7 +1140,7 @@ async function getTrendCandidates(env) {
 }
 
 async function autoBuy(state, env) {
-  if (!state.autoEnabled || state.paused || state.balance < 5 || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) return "Auto-buy inactive, paused, or limit reached.";
+  if (!state.autoEnabled || state.paused || state.balance < TREND_BET || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) return "Auto-buy inactive, paused, or limit reached.";
   const { tokens, diagnostics } = await getTrendCandidates(env);
   state.lastDiscoveryDiagnostics = diagnostics;
   const report = diagnostics.sources.map(source => ({
@@ -1171,16 +1172,16 @@ async function autoBuy(state, env) {
       report.push({ mint, status: "rejected", reasons: result.reasons });
       continue;
     }
-    if (state.balance < 5 || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) break;
-    state.balance = Number((state.balance - 5).toFixed(2));
+    if (state.balance < TREND_BET || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) break;
+    state.balance = Number((state.balance - TREND_BET).toFixed(2));
     const fillPrice = result.price * (1 + SLIPPAGE_PCT / 100); // simulated slippage on buy
     state.trades.push({
       mint, name: result.market?.baseToken?.name || "Unknown token",
       symbol: result.market?.baseToken?.symbol || "",
       imageUrl: result.market?.imageUrl || result.market?.info?.imageUrl || null,
-      amount: 5, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
+      amount: TREND_BET, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
       peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
-      tokens: 5 / fillPrice, sold: false, boughtAt: new Date().toISOString(),
+      tokens: TREND_BET / fillPrice, sold: false, boughtAt: new Date().toISOString(),
       mode: "paper", riskChecks: "passed", entry: entryFeatures(result), strategy: "trend"
     });
     bought++;
