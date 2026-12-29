@@ -4753,5 +4753,29 @@ body[data-tab=scan] .wrap .botcard,#chartPin{display:none!important}
 <style>/* wallet page: one connect button; the feature pills only looked like buttons */
 .wx-welcome a.wl-btn,.wx-welcome .wx-feats{display:none!important}
 .wx-welcome p{margin-bottom:18px!important}</style>
+<style>/* bot page: profit, loss, open and win rate sit inside the balance card */
+#spStatsIn{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:0!important;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
+#spStatsIn>*{display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;min-height:0!important;padding:0 2px!important;margin:0!important;background:none!important;border:0!important;box-shadow:none!important;text-align:center!important}
+#spStatsIn i{display:none!important}
+#spStatsIn b{font-size:15px!important;direction:ltr}
+#spStatsIn span,#spStatsIn small{font-size:11px!important;color:#a9a8d6}
+#spStatsIn #spProfit{color:#4ade80}#spStatsIn #spLoss{color:#fb7185}</style>
+<script>
+(function(){
+  var stats=document.querySelector(".sp-stats"),bar=document.getElementById("spFill");
+  if(!stats||!bar)return;
+  stats.id="spStatsIn";
+  bar.parentNode.parentNode.appendChild(stats);
+})();
+</script>
+<style>/* moving coloured lights behind the whole app */
+:where(html){background:#07051f!important}
+html body{background:transparent!important}
+html body::before,html body::after{content:''!important;display:block!important;position:fixed!important;inset:-35%!important;width:auto!important;height:auto!important;z-index:-1!important;pointer-events:none;opacity:1!important;filter:none!important;border:0!important;border-radius:0!important;-webkit-mask:none!important;mask:none!important;will-change:transform}
+html body::before{background:radial-gradient(circle at 28% 30%,rgba(20,241,149,.42),transparent 30%),radial-gradient(circle at 72% 46%,rgba(153,69,255,.6),transparent 34%)!important;animation:auroraA 12s ease-in-out infinite alternate!important}
+html body::after{background:radial-gradient(circle at 34% 72%,rgba(37,99,235,.55),transparent 32%),radial-gradient(circle at 70% 74%,rgba(236,72,153,.38),transparent 28%)!important;animation:auroraB 16s ease-in-out infinite alternate!important}
+@keyframes auroraA{0%{transform:translate3d(-9%,-6%,0) rotate(0) scale(1)}50%{transform:translate3d(8%,5%,0) rotate(25deg) scale(1.15)}100%{transform:translate3d(-4%,10%,0) rotate(55deg) scale(1)}}
+@keyframes auroraB{0%{transform:translate3d(8%,6%,0) rotate(0) scale(1.1)}50%{transform:translate3d(-10%,-4%,0) rotate(-30deg) scale(.95)}100%{transform:translate3d(6%,-10%,0) rotate(-60deg) scale(1.15)}}
+@media (prefers-reduced-motion:reduce){html body::before,html body::after{animation:none!important}}</style>
 </body>
 </html>
