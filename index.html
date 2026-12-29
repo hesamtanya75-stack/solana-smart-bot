@@ -4354,14 +4354,14 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
   var login=$("spLogin");["srvLogin","srvOn","srvMsg"].forEach(function(id){var e=$(id);if(e)login.appendChild(e)});
 
   var WHY={"take-profit":"گەیشتە ئامانجی قازانج","stop-loss":"وەستاندنی زیان","trailing-stop":"Trailing Stop","chart-atr-trail":"Trailing Stop ـی چارت","chart-structure-break":"پێکهاتەی چارت شکا","chart-volume-fade":"قەبارەی مامەڵە کز بوو","chart-dead":"چارت وەستا","no-price-writeoff":"نرخ نەما (هەمووی لەدەستچوو)"};
-  var last=null,filter="all";
+  var last=null,filter="all",logos={};
   function pill(el,up,text){el.className="sp-pill"+(up===null?"":up?" up":" dn");el.textContent=text}
   window.renderSrvPanel=function(s){
     last=s;
     $("spMain").hidden=!TOKEN;
     if(!TOKEN||!s)return;
     var profit=0,loss=0,openValue=0,open=0,closed=0,wins=0,total=(s.trades||[]).length;
-    var openRows="";
+    var openRows="",used={};
     var px=function(v){return v>0?"$"+(v>=1?v.toFixed(3):v.toFixed(Math.min(12,3-Math.floor(Math.log10(v))))):"—"};
     var rows=(s.trades||[]).slice().sort(function(a,b){return (Date.parse(b.soldAt||b.boughtAt)||0)-(Date.parse(a.soldAt||a.boughtAt)||0)}).map(function(t){
       var amount=Number(t.amount)||5;
@@ -4374,8 +4374,8 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
       var buy=Number(t.buyPrice),now=t.sold?Number(t.sellPrice)||0:Number(livePx[t.mint])||Number(t.currentPrice)||buy;
       var trend=t.strategy==="trend",tp=trend?30:40,sl=trend?10:15,base=trend?Number(t.quotedPrice)||buy:buy;
       var usd=function(v){return "$"+v.toFixed(2)},sign=up?"+":"-",cls=up?"good":"bad";
-      var img=/^https:\/\//.test(t.imageUrl||"")?'<img src="'+esc(t.imageUrl)+'" alt="" loading="lazy" onerror="this.remove()">':"";
-      var head='<div class="sp-top"><i class="sp-av'+(up?"":" dn")+'">'+esc(name.replace(/^\$/,"")[0]||"?")+img+'</i><div class="sp-mid"><b>'+esc(name)+'</b><small>'+(t.sold?"":'<i class="sp-live"></i>')+esc(why)+' · 📈 B/S</small></div><div class="sp-pnl '+cls+'">'+sign+usd(Math.abs(pnl))+'<small>'+sign+Math.abs(pnl/amount*100).toFixed(1)+'%</small></div></div>';
+      if(/^https:\/\//.test(t.imageUrl||"")&&!logos[t.mint]){var im=new Image();im.alt="";im.onerror=function(){this.remove();this.bad=true};im.src=t.imageUrl;logos[t.mint]=im}
+      var head='<div class="sp-top"><i class="sp-av'+(up?"":" dn")+'">'+esc(name.replace(/^\$/,"")[0]||"?")+'</i><div class="sp-mid"><b>'+esc(name)+'</b><small>'+(t.sold?"":'<i class="sp-live" style="animation-delay:-'+(Date.now()%1400)+'ms"></i>')+esc(why)+' · 📈 B/S</small></div><div class="sp-pnl '+cls+'">'+sign+usd(Math.abs(pnl))+'<small>'+sign+Math.abs(pnl/amount*100).toFixed(1)+'%</small></div></div>';
       var prices='<div class="sp-prices"><span>نرخی کڕین<b>'+px(buy)+'</b></span><em>→</em><span>'+(t.sold?"نرخی فرۆشتن":"نرخی ئێستا")+'<b class="'+(t.sold?"":cls)+'">'+px(now)+'</b></span></div>';
       var open_='<div class="sp-tr'+(t.sold?"":" open"+(up?"":" dn"))+'" data-mint="'+esc(t.mint)+'" data-at="'+(Date.parse(t.boughtAt)||0)+'" style="cursor:pointer">'+head;
       if(t.sold)return open_+prices+'<div class="sp-foot"><span>کڕین <bdi dir="ltr">'+usd(amount)+'</bdi></span><span>فرۆشتن <bdi dir="ltr">'+usd(value)+'</bdi></span></div></div>';
@@ -4396,6 +4396,11 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
     $("spWin").textContent=closed?Math.round(wins/closed*100)+"%":"—";
     $("spCount").textContent=total;
     $("spTrades").innerHTML=rows||'<p class="note" style="text-align:center;padding:14px 0;margin:0">هیچ مامەڵەیەک نییە.</p>';
+    /* the same picture element is moved into the new card, so logos do not reload and flicker */
+    Array.prototype.forEach.call($("spTrades").querySelectorAll("[data-mint]"),function(r){
+      var im=logos[r.dataset.mint];if(!im||im.bad)return;
+      var av=r.querySelector(".sp-av");if(!used[r.dataset.mint]){av.appendChild(im);used[r.dataset.mint]=1}else av.appendChild(im.cloneNode());
+    });
   };
   /* live prices for the open server trades, straight from Jupiter (display only) */
   var fastBusyPx=false,waitUntil=0;
