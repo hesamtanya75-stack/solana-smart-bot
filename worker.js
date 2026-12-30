@@ -1134,6 +1134,8 @@ const TREND_LISTS = [
   ["Jupiter organic", "/tokens/v2/toporganicscore/24h?limit=100"]
 ];
 const TREND_RETRY_MS = 30 * 60 * 1000;
+// The paper bot accepts smaller and slower-rising coins than the lab's "trend" (which stays unchanged).
+const TREND_ENTRY = { ...STRATEGIES.trend, liq: 30000, h1: [1, 30] };
 const TREND_BET = 10; // virtual dollars per paper buy
 
 async function getTrendCandidates(env) {
@@ -1150,7 +1152,7 @@ async function getTrendCandidates(env) {
       let fit = 0;
       for (const raw of list) {
         const token = readToken(raw, Date.now());
-        if (token && matches(STRATEGIES.trend, token)) { found.set(token.mint, token); fit++; }
+        if (token && matches(TREND_ENTRY, token)) { found.set(token.mint, token); fit++; }
       }
       sources.push({ name, ok: true, candidates: fit });
     } catch (error) {
