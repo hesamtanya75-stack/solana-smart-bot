@@ -1134,7 +1134,7 @@ const TREND_LISTS = [
   ["Jupiter organic", "/tokens/v2/toporganicscore/24h?limit=100"]
 ];
 const TREND_RETRY_MS = 30 * 60 * 1000;
-const TREND_BET = 40; // virtual dollars per paper buy
+const TREND_BET = 10; // virtual dollars per paper buy
 
 async function getTrendCandidates(env) {
   const headers = { Accept: "application/json" };
