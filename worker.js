@@ -708,8 +708,22 @@ async function getMarketForMint(mint, env) {
   }
 }
 
-async function inspectMint(mint, env) {
-  const market = await getMarketForMint(mint, env);
+// When the backup price source has no age / 1h data, take it from the Jupiter list entry the
+// coin came from. The checks themselves are the same, and missing data still means no buy.
+function fillFromJupiter(market, hint) {
+  if (!hint) return market;
+  const filled = { ...market };
+  const created = Date.parse(hint.firstPool?.createdAt || "");
+  if (!filled.pairCreatedAt && Number.isFinite(created)) filled.pairCreatedAt = created;
+  const h1 = hint.stats1h;
+  if (filled.priceChange?.h1 == null && typeof h1?.priceChange === "number") filled.priceChange = { ...filled.priceChange, h1: h1.priceChange };
+  if (!filled.txns?.h1 && typeof h1?.numBuys === "number" && typeof h1?.numSells === "number") filled.txns = { ...filled.txns, h1: { buys: h1.numBuys, sells: h1.numSells } };
+  if (!filled.pairAddress) filled.pairAddress = hint.graduatedPool || hint.firstPool?.id || "";
+  return filled;
+}
+
+async function inspectMint(mint, env, hint) {
+  const market = fillFromJupiter(await getMarketForMint(mint, env), hint);
 
   // RugCheck is an independent safety signal: its outage must not abort
   // the scan. RPC holder/mint data is still mandatory and fails closed.
@@ -1141,7 +1155,7 @@ const TREND_BET = 10; // virtual dollars per paper buy
 async function getTrendCandidates(env) {
   const headers = { Accept: "application/json" };
   if (env?.JUPITER_API_KEY) headers["x-api-key"] = String(env.JUPITER_API_KEY).trim();
-  const sources = [], errors = [], found = new Map();
+  const sources = [], errors = [], found = new Map(), hints = new Map();
   for (const [index, [name, path]] of TREND_LISTS.entries()) {
     if (index) await new Promise(resolve => setTimeout(resolve, 2500)); // keyless rate limit
     try {
@@ -1152,7 +1166,7 @@ async function getTrendCandidates(env) {
       let fit = 0;
       for (const raw of list) {
         const token = readToken(raw, Date.now());
-        if (token && matches(TREND_ENTRY, token)) { found.set(token.mint, token); fit++; }
+        if (token && matches(TREND_ENTRY, token)) { found.set(token.mint, token); hints.set(token.mint, raw); fit++; }
       }
       sources.push({ name, ok: true, candidates: fit });
     } catch (error) {
@@ -1160,7 +1174,7 @@ async function getTrendCandidates(env) {
       errors.push(name + ": " + String(error?.message || error));
     }
   }
-  return { tokens: [...found.values()], diagnostics: { sources, errors, totalCandidates: found.size } };
+  return { tokens: [...found.values()], hints, diagnostics: { sources, errors, totalCandidates: found.size } };
 }
 
 // A manual buy/sell saved while a cron run was working must not be overwritten by that run.
@@ -1179,7 +1193,7 @@ function adoptManualTrades(state, latest) {
 
 async function autoBuy(state, env) {
   if (!state.autoEnabled || state.paused || state.balance < TREND_BET || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) return "Auto-buy inactive, paused, or limit reached.";
-  const { tokens, diagnostics } = await getTrendCandidates(env);
+  const { tokens, hints, diagnostics } = await getTrendCandidates(env);
   state.lastDiscoveryDiagnostics = diagnostics;
   const report = diagnostics.sources.map(source => ({
     status: source.ok ? "discovery-source" : "discovery-error",
@@ -1192,7 +1206,7 @@ async function autoBuy(state, env) {
   const waiting = new Set(state.deferredMints.map(item => item.mint));
   const maxInspect = Math.max(1, Math.min(8, Number(env?.MAX_INSPECT) || DEFAULT_INSPECT));
   const batch = tokens.filter(t => !traded.has(t.mint) && !waiting.has(t.mint)).slice(0, maxInspect).map(t => t.mint);
-  const settled = await Promise.allSettled(batch.map(mint => inspectMint(mint, env)));
+  const settled = await Promise.allSettled(batch.map(mint => inspectMint(mint, env, hints.get(mint))));
   let bought = 0;
   for (let i = 0; i < batch.length; i++) {
     const mint = batch[i];
