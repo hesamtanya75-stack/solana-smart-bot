@@ -1161,6 +1161,20 @@ async function getTrendCandidates(env) {
   return { tokens: [...found.values()], diagnostics: { sources, errors, totalCandidates: found.size } };
 }
 
+// A manual buy/sell saved while a cron run was working must not be overwritten by that run.
+function adoptManualTrades(state, latest) {
+  for (const manual of latest.trades || []) {
+    if (!manual.manualAt) continue;
+    const i = state.trades.findIndex(t => t.mint === manual.mint && t.boughtAt === manual.boughtAt);
+    if (i < 0 || state.trades[i].manualAt === manual.manualAt) continue;
+    const mine = state.trades[i];
+    let delta = Number(manual.manualCash || 0) - Number(mine.manualCash || 0);
+    if (mine.sold && !mine.manualAt) delta -= Number(mine.saleValue || 0); // the run sold it too: manual wins
+    state.balance = Number((state.balance + delta).toFixed(2));
+    state.trades[i] = manual;
+  }
+}
+
 async function autoBuy(state, env) {
   if (!state.autoEnabled || state.paused || state.balance < TREND_BET || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) return "Auto-buy inactive, paused, or limit reached.";
   const { tokens, diagnostics } = await getTrendCandidates(env);
@@ -1912,6 +1926,52 @@ export default {
           return json({ error: "کڕینی دیمۆ سەرکەوتوو نەبوو: " + String(error?.message || error) }, 503);
         }
       }
+      // Manual buy-more / sell of one open PAPER position (virtual money only).
+      if (url.pathname === "/api/paper-trade" && request.method === "POST") {
+        try {
+          const body = await request.json();
+          const mint = String(body.mint || "").trim(), side = body.side;
+          if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint) || (side !== "buy" && side !== "sell")) return json({ error: "داواکاری دروست نییە" }, 400);
+          let price = 0, inspected = null;
+          if (side === "buy") {
+            inspected = await inspectMint(mint, env); // same safety checks as any paper buy
+            if (!inspected.ok) return json({ error: "کڕین ڕێگەپێنەدرا: " + inspected.reasons.join("؛ ") }, 409);
+            price = Number(inspected.price);
+          } else {
+            const response = await fetch("https://lite-api.jup.ag/price/v3?ids=" + mint, { signal: AbortSignal.timeout(8000) });
+            if (response.ok) price = Number((await response.json())?.[mint]?.usdPrice);
+          }
+          if (!(price > 0)) return json({ error: "نرخی ئێستا بەردەست نییە؛ دووبارە تاقی بکەرەوە" }, 503);
+          const state = await readState(env);
+          const trade = state.trades.find(t => t.mint === mint && !t.sold);
+          if (!trade) return json({ error: "ئەم مامەڵەیە کراوە نییە" }, 409);
+          let cash;
+          if (side === "sell") {
+            const sellPrice = price * (1 - SLIPPAGE_PCT / 100);
+            cash = Number((Number(trade.tokens) * sellPrice).toFixed(2));
+            Object.assign(trade, { sold: true, sellPrice, saleValue: cash, sellReason: "فرۆشتنی دەستی", soldAt: new Date().toISOString(), currentPrice: price });
+          } else {
+            if (state.balance < TREND_BET) return json({ error: "باڵانس بەس نییە؛ پێویستە $" + TREND_BET }, 409);
+            cash = -TREND_BET;
+            const fillPrice = price * (1 + SLIPPAGE_PCT / 100);
+            const quoted = Number(trade.quotedPrice) || Number(trade.buyPrice);
+            const amount = Number(trade.amount) + TREND_BET;
+            trade.quotedPrice = amount / (Number(trade.amount) / quoted + TREND_BET / price);
+            trade.tokens = Number(trade.tokens) + TREND_BET / fillPrice;
+            trade.amount = amount;
+            trade.buyPrice = amount / trade.tokens;
+            trade.currentPrice = price;
+            trade.peakPrice = Math.max(price, trade.buyPrice);
+          }
+          state.balance = Number((state.balance + cash).toFixed(2));
+          trade.manualCash = Number((Number(trade.manualCash || 0) + cash).toFixed(2));
+          trade.manualAt = new Date().toISOString();
+          await saveState(env, state);
+          return json({ ok: true, state });
+        } catch (error) {
+          return json({ error: "سەرکەوتوو نەبوو: " + String(error?.message || error) }, 503);
+        }
+      }
       // Reset the PAPER bot only (never touches the real bot).
       //   mode "history" (default): delete closed trades, keep open positions and balance.
       //   mode "all": delete every trade, scan history, and put the balance back to $100.
@@ -2024,15 +2084,16 @@ export default {
           const resetAt = Date.parse(latest.lastResetAt || "") || 0;
           state.trades = state.trades.filter(t => !(t.sold && (Date.parse(t.soldAt || "") || 0) <= resetAt));
         }
+        adoptManualTrades(state, latest);
         const have = new Set(state.trades.map(t => t.mint + "|" + t.boughtAt));
         let added = 0;
         for (const trade of latest.trades) {
           if (!trade.sold && !have.has(trade.mint + "|" + trade.boughtAt)) {
             state.trades.push(trade);
-            added++;
+            added += Number(trade.amount) || 5;
           }
         }
-        if (added) state.balance = Number((state.balance - 5 * added).toFixed(2));
+        if (added) state.balance = Number((state.balance - added).toFixed(2));
       };
       // Only meaningful changes are persisted (KV writes are limited); prices are
       // served live by /api/live and /api/market-prices.

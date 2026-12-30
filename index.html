@@ -4382,7 +4382,7 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
       /* where the price stands between stop-loss (left) and take-profit (right) */
       var move=base>0?(now/base-1)*100:0,at=function(v){return Math.max(2,Math.min(98,(v+sl)/(tp+sl)*100))};
       openRows+=open_+'<div class="sp-val"><div><span>بەهای ئێستا</span><b>'+usd(value)+'</b></div><div class="end"><span>بڕی کڕین</span><b>'+usd(amount)+'</b></div></div>'+
-        '<div class="sp-track"><u style="left:'+at(0)+'%"></u><i style="left:'+at(move)+'%"></i></div><div class="sp-ends"><span class="bad">وەستان <bdi dir="ltr">-'+sl+'%</bdi></span><span class="good">ئامانج <bdi dir="ltr">+'+tp+'%</bdi></span></div>'+prices+'</div>';
+        '<div class="sp-track"><u style="left:'+at(0)+'%"></u><i style="left:'+at(move)+'%"></i></div><div class="sp-ends"><span class="bad">وەستان <bdi dir="ltr">-'+sl+'%</bdi></span><span class="good">ئامانج <bdi dir="ltr">+'+tp+'%</bdi></span></div>'+prices+'<div class="sp-man"><button type="button" data-side="buy">➕ کڕین $10</button><button type="button" data-side="sell">فرۆشتن</button></div></div>';
       return "";
     }).join("");
     rows=openRows+rows;
@@ -4403,9 +4403,22 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
     });
   };
   /* live prices for the open server trades, straight from Jupiter (display only) */
-  var fastBusyPx=false,waitUntil=0;
+  var fastBusyPx=false,waitUntil=0,touched=0,sending=false;
+  document.addEventListener("pointerdown",function(e){if(e.target.closest&&e.target.closest(".sp-man"))touched=Date.now()},true);
+  document.addEventListener("click",async function(e){
+    var btn=e.target.closest&&e.target.closest(".sp-man button");
+    if(!btn)return;
+    e.stopPropagation();e.preventDefault();
+    if(sending)return;
+    var row=btn.closest("[data-mint]"),side=btn.dataset.side,name=row.querySelector(".sp-mid b").textContent;
+    if(!confirm(side==="sell"?"هەموو "+name+" بفرۆشم؟ (خەیاڵی)":"$10 ی تر "+name+" بکڕم؟ (خەیاڵی)"))return;
+    sending=true;
+    try{var j=await api("/api/paper-trade",{method:"POST",body:JSON.stringify({mint:row.dataset.mint,side:side})});last=j.state;window.renderSrvPanel(j.state)}
+    catch(err){alert(err.message)}
+    finally{sending=false}
+  },true);
   setInterval(async function(){
-    if(fastBusyPx||!TOKEN||!last||document.hidden||document.body.dataset.tab!=="bot"||Date.now()<waitUntil)return;
+    if(fastBusyPx||!TOKEN||!last||document.hidden||Date.now()-touched<1500||document.body.dataset.tab!=="bot"||Date.now()<waitUntil)return;
     var ids=(last.trades||[]).filter(function(t){return !t.sold}).map(function(t){return t.mint});
     if(!ids.length)return;
     fastBusyPx=true;
@@ -4777,5 +4790,8 @@ html body::after{background:radial-gradient(circle at 34% 72%,rgba(37,99,235,.55
 @keyframes auroraA{0%{transform:translate3d(-9%,-6%,0) rotate(0) scale(1)}50%{transform:translate3d(8%,5%,0) rotate(25deg) scale(1.15)}100%{transform:translate3d(-4%,10%,0) rotate(55deg) scale(1)}}
 @keyframes auroraB{0%{transform:translate3d(8%,6%,0) rotate(0) scale(1.1)}50%{transform:translate3d(-10%,-4%,0) rotate(-30deg) scale(.95)}100%{transform:translate3d(6%,-10%,0) rotate(-60deg) scale(1.15)}}
 @media (prefers-reduced-motion:reduce){html body::before,html body::after{animation:none!important}}</style>
+<style>.sp-man{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.sp-man button{min-height:48px;border-radius:14px;border:0;font:inherit;font-size:15px;font-weight:900;color:#fff;background:linear-gradient(135deg,#15803d,#22c55e)}
+.sp-man button[data-side=sell]{background:linear-gradient(135deg,#be123c,#f43f5e)}</style>
 </body>
 </html>
