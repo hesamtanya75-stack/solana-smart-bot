@@ -11,7 +11,7 @@ const SLIPPAGE_PCT = 3;         // simulated slippage on each side (buy and sell
 const NO_PRICE_WRITEOFF_MS = 6 * 60 * 60 * 1000; // no price for 6h => write position off (rug/delisted)
 const MIN_SELL_RETURN = 0.8;    // a $5 sell quote must return at least 80% (honeypot / heavy tax check)
 // ----- v7: settings changed to buy MORE coins per 24h -----
-const MAX_OPEN_POSITIONS = 15;  // was 10 (balance $100 / $5 = 20 max)
+const MAX_OPEN_POSITIONS = 6;   // at most $30 at risk with $5 bets
 const MAX_PENDING = 40;         // was 20: bigger waiting queue
 const MAX_NEW_QUEUED = 20;      // was 10: new candidates accepted per cycle
 const DEFAULT_INSPECT = 3;      // was 2: tokens inspected per cycle (env MAX_INSPECT overrides)
@@ -1175,7 +1175,7 @@ const TREND_LISTS = [
 const TREND_RETRY_MS = 30 * 60 * 1000;
 // The paper bot accepts smaller and slower-rising coins than the lab's "trend" (which stays unchanged).
 const TREND_ENTRY = { ...STRATEGIES.trend, liq: 30000, h1: [1, 30] };
-const TREND_BET = 10; // virtual dollars per paper buy
+const TREND_BET = 5; // virtual dollars per paper buy
 
 async function getTrendCandidates(env) {
   const headers = { Accept: "application/json" };
