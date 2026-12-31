@@ -722,8 +722,32 @@ function fillFromJupiter(market, hint) {
   return filled;
 }
 
+// Every price source is rate limited at times. A coin from the Jupiter list already carries
+// price, liquidity and volume, so that entry stands in (paper bot only: it alone passes a hint).
+function marketFromJupiter(mint, hint) {
+  const s = hint.stats24h || {};
+  return {
+    chainId: "solana", dexId: "jupiter-list", url: "https://jup.ag/tokens/" + encodeURIComponent(mint),
+    baseToken: { address: mint, name: hint.name || "Unknown token", symbol: hint.symbol || "" },
+    imageUrl: hint.icon || null,
+    priceUsd: Number(hint.usdPrice) > 0 ? String(hint.usdPrice) : null,
+    priceChange: { h24: Number(s.priceChange || 0) },
+    volume: { h24: Number(s.buyVolume || 0) + Number(s.sellVolume || 0) },
+    liquidity: { usd: Number(hint.liquidity || 0) },
+    txns: { h24: { buys: Number(s.numBuys || 0), sells: Number(s.numSells || 0) } },
+    mcap: Number(hint.mcap || 0), fdv: Number(hint.fdv || 0), audit: hint.audit || null
+  };
+}
+
 async function inspectMint(mint, env, hint) {
-  const market = fillFromJupiter(await getMarketForMint(mint, env), hint);
+  let found;
+  try {
+    found = await getMarketForMint(mint, env);
+  } catch (error) {
+    if (!hint) throw error;
+    found = marketFromJupiter(mint, hint);
+  }
+  const market = fillFromJupiter(found, hint);
 
   // RugCheck is an independent safety signal: its outage must not abort
   // the scan. RPC holder/mint data is still mandatory and fails closed.
@@ -961,9 +985,10 @@ async function getChartCandles(pool, env, allowFetch) {
 }
 // Chart check before a paper buy: "" means the closed 5m candles show a steady up-trend.
 // Missing or old candles never allow a buy.
+const CHART_MISSING = "چارت بەردەست نییە یان کۆنە";
 function chartEntryReason(candles, now = Date.now()) {
   const closed = Array.isArray(candles) ? candles.slice(0, -1) : [];
-  if (closed.length < 21 || now / 1000 - closed[closed.length - 1].time > 20 * 60) return "چارت بەردەست نییە یان کۆنە";
+  if (closed.length < 21 || now / 1000 - closed[closed.length - 1].time > 20 * 60) return CHART_MISSING;
   const ema = n => closed.reduce((avg, c, i) => i ? avg + (c.close - avg) * 2 / (n + 1) : c.close, 0);
   const fast = ema(9), slow = ema(21), last = closed[closed.length - 1].close;
   if (!(fast > slow && last > fast)) return "چارت: ڕەوت بەرەو سەرەوە نییە";
@@ -1227,7 +1252,12 @@ async function autoBuy(state, env) {
     if (state.balance < TREND_BET || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) break;
     const pool = String(result.market?.pairAddress || "");
     const chart = pool ? await getChartCandles(pool, env, true) : null;
-    const chartWhy = chartEntryReason(chart?.candles);
+    let chartWhy = chartEntryReason(chart?.candles);
+    if (chartWhy === CHART_MISSING) {
+      // The free chart source is often rate limited: then the last 5 minutes (from Jupiter) decide.
+      const m5 = hints.get(mint)?.stats5m?.priceChange;
+      chartWhy = typeof m5 === "number" && m5 >= 0 && m5 <= 8 ? "" : "چارت بەردەست نییە؛ ٥ خولەکی دوایی گونجاو نییە";
+    }
     if (chartWhy) {
       state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
       report.push({ mint, status: "rejected", reasons: [chartWhy] });
