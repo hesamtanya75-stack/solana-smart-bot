@@ -1266,6 +1266,11 @@ async function autoBuy(state, env) {
     bought++;
     report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکانی تێپەڕاند"] });
   }
+  // Why a candidate was not bought, kept in the Worker logs (lastScanReport is replaced every run).
+  for (const r of report) {
+    if (r.status !== "rejected" && r.status !== "blocked-error") continue;
+    console.info("dip not bought: " + (hints.get(r.mint)?.symbol || "?") + " " + r.mint + " | " + (r.reasons || []).join(" ; "));
+  }
   state.deferredMints = state.deferredMints.slice(-1000);
   state.lastScanReport = report.slice(0, 20);
   const errorText = diagnostics.errors.length ? " Source errors: " + diagnostics.errors.join(" | ") + "." : "";
