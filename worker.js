@@ -1127,15 +1127,15 @@ async function refreshTrades(state, env) {
     const peakGain = (trade.peakPrice / buy - 1) * 100;
     const fromPeak = (1 - price / trade.peakPrice) * 100;
     let reason = "";
-    if (trade.strategy === "trend") {
+    if (trade.strategy === "trend" || trade.strategy === "dip") {
       // Same exit rules as the strategy lab: measured from the quoted price, no chart rules.
-      const rule = STRATEGIES.trend, entry = Number(trade.quotedPrice);
+      const rule = STRATEGIES[trade.strategy], entry = Number(trade.quotedPrice);
       const change = (price / entry - 1) * 100;
       if (change >= rule.tp) reason = "take-profit";
       else if (change <= -rule.sl) reason = "stop-loss";
-      else if ((trade.peakPrice / entry - 1) * 100 >= rule.trail[0] && price <= trade.peakPrice * (1 - rule.trail[1] / 100)) reason = "trailing-stop";
-      else if (Date.now() - Date.parse(trade.boughtAt) >= rule.holdH * 3600e3) reason = TREND_MAX_HOLD;
-      else {
+      else if (rule.trail && (trade.peakPrice / entry - 1) * 100 >= rule.trail[0] && price <= trade.peakPrice * (1 - rule.trail[1] / 100)) reason = "trailing-stop";
+      else if (Date.now() - Date.parse(trade.boughtAt) >= rule.holdH * 3600e3) reason = trade.strategy === "dip" ? DIP_MAX_HOLD : TREND_MAX_HOLD;
+      else if (trade.strategy === "trend") {
         // Chart reading: in profit and a closed candle breaks below the two before it => take the profit now.
         const chart = chartCache.get(trade.pairAddress);
         if (chart && Date.now() - chart.at < CHART_FRESH_MS &&
@@ -1165,16 +1165,16 @@ async function refreshTrades(state, env) {
   else state.lastPriceProvider = "DexScreener";
   return sold;
 }
-// The automatic PAPER bot follows the lab's "trend" rules: coins older than 1 day, liquidity
-// over $100k, already rising. Every safety check of inspectMint still has to pass as well.
+// The automatic PAPER bot follows the lab's "dip" rules: coins older than 1 day, liquidity over $100k,
+// up over 24h but down in the last hour. Every safety check of inspectMint still has to pass as well.
+// Trades opened earlier under "trend" keep the trend exit rules.
 const TREND_MAX_HOLD = "کاتی ٢٤ سەعات تەواو بوو";
 const TREND_LISTS = [
   ["Jupiter trending", "/tokens/v2/toptrending/1h?limit=100"],
   ["Jupiter organic", "/tokens/v2/toporganicscore/24h?limit=100"]
 ];
 const TREND_RETRY_MS = 30 * 60 * 1000;
-// The paper bot accepts smaller and slower-rising coins than the lab's "trend" (which stays unchanged).
-const TREND_ENTRY = { ...STRATEGIES.trend, liq: 30000, h1: [1, 30] };
+const DIP_MAX_HOLD = "کاتی ١٢ سەعات تەواو بوو";
 const TREND_BET = 5; // virtual dollars per paper buy
 
 async function getTrendCandidates(env) {
@@ -1191,7 +1191,7 @@ async function getTrendCandidates(env) {
       let fit = 0;
       for (const raw of list) {
         const token = readToken(raw, Date.now());
-        if (token && matches(TREND_ENTRY, token)) { found.set(token.mint, token); hints.set(token.mint, raw); fit++; }
+        if (token && matches(STRATEGIES.dip, token)) { found.set(token.mint, token); hints.set(token.mint, raw); fit++; }
       }
       sources.push({ name, ok: true, candidates: fit });
     } catch (error) {
@@ -1251,18 +1251,7 @@ async function autoBuy(state, env) {
     }
     if (state.balance < TREND_BET || state.trades.filter(t => !t.sold).length >= MAX_OPEN_POSITIONS) break;
     const pool = String(result.market?.pairAddress || "");
-    const chart = pool ? await getChartCandles(pool, env, true) : null;
-    let chartWhy = chartEntryReason(chart?.candles);
-    if (chartWhy === CHART_MISSING) {
-      // The free chart source is often rate limited: then the last 5 minutes (from Jupiter) decide.
-      const m5 = hints.get(mint)?.stats5m?.priceChange;
-      chartWhy = typeof m5 === "number" && m5 >= 0 && m5 <= 8 ? "" : "چارت بەردەست نییە؛ ٥ خولەکی دوایی گونجاو نییە";
-    }
-    if (chartWhy) {
-      state.deferredMints.push({ mint, retryAt: Date.now() + 5 * 60 * 1000 });
-      report.push({ mint, status: "rejected", reasons: [chartWhy] });
-      continue;
-    }
+    // No up-trend chart check here: this strategy buys while the price is dipping, as the lab does.
     state.balance = Number((state.balance - TREND_BET).toFixed(2));
     const fillPrice = result.price * (1 + SLIPPAGE_PCT / 100); // simulated slippage on buy
     state.trades.push({
@@ -1272,7 +1261,7 @@ async function autoBuy(state, env) {
       amount: TREND_BET, buyPrice: fillPrice, quotedPrice: result.price, currentPrice: result.price,
       peakPrice: fillPrice, lastPriceAt: new Date().toISOString(),
       tokens: TREND_BET / fillPrice, sold: false, boughtAt: new Date().toISOString(),
-      mode: "paper", riskChecks: "passed", entry: entryFeatures(result), strategy: "trend", pairAddress: pool
+      mode: "paper", riskChecks: "passed", entry: entryFeatures(result), strategy: "dip", pairAddress: pool
     });
     bought++;
     report.push({ mint, status: "bought-paper", reasons: ["هەموو پشکنینەکانی تێپەڕاند"] });
@@ -1280,7 +1269,7 @@ async function autoBuy(state, env) {
   state.deferredMints = state.deferredMints.slice(-1000);
   state.lastScanReport = report.slice(0, 20);
   const errorText = diagnostics.errors.length ? " Source errors: " + diagnostics.errors.join(" | ") + "." : "";
-  return "Trend rules: " + diagnostics.totalCandidates + " coins fit, checked " + batch.length + ", paper buys: " + bought + "." + errorText;
+  return "Dip rules: " + diagnostics.totalCandidates + " coins fit, checked " + batch.length + ", paper buys: " + bought + "." + errorText;
 }
 
 

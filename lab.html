@@ -31,6 +31,7 @@ body{font-family:system-ui,sans-serif;background:#0f1218;color:#e8eaf0;margin:0;
 </div>
 <p><a href="/bot.html">گەڕانەوە بۆ بۆت</a></p>
 <script>
+var openCards = {};
 function add(parent, tag, text, cls) {
   var e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls;
   parent.appendChild(e); return e;
@@ -56,6 +57,17 @@ async function load() {
       " · بردنەوە: " + (s.closed ? Math.round(s.wins / s.closed * 100) : 0) + "%");
     add(c, "div", "قازانج/زیان: $" + s.net.toFixed(2), s.net > 0 ? "up" : s.net < 0 ? "down" : "");
     add(c, "small", "بەبێ ٣ باشترین مامەڵە: $" + s.withoutBest.toFixed(2));
+    var box = add(c, "details", ""); box.open = !!openCards[s.key];
+    box.addEventListener("toggle", function () { openCards[s.key] = box.open; });
+    add(box, "summary", "فێربوون (" + (s.recorded || 0) + " مامەڵەی تۆمارکراو)");
+    (s.groups || []).forEach(function (g) {
+      if (!g.rows.length) return;
+      add(box, "p", g.title);
+      g.rows.forEach(function (r) {
+        add(box, "div", r.label + ": " + r.avg.toFixed(1) + "% (" + r.n + " مامەڵە)" + (r.n < 30 ? " · کەمە" : ""),
+          r.avg > 0 ? "up" : "down");
+      });
+    });
   });
   add(out, "small", "دوایین نوێکردنەوە: " + (d.lastTick ? new Date(d.lastTick).toLocaleTimeString() : "—") + " · " + d.info);
 }

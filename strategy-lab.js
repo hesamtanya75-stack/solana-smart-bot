@@ -7,6 +7,7 @@ const MAX_OPEN = 5;                   // per strategy
 const REBUY_MS = 6 * 3600e3;
 const LOST_PRICE_MS = 3600e3;         // no price for 1h => counted as a total loss
 const MAX_PRICE_RATIO = 20;           // 20x the entry price between ticks = bad price data, not a trade
+const LOG_MAX = 1000;                 // closed trades kept per strategy, for learning
 export const PASS = { closed: 200, days: 14 };
 
 // cost = assumed slippage + fees on EACH side; age in minutes; h1/h24 = price change in %
@@ -53,6 +54,26 @@ function close(book, pos, value, now) {
   book.net += pnl;
   book.best = [...book.best, pnl].sort((a, b) => b - a).slice(0, 3);
   book.recent[pos.mint] = now;
+  (book.log ||= []).push({ s: pos.symbol, pct: +(pnl / BET * 100).toFixed(2), min: Math.round((now - pos.at) / 60000), f: pos.f });
+  if (book.log.length > LOG_MAX) book.log.splice(0, book.log.length - LOG_MAX);
+}
+
+const GROUPS = [
+  ["بڕی پارەی کۆین", 1, [[50e3, "کەمتر لە 50k"], [250e3, "50k-250k"], [1e6, "250k-1M"], [Infinity, "زیاتر لە 1M"]]],
+  ["تەمەن", 0, [[1440, "کەمتر لە 1 ڕۆژ"], [10080, "1-7 ڕۆژ"], [43200, "7-30 ڕۆژ"], [Infinity, "زیاتر لە 30 ڕۆژ"]]],
+  ["گۆڕانی 1 کاتژمێر", 2, [[0, "دابەزیوە"], [5, "0-5%"], [15, "5-15%"], [Infinity, "زیاتر لە 15%"]]]
+];
+// Average result of recorded trades, split by what the coin looked like when it was bought.
+export function breakdown(log = []) {
+  const rows = log.filter(r => r.f);
+  return GROUPS.map(([title, i, buckets]) => ({
+    title,
+    rows: buckets.map(([max, label], n) => {
+      const min = n ? buckets[n - 1][0] : -Infinity;
+      const hit = rows.filter(r => r.f[i] >= min && r.f[i] < max);
+      return { label, n: hit.length, avg: hit.length ? hit.reduce((a, r) => a + r.pct, 0) / hit.length : 0 };
+    }).filter(r => r.n)
+  }));
 }
 
 // Removes results already booked from bad price data (only the 3 best are stored, so those are checked).
@@ -94,7 +115,8 @@ export function step(state, tokens, prices, now) {
     for (const t of tokens) {
       if (book.open.length >= MAX_OPEN) break;
       if (book.recent[t.mint] || book.open.some(p => p.mint === t.mint) || !matches(rule, t)) continue;
-      book.open.push({ mint: t.mint, symbol: t.symbol, price: t.price, peak: t.price, at: now, seenAt: now });
+      book.open.push({ mint: t.mint, symbol: t.symbol, price: t.price, peak: t.price, at: now, seenAt: now,
+        f: [Math.round(t.age), Math.round(t.liq), t.h1, t.h24] });   // age (min), liquidity, 1h %, 24h %
     }
   }
   return state;
@@ -109,7 +131,7 @@ export function summary(state, now) {
     strategies: Object.entries(STRATEGIES).map(([key, rule]) => {
       const b = state.books[key];
       const withoutBest = b.net - b.best.reduce((a, x) => a + Math.max(0, x), 0);
-      return { key, title: rule.title, open: b.open.length, closed: b.closed, wins: b.wins, net: b.net, withoutBest,
+      return { key, title: rule.title, open: b.open.length, closed: b.closed, recorded: (b.log || []).filter(r => r.f).length, groups: breakdown(b.log), wins: b.wins, net: b.net, withoutBest,
         passed: b.closed >= PASS.closed && days >= PASS.days && withoutBest > 0 };
     })
   };

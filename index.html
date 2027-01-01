@@ -767,7 +767,7 @@ body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scroll-p
     </div>
 
     <div class="stg-t">یاساکانی بۆتی خەیاڵی</div>
-    <div class="chips"><span>کڕین <b>$10</b></span><span>قازانج <b class="good">+٣٠٪</b></span><span>زیان <b class="bad">−١٠٪</b></span><span><b>Trailing Stop</b></span></div>
+    <div class="chips"><span>کڕین <b>$5</b></span><span>قازانج <b class="good">+١٥٪</b></span><span>زیان <b class="bad">−١٠٪</b></span><span><b>کڕین لە دابەزین</b></span></div>
 
     <div class="stg-t">ئاسایش</div>
     <div class="stg-g">
@@ -4372,7 +4372,7 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
       if(filter==="open"&&t.sold||filter==="win"&&!(pnl>0)||filter==="loss"&&!(pnl<0))return "";
       var name=String(t.symbol||t.name||"?"),why=t.sold?(WHY[t.sellReason]||t.sellReason||"نەزانراو"):"هێشتا کراوەیە";
       var buy=Number(t.buyPrice),now=t.sold?Number(t.sellPrice)||0:Number(livePx[t.mint])||Number(t.currentPrice)||buy;
-      var trend=t.strategy==="trend",tp=trend?30:40,sl=trend?10:15,base=trend?Number(t.quotedPrice)||buy:buy;
+      var trend=t.strategy==="trend",dip=t.strategy==="dip",tp=dip?15:trend?30:40,sl=trend||dip?10:15,base=trend||dip?Number(t.quotedPrice)||buy:buy;
       var usd=function(v){return "$"+v.toFixed(2)},sign=up?"+":"-",cls=up?"good":"bad";
       if(/^https:\/\//.test(t.imageUrl||"")&&!logos[t.mint]){var im=new Image();im.alt="";im.onerror=function(){this.remove();this.bad=true};im.src=t.imageUrl;logos[t.mint]=im}
       var head='<div class="sp-top"><i class="sp-av'+(up?"":" dn")+'">'+esc(name.replace(/^\$/,"")[0]||"?")+'</i><div class="sp-mid"><b>'+esc(name)+'</b><small>'+(t.sold?"":'<i class="sp-live" style="animation-delay:-'+(Date.now()%1400)+'ms"></i>')+esc(why)+' · 📈 B/S</small></div><div class="sp-pnl '+cls+'">'+sign+usd(Math.abs(pnl))+'<small>'+sign+Math.abs(pnl/amount*100).toFixed(1)+'%</small></div></div>';
@@ -4382,7 +4382,7 @@ body{padding-left:max(6px,env(safe-area-inset-left))!important;padding-right:max
       /* where the price stands between stop-loss (left) and take-profit (right) */
       var move=base>0?(now/base-1)*100:0,at=function(v){return Math.max(2,Math.min(98,(v+sl)/(tp+sl)*100))};
       openRows+=open_+'<div class="sp-val"><div><span>بەهای ئێستا</span><b>'+usd(value)+'</b></div><div class="end"><span>بڕی کڕین</span><b>'+usd(amount)+'</b></div></div>'+
-        '<div class="sp-track"><u style="left:'+at(0)+'%"></u><i style="left:'+at(move)+'%"></i></div><div class="sp-ends"><span class="bad">وەستان <bdi dir="ltr">-'+sl+'%</bdi></span><span class="good">ئامانج <bdi dir="ltr">+'+tp+'%</bdi></span></div>'+prices+'<div class="sp-man"><button type="button" data-side="buy">➕ کڕین $10</button><button type="button" data-side="sell">فرۆشتن</button></div></div>';
+        '<div class="sp-track"><u style="left:'+at(0)+'%"></u><i style="left:'+at(move)+'%"></i></div><div class="sp-ends"><span class="bad">وەستان <bdi dir="ltr">-'+sl+'%</bdi></span><span class="good">ئامانج <bdi dir="ltr">+'+tp+'%</bdi></span></div>'+prices+'<div class="sp-man"><button type="button" data-side="buy">➕ کڕین $5</button><button type="button" data-side="sell">فرۆشتن</button></div></div>';
       return "";
     }).join("");
     rows=openRows+rows;
