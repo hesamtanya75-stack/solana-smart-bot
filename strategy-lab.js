@@ -6,6 +6,7 @@ const BET = 5;                        // virtual dollars per position
 const MAX_OPEN = 5;                   // per strategy
 const REBUY_MS = 6 * 3600e3;
 const LOST_PRICE_MS = 3600e3;         // no price for 1h => counted as a total loss
+const MAX_PRICE_RATIO = 20;           // 20x the entry price between ticks = bad price data, not a trade
 export const PASS = { closed: 200, days: 14 };
 
 // cost = assumed slippage + fees on EACH side; age in minutes; h1/h24 = price change in %
@@ -54,6 +55,20 @@ function close(book, pos, value, now) {
   book.recent[pos.mint] = now;
 }
 
+// Removes results already booked from bad price data (only the 3 best are stored, so those are checked).
+export function repair(state) {
+  const limit = BET * (MAX_PRICE_RATIO - 1);
+  for (const book of Object.values(state.books)) {
+    const bad = book.best.filter(pnl => pnl > limit);
+    if (!bad.length) continue;
+    book.net -= bad.reduce((a, x) => a + x, 0);
+    book.closed -= bad.length;
+    book.wins -= bad.length;
+    book.best = book.best.filter(pnl => pnl <= limit);
+  }
+  return state;
+}
+
 // Pure step: exits first (at the price seen now, gaps included), then entries.
 export function step(state, tokens, prices, now) {
   state.lastTick = now;
@@ -67,6 +82,8 @@ export function step(state, tokens, prices, now) {
         if (now - pos.seenAt < LOST_PRICE_MS) return true;
         close(book, pos, 0, now); return false;
       }
+      // Bad data: drop the position without counting it as a win or a loss.
+      if (price > pos.price * MAX_PRICE_RATIO) { book.recent[pos.mint] = now; return false; }
       pos.seenAt = now; pos.peak = Math.max(pos.peak, price);
       const change = (price / pos.price - 1) * 100;
       const trailed = rule.trail && (pos.peak / pos.price - 1) * 100 >= rule.trail[0] &&
@@ -114,7 +131,7 @@ export class StrategyLab {
     return Response.json(summary(await this.ctx.storage.get("state"), Date.now()));
   }
   async tick() {
-    const state = (await this.ctx.storage.get("state")) || emptyState(Date.now());
+    const state = repair((await this.ctx.storage.get("state")) || emptyState(Date.now()));
     const raw = [], errors = [];
     for (const path of ["/tokens/v2/toptrending/1h?limit=100", "/tokens/v2/toporganicscore/24h?limit=100"]) {
       try { raw.push(...await getJson(this.env, path)); } catch (e) { errors.push(e.message); }
